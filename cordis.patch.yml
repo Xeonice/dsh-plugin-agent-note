@@ -1,6 +1,6 @@
 # The editor comes with the notes, which are built on it. Installed on its own as well, it has the same id and is loaded once.
 - insert:
     - id: md-editor
-      name: ./packages/md-editor/lib/index.js
+      name: dsh-plugin-md-editor
     - id: agent-note
       name: dsh-plugin-agent-note

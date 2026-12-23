@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-agent-note",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Markdown notes for DeepSeek Harness: a rich-text notes page for people, and a shelf of their own for agents.",
   "keywords": [
     "deepseek-harness",
@@ -36,7 +36,6 @@
   },
   "files": [
     "lib",
-    "packages/md-editor",
     "cordis.patch.yml",
     "locale",
     "icon.svg",
@@ -72,6 +71,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts packages/md-editor/test/*.test.ts",
     "prepare": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "dsh-plugin-md-editor": "0.2.1"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-fs": ">=0.3.0-rc.4 <0.4.0",

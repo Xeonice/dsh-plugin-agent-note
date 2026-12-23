@@ -18,7 +18,7 @@ agent 需要你拿主意时，会在会话右侧打开那篇笔记，等你改�
 | [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) | 编辑器。工作区里的 `.md` 文件点开就能改，自动保存；不管新建、移动和删除，也没有给 agent 的工具 |
 | `dsh-plugin-agent-note` | 包含上面这个，再加上笔记的存放、管理页、给 agent 的工具和确认面板 |
 
-装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页的“包含的组件”里能看到这两个（编辑器那个显示成一串文件路径），停用编辑器时笔记也会一起停用；两个都单独装了的话，请改用各自插件顶部的开关。
+装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页的“包含的组件”里能看到这两个，停用编辑器时笔记也会一起停用；两个都单独装了的话，那里的编辑器开关点不了，请用各自插件顶部的开关，只关编辑器不会停，因为笔记还要用它。
 
 怎么写、怎么存成 Markdown，见[编辑器的说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#编辑)。
 
@@ -35,7 +35,7 @@ dsh --profile web
 
 装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
 
-更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
+更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.2.1`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
 
 桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
 
