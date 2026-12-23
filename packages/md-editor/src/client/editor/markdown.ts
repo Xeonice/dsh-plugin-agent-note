@@ -114,17 +114,19 @@ export class MarkdownDoc {
     const read = before.map(item => item.node)
     const nodes = parted(children(doc), align(read, children(doc)))
     const origin = align(read, nodes)
+    // An empty line the user made is not in the file, not even one between two nodes of the same block.
+    const kept = nodes.flatMap((node, at) => origin[at] === undefined && isBlank(node) ? [] : [{ node, from: origin[at] }])
     const pieces: (Piece | Node)[] = []
-    for (let at = 0; at < nodes.length;) {
-      const from = origin[at]
+    for (let at = 0; at < kept.length;) {
+      const { node, from } = kept[at]!
       const start = from === undefined ? undefined : before[from]!
       const size = start === undefined ? 0 : this.#blocks[start.index]!.nodes.length
       // A block of several nodes is untouched only when all of them are still there, in order.
-      if (start?.offset === 0 && Array.from({ length: size }, (_, step) => origin[at + step] === from! + step).every(Boolean)) {
+      if (start?.offset === 0 && Array.from({ length: size }, (_, step) => kept[at + step]?.from === from! + step).every(Boolean)) {
         pieces.push({ text: this.#blocks[start.index]!.raw, block: start.index, exact: true, sameKind: true })
         at += size
       } else {
-        if (!isBlank(nodes[at]!)) pieces.push(nodes[at]!)
+        if (!isBlank(node)) pieces.push(node)
         at += 1
       }
     }
@@ -297,7 +299,9 @@ function richNodes(token: Token, source: string, definitions: string, schema: Sc
   try {
     const nodes = parse(source + definitions).map(json => schema.nodeFromJSON(json))
     for (const node of nodes) node.check()
-    return nodes.length > 0 && nodes.every(node => node.isBlock) && readsAs(source + definitions) === readsAs(serialize(nodes) + definitions) ? nodes : undefined
+    // Behind indented code the parser makes an empty paragraph of a line of spaces.
+    const shown = nodes.filter(node => !isBlank(node))
+    return shown.length > 0 && shown.every(node => node.isBlock) && readsAs(source + definitions) === readsAs(serialize(shown) + definitions) ? shown : undefined
   } catch {
     return undefined
   }
@@ -478,38 +482,10 @@ function parted(nodes: readonly Node[], origin: readonly (number | undefined)[])
 }
 
 /** Markdown has no empty paragraph or heading, so an empty line in the editor is not saved. */
-function isBlank(node: Node): boolean {
+export function isBlank(node: Node): boolean {
   return node.isTextblock && node.type.name !== 'codeBlock' && node.textContent.trim() === '' && node.children.every(child => child.isText)
 }
 
 const children = (doc: Node): readonly Node[] => doc.children
 const isPiece = (item: Piece | Node): item is Piece => 'exact' in item
 const isSource = (nodes: readonly Node[]): boolean => nodes[0]?.type.name === SOURCE
-
-/**
- * The smallest run of blocks to replace in `doc` to show `after`, or undefined when it shows that already. Of a single
- * text it is only the part that differs, because the caret may be in the rest, and a block of code can be long.
- */
-export function changeBetween(doc: Node, after: readonly Node[]): { readonly from: number; readonly to: number; readonly nodes: readonly Node[] } | undefined {
-  // Empty lines are not part of a document's text: neither one the user just made, nor the one Tiptap keeps at the end.
-  const before: { readonly node: Node; readonly from: number; readonly to: number }[] = []
-  doc.forEach((node, from) => { if (doc.childCount === 1 || !isBlank(node)) before.push({ node, from, to: from + node.nodeSize }) })
-  const most = Math.min(before.length, after.length)
-  let start = 0
-  while (start < most && before[start]!.node.eq(after[start]!)) start += 1
-  let end = 0
-  while (end < most - start && before.at(-1 - end)!.node.eq(after.at(-1 - end)!)) end += 1
-  if (start === before.length && start === after.length) return undefined
-  const last = before.length - end - 1
-  const from = start <= last ? before[start]!.from : before[start - 1]?.to ?? 0
-  const nodes = after.slice(start, after.length - end)
-  const [was, now] = [before[start]?.node, nodes[0]]
-  if (start === last && nodes.length === 1 && was!.isTextblock && was!.sameMarkup(now!)) {
-    const at = was!.content.findDiffStart(now!.content)!
-    const { a, b } = was!.content.findDiffEnd(now!.content)!
-    // From "aa" to "a" both ends count the same letter.
-    const twice = Math.max(0, at - Math.min(a, b))
-    return { from: from + 1 + at, to: from + 1 + a + twice, nodes: now!.content.cut(at, b + twice).content }
-  }
-  return { from, to: start <= last ? before[last]!.to : from, nodes }
-}

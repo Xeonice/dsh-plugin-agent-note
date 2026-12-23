@@ -13,11 +13,13 @@ import { codeView } from './CodeBlock.tsx'
 import { codeColors } from './coloring.ts'
 import { Grammars, LANGUAGES } from './Grammars.tsx'
 import { canOpen, openAddress } from './links.ts'
-import { MarkdownDoc, changeBetween } from './markdown.ts'
+import { MarkdownDoc } from './markdown.ts'
 import { dropPlace, pastedPictures, placePictures, waitingPictures, type Pictures } from './pictures.ts'
 import { extensionsWith } from './schema.ts'
+import { showBlocks } from './show.ts'
 import { slashMenu } from './SlashMenu.tsx'
 import { Toolbar } from './Toolbar.tsx'
+import { dispatchTheirs } from './undo.ts'
 
 export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pictures, scrollRef, onChange, onSave, t }: {
   /** What the document says now. Text this editor did not write itself is loaded into it. */
@@ -183,11 +185,10 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
   )
 }
 
-/** Replace only the blocks that differ, so the caret stays where the user left it in all the others. */
 function show(editor: Editor, markdown: MarkdownDoc): void {
-  const change = changeBetween(editor.state.doc, markdown.doc.children)
-  // Someone else's change is not the user's to undo.
-  if (change !== undefined) editor.view.dispatch(editor.state.tr.replaceWith(change.from, change.to, change.nodes).setMeta('addToHistory', false))
+  const { tr } = editor.state
+  showBlocks(tr, markdown.doc.children)
+  if (tr.docChanged) dispatchTheirs(editor, tr)
 }
 
 /** Lines of text in a table cell. As paragraphs, which is what the editor takes them for, they would overwrite the cells beside it. */

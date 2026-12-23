@@ -35,14 +35,14 @@ export function DocumentView({ document, pictures, readOnly = document.readOnly,
     <section className="md-editor">
       {header}
       {save === 'conflict' && (
-        <div className="md-editor-conflict" role="alert">
+        <div className="md-editor-conflict" role="alert" onClick={dropRestOfClicks}>
           <span>{t('save.conflict')}</span>
           <Button variant="outline" size="sm" onClick={() => { document.keepMine().catch(() => {}) }}>{t('conflict.mine')}</Button>
           <Button variant="outline" size="sm" onClick={() => { document.takeTheirs() }}>{t('conflict.theirs')}</Button>
         </div>
       )}
       {stale !== undefined && save !== 'conflict' && (
-        <div className="md-editor-conflict" role="alert">
+        <div className="md-editor-conflict" role="alert" onClick={dropRestOfClicks}>
           <span>{t('file.stale', { error: reasonText(stale, t) })}</span>
           <Button variant="outline" size="sm" onClick={() => { void document.sync() }}>{t('save.retry')}</Button>
         </div>
@@ -70,6 +70,19 @@ export function DocumentView({ document, pictures, readOnly = document.readOnly,
       )}
     </section>
   )
+}
+
+/**
+ * A bar goes away once its button did its work, and the toolbar moves into its place. The second press of a double click
+ * would then turn a list into text, or insert a table.
+ */
+function dropRestOfClicks(): void {
+  const drop = (event: MouseEvent): void => {
+    if (event.detail <= 1) { window.removeEventListener('click', drop, true); return }
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  window.addEventListener('click', drop, true)
 }
 
 /** Whether the text has reached the disk. A conflict says so itself, above the text. */

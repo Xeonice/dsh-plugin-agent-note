@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Fragment, Slice, type Node } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
-import { MarkdownDoc, changeBetween } from '../src/client/editor/markdown.ts'
-import { randomFrom } from './editor.ts'
+import { MarkdownDoc } from '../src/client/editor/markdown.ts'
+import { find, randomFrom } from './editor.ts'
 
 /** What saves after typing `text` at the end of top-level block `at`. */
 function typeInto(source: string, at: number, text: string): string {
@@ -157,12 +157,6 @@ function reopen(source: string, change: (doc: Node) => Node): { saved: string; d
 }
 
 /** Where `text` starts in the document. */
-function find(doc: Node, text: string): number {
-  let found: number | undefined
-  doc.descendants((node, position) => { if (node.isText && node.text!.includes(text)) found ??= position + node.text!.indexOf(text) })
-  assert.ok(found !== undefined, text)
-  return found
-}
 const remove = (doc: Node, text: string): Node => new Transform(doc).delete(find(doc, text), find(doc, text) + text.length).doc
 const split = (doc: Node, before: string, depth: number): Node => new Transform(doc).split(find(doc, before), depth).doc
 
@@ -402,31 +396,6 @@ test('an edit never touches another block', () => {
     checked += 1
   }
   assert.ok(checked > 200, `only ${checked} notes checked`)
-})
-
-test('a change from outside replaces the blocks that differ and no others', () => {
-  const change = (doc: Node, text: string): { replaced: string; blocks: string[]; saved: string } | undefined => {
-    const note = new MarkdownDoc(text, doc.type.schema)
-    const found = changeBetween(doc, note.doc.children)
-    if (found === undefined) return undefined
-    const { from, to, nodes } = found
-    return { replaced: doc.textBetween(from, to, '|'), blocks: nodes.map(node => node.textContent), saved: note.save(new Transform(doc).replaceWith(from, to, nodes).doc) }
-  }
-  const { doc } = new MarkdownDoc('# a\n\nb\n\nc\n')
-  const paragraph = doc.type.schema.nodes.paragraph!.create()
-  // The user just pressed Enter, once in the middle and once at the end.
-  const typing = new Transform(doc).insert(doc.content.size, paragraph).insert(3, paragraph).doc
-  assert.equal(change(doc, '# a\n\nb\n\nc\n'), undefined)
-  assert.equal(change(typing, '# a\n\nb\n\nc\n'), undefined)
-  assert.deepEqual(change(typing, '# a\n\nb\n\nC\n'), { replaced: 'c', blocks: ['C'], saved: '# a\n\nb\n\nC\n' })
-  assert.deepEqual(change(typing, '# a\n\nb\n\nc\n\nd\n'), { replaced: '', blocks: ['d'], saved: '# a\n\nb\n\nc\n\nd\n' })
-  assert.deepEqual(change(typing, '# a\n\nc\n'), { replaced: 'b', blocks: [], saved: '# a\n\nc\n' })
-  assert.deepEqual(change(doc, 'new\n\n# a\n\nb\n\nc\n'), { replaced: '', blocks: ['new'], saved: 'new\n\n# a\n\nb\n\nc\n' })
-  // Of one text only a part, as the caret may be in the rest of it.
-  const code = new MarkdownDoc('```js\naa\nb\n```\n').doc
-  assert.deepEqual(change(code, '```js\naaa // c\nb\n```\n'), { replaced: '', blocks: ['a // c'], saved: '```js\naaa // c\nb\n```\n' })
-  assert.deepEqual(change(code, '```js\na\nb\n```\n'), { replaced: 'a', blocks: [], saved: '```js\na\nb\n```\n' })
-  assert.deepEqual(change(code, '```ts\naa\nb\n```\n'), { replaced: 'aa\nb', blocks: ['aa\nb'], saved: '```ts\naa\nb\n```\n' })
 })
 
 test('the link around a picture is kept when the text beside it is edited', () => {

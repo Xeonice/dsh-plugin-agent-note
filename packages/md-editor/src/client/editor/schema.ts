@@ -10,6 +10,7 @@ import { CodeKeys, infoOf, type CodeKeysOptions } from './code.ts'
 import { COLOR_TAGS, PAPER, coloredTextAt, inColors, shadeOf, tagsOf, type Colors } from './colors.ts'
 import { codeAsMarkdown, fencedAt, indentationOf, languageOf } from './fences.ts'
 import { plainWords, type Pictures } from './pictures.ts'
+import { CarefulUndo } from './undo.ts'
 
 /** Markdown the editor has no rich form for, such as frontmatter and raw HTML: shown and edited as it is written. */
 export const SOURCE = 'markdownSource'
@@ -145,6 +146,8 @@ const kit = starterKit.extend({
           return extension.extend({
             addInputRules() { return TYPED_MARKS[extension.name]!.map(find => markInputRule({ find, type: this.type as unknown as MarkType })) },
           })
+        case 'undoRedo':
+          return CarefulUndo
         case 'hardBreak':
           return extension.extend({
             // The only line break a table cell can have.
