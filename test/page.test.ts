@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { canOpen, typedAddress } from '../src/client/editor/links.ts'
-import { Library, TRASH, folderOf, folderView, groupByDate, inView, newNotePath, shortDate } from '../src/client/library.ts'
+import { AGENTS, Library, SelectionStore, TRASH, folderOf, folderView, groupByDate, inView, newNotePath, shortDate } from '../src/client/library.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { MINE, type NoteList, type NoteRow } from '../src/shared.ts'
 import { excerptOf, summaryOf } from '../src/summary.ts'
@@ -24,17 +24,43 @@ test('notes are grouped by day, pinned ones first', () => {
   ])
   // In the trash the date of deletion counts.
   assert.equal(groupByDate([row({ updatedAt: at(2020, 1, 1), deletedAt: now.getTime() })], now, 'zh', label)[0]?.label, 'today')
-  assert.equal(shortDate(at(2026, 12, 22), now, 'zh'), '2026/12/22')
+})
+
+test('a date in the list is as short as it can be', () => {
+  const now = new Date(2026, 11, 23, 9, 30)
+  const dates = [new Date(2026, 11, 23, 0, 5), new Date(2026, 11, 22, 23), new Date(2026, 11, 17), new Date(2026, 11, 16, 23), new Date(2026, 0, 2), new Date(2025, 11, 31), new Date(2026, 11, 24)]
+  assert.deepEqual(dates.map(date => shortDate(date.getTime(), now, 'zh')), ['00:05', '周二', '周四', '12月16日', '1月2日', '2025/12/31', '12月24日'])
 })
 
 test('each note is in the views that should show it', () => {
   const work = row({ folder: 'Work' })
   const agents = row({ shelf: '/ws' })
-  const views = [MINE, folderView('Work'), folderView('Wor'), '/ws', '/w', TRASH]
+  const views = [MINE, folderView('Work'), folderView('Wor'), AGENTS, '/ws', '/w', TRASH]
   const of = (note: NoteRow): string[] => views.filter(view => inView(note, view))
-  assert.deepEqual([of(row({})), of(work), of(agents)], [[MINE], [MINE, folderView('Work')], ['/ws']])
+  assert.deepEqual([of(row({})), of(work), of(agents)], [[MINE], [MINE, folderView('Work')], [AGENTS, '/ws']])
   assert.deepEqual([of({ ...work, deletedAt: 1 }), of({ ...agents, deletedAt: 1 })], [[TRASH], [TRASH]])
-  assert.deepEqual([MINE, folderView('A/B'), '/ws', TRASH].map(folderOf), ['', 'A/B', '', ''])
+  assert.deepEqual([MINE, folderView('A/B'), AGENTS, '/ws', TRASH].map(folderOf), ['', 'A/B', '', '', ''])
+})
+
+test('the page remembers where the user left their own notes', () => {
+  const storage = (): object => {
+    const stored = new Map<string, string>()
+    return { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } }
+  }
+  for (const name of ['sessionStorage', 'localStorage']) Object.defineProperty(globalThis, name, { value: storage(), configurable: true })
+  const { select, getSnapshot } = new SelectionStore()
+  select({ view: folderView('Work'), path: '/a.md' })
+  select({ path: '/b.md', step: 'note' })
+  assert.equal(getSnapshot().left, undefined)
+  select({ view: AGENTS, path: '/ws/c.md' })
+  select({ view: TRASH, path: undefined, listHidden: true })
+  assert.deepEqual(getSnapshot().left, { view: folderView('Work'), path: '/b.md' })
+  // Also after a reload.
+  assert.deepEqual(new SelectionStore().getSnapshot(), { view: TRASH, step: 'note', listHidden: true, foldersHidden: false, left: { view: folderView('Work'), path: '/b.md' } })
+  // Folded folders stay folded in a new tab, which knows nothing else.
+  new SelectionStore().select({ foldersHidden: true })
+  Object.defineProperty(globalThis, 'sessionStorage', { value: storage(), configurable: true })
+  assert.deepEqual(new SelectionStore().getSnapshot(), { view: MINE, step: 'list', foldersHidden: true })
 })
 
 test('a new note is named by its date, inside the folder', () => {
@@ -55,6 +81,7 @@ test('a row shows text, not Markdown', () => {
     ['snake_case_name and 2 * 3 * 4 = a \\* b', 'snake_case_name and 2 * 3 * 4 = a * b', ''],
     ['# \\*\\*a\\*\\* 这是**重点**，还有\\`代码\\`', '**a** 这是重点，还有`代码`', ''],
     ['见[文档][ref]和脚注[^1]', '见文档和脚注', ''],
+    ['# <span style="color:red">重</span>点\n\n<mark>**先看**这里</mark>', '重点', '先看这里'],
     ['<!-- hidden -->\n<https://a.b>\r\n**x', 'https://a.b', '**x'],
   ]
   for (const [text, title, snippet] of cases) assert.deepEqual(summaryOf(text), { title, snippet }, text)

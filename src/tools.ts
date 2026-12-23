@@ -8,7 +8,7 @@ import { ToolArgsError, defineTool, type ToolExecution } from '@deepseek-ai/dsh-
 import { UserQuestionError, type AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { LastSeen } from './guard.ts'
 import { numbered, type NoteLibrary } from './library.ts'
-import { CONFIRM_LABEL, NOTES_DIR, REVISE_LABEL, TRASH_DIR, isNoteName, notePath, reviewId } from './shared.ts'
+import { CONFIRM_LABEL, IMAGES_DIR, NOTES_DIR, REVISE_LABEL, TRASH_DIR, isNoteName, notePath, reviewId } from './shared.ts'
 
 type Decision = 'confirmed' | 'changes_requested' | 'dismissed'
 
@@ -71,6 +71,8 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
     description: `Create or fully replace a Markdown note at ${NOTES_DIR}/<name>.md. These notes are yours to keep and clean up; the user can read and edit them. `
       + 'Use it for drafts and working notes; it does not wait for the user. '
       + 'Change part of an existing note with the edit tool on the returned path. Call note_review when you need the user to confirm a note. '
+      + `To show a picture, save it as PNG, JPEG, GIF or WebP in ${NOTES_DIR}/${IMAGES_DIR}/ (create the folder if needed) under a name without spaces, and write ![description](${IMAGES_DIR}/file.png). `
+      + 'Text can have a color, <span style="color:red">like this</span>, and a highlight, <mark>yellow</mark> or <mark style="background-color:lightgreen">another color</mark>; keep each inside one paragraph. '
       + `Earlier notes: glob "${NOTES_DIR}/*.md"; to search their text, grep with path "${NOTES_DIR}".`,
     parameters: {
       name: NAME_PARAMETER,

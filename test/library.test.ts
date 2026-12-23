@@ -189,8 +189,12 @@ test('a page hears about changes by the page API, by agents and by other program
   const gone = new AbortController()
   const response = await fetch(`${url}/changes`, { signal: gone.signal })
   let events = 0
+  let pictures = 0
   const reading = (async () => {
-    for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) events += chunk.split('data:').length - 1
+    for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
+      events += chunk.split('data:').length - 1
+      pictures += chunk.split('data:pictures').length - 1
+    }
   })().catch(() => {})
   /** Whether an action is announced; any number of events in a burst is fine. */
   const hears = async (what: string, act: () => Promise<unknown>): Promise<void> => {
@@ -207,6 +211,13 @@ test('a page hears about changes by the page API, by agents and by other program
     await writeFile(join(library, 'new/b.md'), 'x')
   })
   await hears('another program, in a workspace', () => writeFile(file('plan'), 'y'))
+  assert.equal(pictures, 0)
+  await hears('a picture', async () => {
+    await mkdir(join(library, '.assets'))
+    await writeFile(join(library, '.assets/a.png'), 'x')
+  })
+  await sleep(300)
+  assert.equal(pictures > 0, true)
   gone.abort()
   await reading
 })

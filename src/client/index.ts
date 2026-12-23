@@ -12,8 +12,8 @@ import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import css from './style.css'
 import { parseNoteAddress } from './address.ts'
 import { NoteDocuments } from './document.ts'
-import { noteApi, noteIo } from './io.ts'
-import { Library, SelectionStore } from './library.ts'
+import { noteApi, noteIo, notePictures } from './io.ts'
+import { AGENTS, Library, SelectionStore } from './library.ts'
 import { en, zh, type NoteKey } from './locales.ts'
 import { NotesPage, type NotesPageInjected } from './NotesPage.tsx'
 import { NoteTab, type NoteTabInjected } from './NoteTab.tsx'
@@ -67,7 +67,7 @@ export function apply(ctx: Context): void {
     name: 'sidebar.right.pane.tab',
     key: ID,
     locale: NS,
-    inject: (): NoteTabInjected => ({ documents, locate: noteApi.locate, openPage: () => openPage }),
+    inject: (): NoteTabInjected => ({ documents, picturesOf: notePictures, locate: noteApi.locate, openPage: () => openPage }),
   }, NoteTab))
 
   ctx.slots.inject('conversation.composer', () => ctx.slots.register({
@@ -95,6 +95,7 @@ export function apply(ctx: Context): void {
       locale: NS,
       inject: (): NotesPageInjected => ({
         documents,
+        picturesOf: notePictures,
         library,
         select: selection.select,
         follow: noteApi.follow,
@@ -114,7 +115,7 @@ export function apply(ctx: Context): void {
     // dsh forgets the open panel on reload. This runs after the panel is registered, as opening it requires.
     ctx.slots.inject('main', () => {
       openPage = (path) => {
-        selection.select({ view: parseWorkspace(path), path, step: 'note' })
+        selection.select({ view: AGENTS, path, step: 'note' })
         ctx.layout.selectPanel(PANEL)
       }
       if (sessionStorage.getItem(PANEL) !== null) ctx.layout.selectPanel(PANEL)
@@ -128,9 +129,4 @@ export function apply(ctx: Context): void {
       }
     })
   })
-}
-
-/** Root of the workspace an agent's note is in. */
-function parseWorkspace(path: string): string {
-  return path.replace(/[\\/]\.dsh[\\/]notes[\\/][^\\/]+$/, '')
 }

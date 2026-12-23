@@ -1,11 +1,14 @@
 /** What a note may contain, as Tiptap extensions, with the gaps in Tiptap's own Markdown output closed. */
-import { Node, markInputRule, mergeAttributes, type AnyExtension, type MarkdownParseHelpers, type MarkdownToken, type JSONContent } from '@tiptap/core'
-import Image from '@tiptap/extension-image'
+import { Mark, Node, markInputRule, mergeAttributes, type AnyExtension, type MarkdownParseHelpers, type MarkdownRendererHelpers, type MarkdownToken, type JSONContent, type RenderContext } from '@tiptap/core'
+import Image, { type ImageOptions } from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import type { MarkType } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
+import { imageNameOf } from '../../shared.ts'
+import { COLOR_TAGS, PAPER, coloredTextAt, inColors, shadeOf, tagsOf, type Colors } from './colors.ts'
+import { plainWords, type NotePictures } from './pictures.ts'
 
 /** Markdown the editor has no rich form for, such as frontmatter and raw HTML: shown and edited as it is written. */
 export const SOURCE = 'markdownSource'
@@ -56,6 +59,62 @@ export const BareAddress = Node.create({
   addAttributes: () => ({ href: { default: '' } }),
   renderMarkdown: node => `<${node.attrs?.href as string}>`,
 })
+
+/** Colours that end where another mark goes on, or cover a line break. Also only for writing. */
+export const ColorTags = Node.create({
+  name: COLOR_TAGS,
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ html: { default: '' }, marks: { default: [] } }),
+  renderMarkdown: node => node.attrs?.html as string,
+})
+
+/** A colour as it is written in the file, and the shade the stylesheet shows it in. The clipboard takes it as a style. */
+const colorAttribute = (kind: 'ink' | 'paper', style: string) => ({
+  color: {
+    default: PAPER.yellow,
+    parseHTML: (element: HTMLElement) => {
+      const color = element.getAttribute(`data-${kind}`)
+      return color === null || shadeOf(color) === undefined ? PAPER.yellow : color
+    },
+    renderHTML: ({ color }: Record<string, unknown>) => ({ [`data-${kind}`]: color, 'data-note-shade': shadeOf(color as string), style: `${style}:${color as string}` }),
+  },
+})
+
+/** Around the marks that are signs, so that those stand beside a tag and not beside a letter. */
+const TextColor = Mark.create({
+  name: 'textColor',
+  priority: 190,
+  addAttributes: () => colorAttribute('ink', 'color'),
+  // Browsers copy the colour of all text along with it, so only that of a note counts.
+  parseHTML: () => [{ tag: 'span[data-ink]' }],
+  renderHTML: ({ HTMLAttributes }) => ['span', HTMLAttributes, 0],
+  renderMarkdown: (node, helpers) => wrapped({ ink: node.attrs?.color as string }, helpers.renderChildren(node.content ?? [])),
+  // One tag can say both colours, so both marks are read here.
+  markdownTokenName: 'coloredText',
+  markdownTokenizer: {
+    name: 'coloredText',
+    level: 'inline',
+    start: source => source.search(/<(?:span|mark|font)\b/i),
+    tokenize: (source, _tokens, lexer) => {
+      const found = coloredTextAt(source)
+      return found && { type: 'coloredText', raw: found.raw, colors: found.colors, tokens: lexer.inlineTokens(found.text) }
+    },
+  },
+  parseMarkdown: (token, helpers) => helpers.parseInline(token.tokens ?? []).map(node => inColors(node, token.colors as Colors)),
+})
+
+const Highlight = Mark.create({
+  name: 'highlight',
+  priority: 200,
+  addAttributes: () => colorAttribute('paper', 'background-color'),
+  parseHTML: () => [{ tag: 'mark' }],
+  renderHTML: ({ HTMLAttributes }) => ['mark', HTMLAttributes, 0],
+  renderMarkdown: (node, helpers) => wrapped({ paper: node.attrs?.color as string }, helpers.renderChildren(node.content ?? [])),
+})
+
+const wrapped = (colors: Colors, text: string): string => tagsOf(colors).open + text + tagsOf(colors).close
 
 const starterKit = StarterKit.configure({
   // Not Markdown.
@@ -108,7 +167,9 @@ const kit = starterKit.extend({
             },
           })
         case 'paragraph':
-          return extension.extend({
+          return (extension as Node).extend({
+            // Without this, typing in a paragraph of several lines turns the ends of all its lines into line breaks.
+            whitespace: 'pre',
             // Tiptap lifts a picture out of its paragraph, but pictures are inline here, as they are in Markdown.
             parseMarkdown(token, helpers) {
               return token.tokens?.length === 1 && token.tokens[0]?.type === 'image'
@@ -118,15 +179,25 @@ const kit = starterKit.extend({
             // Text that only looks like a heading, list or quote must not become one when the note is opened again.
             renderMarkdown(node, helpers, context) {
               return (this.parent?.(node, helpers, context) as string)
-                .replace(/^( *)(#{1,6}(?=\s|$)|[-+](?=\s|$)|-{3,} *$|=+ *$|&gt;)/gm, '$1\\$2')
+                .replace(/^( *)(#{1,6}(?=\s|$)|[-+](?=\s|$)|-{2,} *$|=+ *$|&gt;)/gm, '$1\\$2')
                 .replace(/^( *\d{1,9})([.)](?=\s|$))/gm, '$1\\$2')
                 .replaceAll('\\&gt;', '\\>')
             },
+          })
+        case 'heading':
+          return extension.extend({
+            // The line after a line break would be a paragraph.
+            renderMarkdown(node, helpers, context) { return (this.parent?.(node, helpers, context) as string).replace(/ *\n/g, '<br>') },
           })
         case 'code':
           // Tiptap lets nothing else mark code, but `**`a.ts`**` and links to code are everyday Markdown. In Markdown
           // nothing inside code is a sign, so it is the innermost mark.
           return extension.extend({ excludes: '', priority: 50 })
+        case 'horizontalRule':
+          return extension.extend({
+            // No blank line parts the blocks of an item, and `---` right below its text would make that a heading.
+            renderMarkdown: (_node: JSONContent, _helpers: MarkdownRendererHelpers, context: RenderContext) => /^(?:list|task)Item$/.test(context.parentType ?? '') ? '***' : '---',
+          })
         case 'orderedList':
           // Tiptap reads these lists itself and leaves a space too many before what an item holds. The parser
           // underneath, which reads the other lists, gets it right.
@@ -142,15 +213,25 @@ const kit = starterKit.extend({
             parseMarkdown(token, helpers) {
               return this.parent?.(token.text?.trim() === '&nbsp;' ? { ...token, tokens: [] } : token, helpers) ?? []
             },
+            // The lines after a line break belong under the text, as Tiptap has them in a checklist. A line that
+            // starts with the tag of a colour would leave the list otherwise.
+            renderMarkdown(node, helpers, context) {
+              const first = context.parentType === 'orderedList' ? (context.meta?.parentAttrs as { start?: number } | undefined)?.start ?? 1 : undefined
+              const indent = ' '.repeat(first === undefined ? 2 : `${first + context.index}. `.length)
+              const item = this.parent?.(node, { ...helpers, renderChildren: (...from) => helpers.renderChildren(...from).replaceAll('\n', `\n${indent}`) }, context) as string
+              // The parser takes `- ` and `1. ` at the start of a list for text, but not `-` and `1.`.
+              return context.index === 0 ? item.replace(/^(\S+) (?=\n|$)/, '$1') : item
+            },
           })
         case 'link':
           return extension.extend({
+            // Tiptap marks only the text in a link, and would lose the one around a picture.
+            parseMarkdown(token, helpers) {
+              const link = this.parent!(token, helpers) as { content: JSONContent[]; attrs: Record<string, unknown> }
+              return { ...link, content: link.content.map(node => node.type === 'image' ? { ...node, marks: [...node.marks ?? [], { type: 'link', attrs: link.attrs }] } : node) } as unknown as JSONContent
+            },
             renderMarkdown(node, helpers, context) {
-              const href = node.attrs?.href as string | null
-              // `[a](https://a.b/x y)` and `[a](https://a.b/x\))` would end inside the address.
-              const written = href === null || !/[\s()<>\\]/.test(href) ? node
-                : { ...node, attrs: { ...node.attrs, href: `<${href.replace(/[<>\\\n]/g, encodeURIComponent)}>` } }
-              return this.parent?.(written, helpers, context) as string
+              return this.parent?.({ ...node, attrs: { ...node.attrs, href: whole(node.attrs?.href as string | null) } }, helpers, context) as string
             },
           })
         default:
@@ -159,6 +240,10 @@ const kit = starterKit.extend({
     })
   },
 })
+
+/** An address as Markdown reads it back: `(https://a.b/x y)` and `(https://a.b/x\))` would end inside it. */
+const whole = (address: string | null): string | null =>
+  address === null || !/[\s()<>\\]/.test(address) ? address : `<${address.replace(/[<>\\\n]/g, encodeURIComponent)}>`
 
 const taskListTokenizer = TaskList.config.markdownTokenizer!
 const NoteTaskList = TaskList.extend({
@@ -169,25 +254,96 @@ const NoteTaskList = TaskList.extend({
   },
 })
 
-const NoteImage = Image.extend({
-  // The same rule as dsh's own Markdown: only absolute HTTP(S) images load, anything else shows its description.
-  renderHTML({ node, HTMLAttributes }) {
-    const { src, alt } = node.attrs as { src: string | null; alt: string | null }
-    return /^https?:\/\//i.test(src ?? '')
-      ? ['img', mergeAttributes(HTMLAttributes, { referrerpolicy: 'no-referrer' })]
-      : ['span', { 'data-image': src ?? '', title: src ?? '' }, (alt ?? '') || (src ?? '')]
+interface PictureOptions extends ImageOptions {
+  /** Those of the open note. Without them, every picture shows its description. */
+  pictures: Pick<NotePictures, 'urlOf' | 'follow'>
+}
+
+const Picture = Image.extend<PictureOptions>({
+  addOptions() {
+    return { ...this.parent!(), inline: true, pictures: { urlOf: () => undefined, follow: () => () => {} } }
   },
-}).configure({ inline: true })
+  addAttributes() {
+    // From a web page. In a file, whoever wrote it has seen to it that Markdown can hold it.
+    const words = (name: string, clean: (text: string) => string) => ({ default: null, parseHTML: (element: HTMLElement) => clean(element.getAttribute(name) ?? '') || null })
+    return { ...this.parent!(), alt: words('alt', plainWords), title: words('title', text => text.replace(/\s+/g, ' ').trim()) }
+  },
+  // Tiptap closes a link before a picture and never writes it again, as in `[![build](badge.svg)](https://a.b)`.
+  renderMarkdown(node, helpers, context) {
+    const picture = this.parent!({ ...node, attrs: { ...node.attrs, src: whole((node.attrs?.src as string | null) ?? '') } }, helpers, context) as string
+    const link = (node.marks ?? []).find(mark => mark.type === 'link')?.attrs as { href: string; title?: string | null } | undefined
+    if (link === undefined) return picture
+    return `[${picture}](${whole(link.href)}${link.title ? ` "${link.title.replace(/["\\]/g, '\\$&')}"` : ''})`
+  },
+  // What goes to the clipboard. A picture kept with the note has no address that means anything elsewhere.
+  parseHTML: () => [
+    { tag: 'img[src]', getAttrs: element => /^https?:\/\//i.test(element.getAttribute('src')!) && null },
+    { tag: '[data-image]', getAttrs: element => ({ src: element.getAttribute('data-image') }) },
+  ],
+  renderHTML({ node, HTMLAttributes: { src, ...attributes } }) {
+    const { alt } = node.attrs as { alt: string | null }
+    return /^https?:\/\//i.test(src as string ?? '')
+      ? ['img', { src: src as string, ...attributes, referrerpolicy: 'no-referrer' }]
+      : ['span', { ...attributes, 'data-image': src as string ?? '' }, alt || (src as string ?? '')]
+  },
+  addNodeView() {
+    const { pictures } = this.options
+    return ({ node }) => {
+      const { src, alt, title } = node.attrs as Record<'src' | 'alt' | 'title', string | null>
+      const dom = document.createElement('span')
+      dom.className = 'agent-note-picture'
+      const describe = (): void => {
+        dom.dataset.image = ''
+        dom.title = src ?? ''
+        dom.textContent = alt || (src ?? '')
+      }
+      const show = (): void => {
+        const url = pictures.urlOf(src ?? '')
+        if (url === undefined) return describe()
+        const picture = document.createElement('img')
+        picture.referrerPolicy = 'no-referrer'
+        picture.alt = alt ?? ''
+        picture.title = title ?? ''
+        picture.onerror = describe
+        // What is there stays until the new picture can take its place.
+        picture.onload = () => {
+          delete dom.dataset.image
+          dom.removeAttribute('title')
+          dom.replaceChildren(picture)
+        }
+        picture.src = url
+        if (dom.childNodes.length === 0) dom.append(picture)
+      }
+      show()
+      const stop = imageNameOf(src ?? '') === undefined ? undefined : pictures.follow(show)
+      return { dom, destroy: () => { stop?.() } }
+    }
+  },
+})
+
+/** What a note may contain, in an editor that can load the note's pictures. */
+export const extensionsWith = (pictures: PictureOptions['pictures']): AnyExtension[] =>
+  noteExtensions.map(extension => extension === Picture ? Picture.configure({ pictures }) : extension)
 
 export const noteExtensions: AnyExtension[] = [
   kit,
   MarkdownSource,
   FootnoteReference,
-  NoteImage,
+  Highlight,
+  TextColor,
+  Picture,
   NoteTaskList,
   // Read out as the task itself, in whatever language it is written.
   TaskItem.configure({ nested: true, a11y: { checkboxLabel: item => item.firstChild?.textContent ?? '' } }),
-  Table.configure({ resizable: false }),
+  Table.extend({
+    // Tiptap turns every kind of space in a cell into a plain one, also in rows nobody touched.
+    renderMarkdown(node, helpers, context) {
+      const spaces: string[] = []
+      const hide = (text: string): string => text.replace(/[^\S \t\r\n]|\uE000/g, (space) => { spaces.push(space); return HIDDEN_SPACE })
+      const table = this.parent?.(node, { ...helpers, renderChildren: (...from) => hide(helpers.renderChildren(...from)) }, context) as string
+      return table.replaceAll(HIDDEN_SPACE, () => spaces.shift()!)
+    },
+  }).configure({ resizable: false }),
   TableRow,
   // One line of Markdown holds a whole table row, so a cell has no blocks to choose from.
   TableHeader.extend({ content: 'paragraph' }),
@@ -199,6 +355,9 @@ export const noteExtensions: AnyExtension[] = [
   }),
   Markdown,
 ]
+
+/** From the range of characters that have no meaning. */
+const HIDDEN_SPACE = '\uE000'
 
 function textOf(node: JSONContent): string {
   return (node.content ?? []).map(child => child.text ?? '').join('')

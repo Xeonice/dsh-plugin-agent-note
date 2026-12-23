@@ -1,17 +1,23 @@
 /**
  * The notes on disk: the user's own library, which only the user changes, and the notes agents keep in each
- * workspace. Every note is a Markdown file; pins and the workspaces to look in are the only other state.
+ * workspace. Every note is a Markdown file, with its pictures beside it; pins and the workspaces to look in are the
+ * only other state.
  *
  * `ctx.fs` reads and saves text with version checks. It has no dates, folders or renames, so those use Node.
  */
+import { isUtf8 } from 'node:buffer'
+import { createHash, randomUUID } from 'node:crypto'
 import { constants, mkdirSync, realpathSync } from 'node:fs'
 import { copyFile, link, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, parse, relative, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, parse, relative, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError, FsVersion } from '@deepseek-ai/dsh-fs'
 import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import type {} from '@deepseek-ai/dsh-workspace'
-import { MAX_NOTE_BYTES, MINE, NOTES_DIR, TRASH_DIR, isFolderName, isNoteName, type NoteChange, type NoteList, type NoteRow } from './shared.ts'
+import {
+  IMAGES_DIR, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_NOTE_BYTES, MINE, NOTES_DIR, TRASH_DIR, decoded, imageAddress, imageNameOf, isFolderName, isNoteName,
+  type NoteChange, type NoteList, type NoteRow,
+} from './shared.ts'
 import { excerptOf, summaryOf, type Summary } from './summary.ts'
 
 const PACKAGE = 'dsh-plugin-agent-note'
@@ -176,13 +182,33 @@ export class NoteLibrary {
     return outcome.version
   }
 
+  /**
+   * Keep a picture for a note, whether or not the note has a file yet.
+   * @returns the address that shows it in that note.
+   */
+  async addImage(path: string, data: Buffer): Promise<{ address: string }> {
+    const { shelf, parts } = await this.#live(path)
+    const name = await storeImage(shelf, data)
+    if (name === undefined) throw new NoteError(415, 'NOT_AN_IMAGE', 'only PNG, JPEG, GIF and WebP pictures can be added')
+    return { address: imageAddress(name, parts.length - 1) }
+  }
+
+  /** The picture an address in a note leads to. */
+  async image(path: string, address: string): Promise<{ data: Buffer; type: string }> {
+    const { shelf } = await this.#place(path)
+    const name = imageNameOf(address)
+    const file = name === undefined ? undefined : await imageFile(shelf, name)
+    if (file === undefined) throw new NoteError(404, 'NO_IMAGE', `no picture at "${address}"`)
+    return { data: await readFile(file), type: IMAGE_TYPES[extname(name!).slice(1).toLowerCase()]! }
+  }
+
   /** @returns where the note is now, when the change moved it. */
   async change(change: NoteChange): Promise<{ path?: string }> {
     switch (change.kind) {
       case 'move': {
         const place = await this.#live(change.path)
         const folder = await this.#folder(change.folder)
-        return { path: dirname(place.path) === folder ? place.path : await this.#move(place.path, join(folder, basename(place.path))) }
+        return { path: dirname(place.path) === folder ? place.path : await this.#moveTo(folder, place) }
       }
       case 'pin': {
         const { path } = await this.#live(change.path)
@@ -196,7 +222,12 @@ export class NoteLibrary {
       }
       case 'purge': {
         const places = await Promise.all(change.paths.map(path => this.#trashed(path)))
-        await Promise.all(places.map(({ path }) => unlink(path).catch(ignoreMissing)))
+        const gone = await Promise.all(places.map(async ({ path, shelf }) => {
+          const images = imagesIn(await readNote(path))
+          await unlink(path).catch(ignoreMissing)
+          return { shelf, images }
+        }))
+        for (const { shelf, images } of gone) await dropImages(shelf, images)
         return {}
       }
       case 'createFolder': {
@@ -235,6 +266,35 @@ export class NoteLibrary {
     }
     await rm(dir, { recursive: true })
     return {}
+  }
+
+  /** Move a note into a folder of the user's library, together with the pictures it shows. */
+  async #moveTo(folder: string, place: Place): Promise<string> {
+    const mine = { id: MINE, title: '', dir: this.root }
+    /** Names of the pictures where the note goes. All folders of the library share one directory for them. */
+    const names = new Map<string, string>()
+    const bringImages = async (text: string): Promise<void> => {
+      for (const name of imagesIn(text)) if (!names.has(name)) {
+        const file = await imageFile(place.shelf, name)
+        const kept = file === undefined || place.shelf.id === MINE ? file && name : await storeImage(mine, await readFile(file))
+        if (kept !== undefined) names.set(name, kept)
+      }
+    }
+    await bringImages(await readNote(place.path))
+    const path = await this.#move(place.path, join(folder, basename(place.path)))
+    // Its agent may have saved it again while the pictures were copied.
+    const text = await readNote(path)
+    await bringImages(text)
+    const depth = partsBelow(this.root, path)!.length - 1
+    const moved = mapImages(text, (name, written) => names.has(name) ? imageAddress(names.get(name)!, depth) : written)
+    if (moved !== text) {
+      const { atime, mtime } = await stat(path)
+      await replaceFile(path, moved)
+      // The note is where it was in the list by date: nobody edited it.
+      await utimes(path, atime, mtime)
+    }
+    if (place.shelf.id !== MINE) await dropImages(place.shelf, names.keys())
+    return path
   }
 
   #trash({ path, shelf, parts }: Place): Promise<string> {
@@ -310,10 +370,7 @@ export class NoteLibrary {
       const state = await this.#state()
       const changed = next(state)
       if (JSON.stringify(changed) === JSON.stringify(state)) return
-      await mkdir(dirname(this.#stateFile), { recursive: true })
-      const draft = `${this.#stateFile}.${process.pid}`
-      await writeFile(draft, JSON.stringify(changed, null, 2))
-      await rename(draft, this.#stateFile)
+      await replaceFile(this.#stateFile, JSON.stringify(changed, null, 2))
     })
     this.#stateWrites = write.catch(() => {})
     await write
@@ -361,6 +418,124 @@ async function moveFile(from: string, to: string): Promise<string> {
     await unlink(from)
     return path
   }
+}
+
+/** Write a file in one step, so nobody ever reads half of it. */
+async function replaceFile(path: string, data: string | Buffer): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  const draft = join(dirname(path), `.${basename(path)}.${randomUUID()}`)
+  try {
+    await writeFile(draft, data)
+    await rename(draft, path)
+  } catch (error: unknown) {
+    await rm(draft, { force: true })
+    throw error
+  }
+}
+
+/**
+ * The addresses in a note that can lead to a picture of its shelf: in a link, an image or a definition, bare or in
+ * `<>`, and in HTML. Code comes first, so that what only looks like an address there is passed over.
+ */
+const CODE_OR_ADDRESS = new RegExp([
+  /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(?<fence>`{3,}|~{3,})[^]*?(?:\n[ \t>]*\k<fence>[`~]*[ \t]*(?=\r?\n|(?![^]))|(?![^]))/,
+  /(?<![`\\])(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\r?\n)[^])*?(?<!`)\k<ticks>(?!`)/,
+  /(?<=\](?:\(|:)\s*<)(?:\.{1,2}\/)*\.assets\/[^<>\n]+(?=>)/,
+  /(?<==\s*")(?:\.{1,2}\/)*\.assets\/[^"\n]+(?=")|(?<==\s*')(?:\.{1,2}\/)*\.assets\/[^'\n]+(?=')/,
+  /(?<=\](?:\(|:)\s*|=)(?:\.{1,2}\/)*\.assets\/(?:\\.|[^\s\\<>"'`])+?\.(?:png|jpe?g|gif|webp)(?=[\s)>]|(?![^]))/,
+].map(({ source }) => source).join('|'), 'gim')
+
+/** Replace the address of each picture of the shelf that a note shows. */
+function mapImages(text: string, change: (name: string, written: string) => string): string {
+  return text.replace(CODE_OR_ADDRESS, (written: string) => {
+    const name = written.startsWith('.') ? imageNameOf(unescaped(written)) : undefined
+    return name === undefined ? written : change(name, written)
+  })
+}
+
+/** Markdown with the characters that `\` and `&amp;` stand for. */
+function unescaped(text: string): string {
+  return text.replace(/\\([!-/:-@[-`{-~])/g, '$1').replaceAll('&amp;', '&')
+}
+
+function imagesIn(text: string): Set<string> {
+  const names = new Set<string>()
+  mapImages(text, (name, written) => { names.add(name); return written })
+  return names
+}
+
+/** A note's text for what it says about pictures: none when it cannot be read, or not be written back as it was. */
+async function readNote(path: string): Promise<string> {
+  const data = await readFile(path).catch(() => undefined)
+  return data !== undefined && isUtf8(data) ? data.toString('utf8') : ''
+}
+
+/**
+ * Where a shelf keeps its pictures, or undefined without any. Agents can put a link in its place, and one that leads
+ * out of the shelf must not get other files shown, or deleted together with a note.
+ */
+async function imagesDir(shelf: Shelf): Promise<string | undefined> {
+  const dir = await realpath(join(shelf.dir, IMAGES_DIR)).catch(ignoreMissing)
+  return dir === undefined || partsBelow(shelf.dir, dir) === undefined ? undefined : dir
+}
+
+/** Real path of a picture of this shelf, or undefined when there is none a page may show. */
+async function imageFile(shelf: Shelf, name: string): Promise<string | undefined> {
+  const file = await realpath(join(shelf.dir, IMAGES_DIR, name)).catch(ignoreMissing)
+  if (file === undefined || partsBelow(shelf.dir, file) === undefined) return undefined
+  const info = await stat(file)
+  return info.isFile() && info.size <= MAX_IMAGE_BYTES ? file : undefined
+}
+
+/**
+ * Keep a picture in a shelf. It is named by its content, so the same picture is kept once and no other is replaced.
+ * @returns its name, or undefined when the data is not a picture.
+ */
+async function storeImage(shelf: Shelf, data: Buffer): Promise<string | undefined> {
+  const type = formatOf(data)
+  if (type === undefined) return undefined
+  const name = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.${type}`
+  await mkdir(join(shelf.dir, IMAGES_DIR), { recursive: true })
+  const dir = await imagesDir(shelf)
+  if (dir === undefined) throw new NoteError(403, 'FORBIDDEN', `"${IMAGES_DIR}" leads out of the notes directory`)
+  if (await imageFile(shelf, name) === undefined) await replaceFile(join(dir, name), data)
+  return name
+}
+
+/** File extension for the picture format the data starts with. */
+function formatOf(data: Buffer): string | undefined {
+  const starts = data.toString('latin1', 0, 12)
+  if (starts.startsWith('\x89PNG\r\n\x1a\n')) return 'png'
+  if (starts.startsWith('\xff\xd8\xff')) return 'jpg'
+  if (/^GIF8[79]a/.test(starts)) return 'gif'
+  return /^RIFF[^]{4}WEBP/.test(starts) ? 'webp' : undefined
+}
+
+/** Files that may show pictures, whether or not the pages list them as notes. */
+const TEXT_FILE = /\.(?:mdx?|markdown|html?|txt)$/i
+
+/**
+ * Delete pictures of a note that is gone, except those named anywhere else in the shelf, deleted notes included.
+ * The note is gone either way, so a failure only leaves pictures behind.
+ */
+async function dropImages(shelf: Shelf, names: Iterable<string>): Promise<void> {
+  const unused = new Set(names)
+  if (unused.size === 0) return
+  // However an address is written, and whether or not the disk tells upper from lower case.
+  const plain = (text: string): string => unescaped(text).replace(/(?:%[\da-f]{2})+/gi, decoded).normalize('NFC').toLowerCase()
+  try {
+    const dir = await imagesDir(shelf)
+    if (dir === undefined) return
+    for (const entry of await readdir(shelf.dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !TEXT_FILE.test(entry.name)) continue
+      const data = await readFile(join(entry.parentPath, entry.name))
+      // A note that cannot be read may show any of them.
+      if (!isUtf8(data)) return
+      const text = plain(data.toString('utf8'))
+      for (const name of unused) if (text.includes(plain(name))) unused.delete(name)
+    }
+    await Promise.all([...unused].map(name => unlink(join(dir, name))))
+  } catch { /* they stay */ }
 }
 
 /** A free variant of a taken name, short enough to stay a valid note name. */

@@ -2,6 +2,8 @@
  * Text rules that keep a note's Markdown the way its author wrote it. Plain text in, plain text out.
  */
 
+import { colorsOf, tagsOf } from './colors.ts'
+
 /** YAML frontmatter as dsh's own document preview recognizes it, with the blank lines after it. */
 const FRONTMATTER = /^---[ \t]*\n(?:[\s\S]*?\n)??(?:---|\.\.\.)[ \t]*(?:\n(?:[ \t]*\n)*|$)/
 
@@ -30,7 +32,7 @@ export function keepLines(source: string, saved: string, same: (candidate: strin
   const kept = now.map((line, at) => {
     if (written.has(line)) return line
     const from = original[at]
-    return from === undefined ? withMarkerOf(old, withIndentOf(now, old, original, at, unescape(line))) : restore(old[from]!, line)
+    return from === undefined ? withMarkerOf(old, withIndentOf(now, old, original, at, unescape(line))) : withBreakOf(restore(old[from]!, line), line)
   })
   const finish = (lines: readonly string[]): string => {
     const spaced = withGapsOf(old, original, lines).join('\n')
@@ -52,6 +54,11 @@ export function keepLines(source: string, saved: string, same: (candidate: strin
   return finish(result)
 }
 
+/** A line that keeps its old form may have got a line break behind it. */
+function withBreakOf(line: string, now: string): string {
+  return / {2}$/.test(now) && /\S/.test(line) && !/(?: {2}|\\)$/.test(line) ? `${line.trimEnd()}  ` : line
+}
+
 /** Undo the escapes the editor adds to every special character, needed or not. */
 function unescape(line: string): string {
   return line
@@ -64,12 +71,20 @@ function gist(line: string): string {
   // A fence keeps only its language: the editor drops the rest of an info string such as `js title="a.js"`.
   const fence = /^((?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*)(?:```+|~~~+)[ \t]*([^\s`]*)[^`]*$/.exec(line)
   if (fence !== null) return `${fence[1]!.replace(/\s+/g, '')}\`\`\`${fence[2]}`
-  const text = line.replace(/^([\s>]*)[*+](?=\s)/, '$1-').replace(/^([\s>]*)\d+[.)](?=\s)/, '$11.').replace('[X]', '[x]').replace(/\s+/g, '')
+  const text = line
+    // `<font color="red">` and `style="color: red;"` say what the editor writes in one way.
+    .replace(/<(\/?)(?:span|mark|font)\b[^<>]*>/gi, (tag, closing: string) => closing ? '' : tagsOf(colorsOf(tag) ?? {}).open || tag)
+    .replace(/^([\s>]*)[*+](?=\s)/, '$1-').replace(/^([\s>]*)\d+[.)](?=\s)/, '$11.').replace('[X]', '[x]').replace(/\s+/g, '')
   if (/^([-*_])\1\1+$/.test(text)) return '---'
   if (/^[|:-]*-[|:-]*$/.test(text)) return text.replace(/-+/g, '-').replace(/^\||\|$/g, '')
   return unescape(text.replace(/\\$/, ''))
-    .replace(/\[([^\]]+)\]\(\1\)/g, '$1')
-    .replace(/<(https?:[^<>]*)>/g, '$1')
+    .replace(/\[([^\]]+)\]\((?:mailto:|http:\/\/)?\1\)/g, '$1')
+    .replace(/<(https?:[^<>]*|[^\s<>@]+@[^\s<>]+)>/g, '$1')
+    // Of signs and tags that open at one place, any can be the outer one.
+    .replace(/(?:<(?:mark|span)[^<>]*>|[*_~[]){2,}/g, (signs) => {
+      const tags = signs.match(/<[^>]*>/g) ?? []
+      return tags.sort().join('') + signs.replace(/<[^>]*>/g, '')
+    })
     .replace(/\[(\*+|~~)([^[\]]*)\1\](\([^()]*\))/g, '$1[$2]$3$1')
     .replaceAll('__', '**')
     .replace(/(?<![A-Za-z0-9_])_(?=[^_\s])|(?<=[^_\s])_(?![A-Za-z0-9_])/g, '*')
@@ -98,18 +113,31 @@ export function longestCommon(old: readonly string[], now: readonly string[]): (
   return pairs
 }
 
-/** Indent a new line the way its nearest neighbour of the same depth was indented. */
+/**
+ * Indent a new line the way the list already does. A further line of an item goes by where the text of that item
+ * starts, and an item by its nearest neighbour of the same depth, because lists often indent the two differently.
+ */
 function withIndentOf(now: readonly string[], old: readonly string[], original: readonly (number | undefined)[], at: number, line: string): string {
-  const indent = /^[ \t]+(?=\S)/.exec(line)?.[0]
-  if (indent === undefined) return line
-  for (let distance = 1; distance < now.length; distance += 1) {
-    for (const near of [at - distance, at + distance]) {
-      const from = original[near]
-      if (from !== undefined && /^[ \t]*(?=\S)/.exec(now[near]!)?.[0] === indent) return /^[ \t]*/.exec(old[from]!)![0] + line.slice(indent.length)
+  const indent = INDENT.exec(line)![0]
+  if (indent === '' || line === indent) return line
+  const isItem = ITEM.test(line)
+  for (let near = at - 1; near >= 0 && !isItem; near -= 1) {
+    const [from, start] = [original[near], ITEM_START.exec(now[near]!)?.[0].length]
+    if (from !== undefined && start === indent.length) return ' '.repeat(ITEM_START.exec(old[from]!)?.[0].length ?? start) + line.slice(start)
+    if (start !== undefined && start <= indent.length) break
+  }
+  for (const isLike of [(near: string) => ITEM.test(near) === isItem, () => true]) {
+    for (let distance = 1; distance < now.length; distance += 1) {
+      for (const near of [at - distance, at + distance]) {
+        const from = original[near]
+        if (from !== undefined && isLike(now[near]!) && /\S/.test(now[near]!) && INDENT.exec(now[near]!)![0] === indent) return INDENT.exec(old[from]!)![0] + line.slice(indent.length)
+      }
     }
   }
   return line
 }
+const INDENT = /^[ \t]*/
+const ITEM_START = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/
 
 const BLANK = /^[\s>]*$/
 

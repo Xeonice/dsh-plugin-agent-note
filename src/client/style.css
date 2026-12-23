@@ -1,28 +1,72 @@
 /* One open note, in the notes page and in the sidebar tab. */
 .agent-note { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; }
 .agent-note-head { display: flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; min-height: calc(52px + var(--agent-note-top, 0px)); padding: calc(8px + var(--agent-note-top, 0px)) 12px 8px; }
-.agent-note-status { flex: 1; min-width: 0; overflow: hidden; padding: 0 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-status[data-save='failed'] { color: var(--dsw-alias-state-error-primary); }
-.agent-note-status button { margin-left: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+/* The first sign in the header, the tools and the text stand below one another. */
+.agent-note > .agent-note-head { padding-inline: 18px; }
+/* At the end also while there is no status to push it there. */
+.agent-note > .agent-note-head > :last-child:not(.agent-note-status) { margin-left: auto; }
+.agent-note-status { display: flex; flex: 1; justify-content: flex-end; box-sizing: border-box; min-width: 5em; padding: 0 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
+.agent-note-status > span { overflow: hidden; text-overflow: ellipsis; }
+.agent-note-status[data-save='failed'] { min-width: 50%; color: var(--dsw-alias-state-error-primary); }
+.agent-note-status button { flex: none; margin-left: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .agent-note-conflict { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); font-size: 13px; line-height: 20px; }
 .agent-note-conflict span { flex: 1 1 200px; }
 .agent-note-message { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 0; padding: 24px; color: var(--dsw-alias-label-tertiary); font-size: 13px; text-align: center; }
 .agent-note-hint { margin: 0; padding: 4px 12px 8px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
-.agent-note > .agent-note-hint { padding: 0 24px 8px; }
+.agent-note > .agent-note-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 24px 8px; }
 .agent-note-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
 
-.agent-note-tools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 12px 6px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
-.agent-note-tools button:not(form *) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+/* As tight as it takes for all of it to fit in one row beside the list of notes in a window 1280 px wide. */
+.agent-note-tools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 1px; padding: 0 12px 6px max(19px, calc((100% - 760px) / 2 - 5px)); border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
+.agent-note-together { display: inline-flex; gap: inherit; }
+.agent-note-styles { display: grid; text-align: left; }
+.agent-note-styles > span { grid-area: 1 / 1; visibility: hidden; }
+.agent-note-styles > [data-now] { visibility: visible; }
+.agent-note-tools button:not(form *) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 28px; padding: 0 5px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .agent-note-tools button:not(form *):disabled { opacity: 0.4; cursor: default; }
+.agent-note-tools button[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 .agent-note-tools button[aria-pressed='true'] { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary); }
 .agent-note-tools [role='separator'] { width: 0.5px; height: 16px; margin: 0 4px; background: var(--dsw-alias-border-l3); }
-.agent-note-style-name[data-style='heading1'] { font-size: 18px; font-weight: 600; }
-.agent-note-style-name[data-style='heading2'] { font-size: 16px; font-weight: 600; }
-.agent-note-style-name[data-style='heading3'] { font-size: 14px; font-weight: 600; }
-.agent-note-style-name[data-style='code'] { font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 13px; }
+.agent-note-style-name[data-style='style.heading1'] { font-size: 18px; font-weight: 600; }
+.agent-note-style-name[data-style='style.heading2'] { font-size: 16px; font-weight: 600; }
+.agent-note-style-name[data-style='style.heading3'] { font-size: 14px; font-weight: 600; }
+.agent-note-style-name[data-style='style.code'] { font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 13px; }
 .agent-note-link { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
 .agent-note-link > :first-child { flex: 1 1 180px; min-width: 0; }
 .agent-note-link [role='alert'] { flex-basis: 100%; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
+
+/* Colours, in the note and in the menus that set them. A note may name any colour and is shown the nearest shade: one hue
+   for light and dark, mixed with the colour of plain text until it reads well on either. Without a hue these colours
+   are invalid, which leaves the text as it is. */
+[data-note-shade] { --agent-note-hue: initial; --agent-note-depth: 85%; --agent-note-tint: 28%; --agent-note-ink: color-mix(in srgb, var(--agent-note-hue) var(--agent-note-depth), var(--dsw-alias-label-primary)); --agent-note-paper: color-mix(in srgb, var(--agent-note-hue) var(--agent-note-tint), transparent); }
+[data-note-shade='gray'] { --agent-note-hue: #8b8f96; --agent-note-depth: 75%; }
+[data-note-shade='red'] { --agent-note-hue: #e5383b; }
+[data-note-shade='orange'] { --agent-note-hue: #ee7a1a; --agent-note-depth: 75%; }
+[data-note-shade='yellow'] { --agent-note-hue: #f5b800; --agent-note-depth: 55%; --agent-note-tint: 32%; }
+[data-note-shade='green'] { --agent-note-hue: #1fa857; --agent-note-depth: 75%; }
+[data-note-shade='blue'] { --agent-note-hue: #3478f0; }
+[data-note-shade='purple'] { --agent-note-hue: #9a4fe0; }
+.agent-note-swatch { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 16px; height: 16px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 1; }
+.agent-note-swatch[data-kind='ink'] { color: var(--agent-note-ink); }
+.agent-note-swatch[data-kind='paper'] { background: var(--agent-note-paper); box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2); }
+/* On the button, a bar shows the colour and the letter stays like those beside it. */
+.agent-note-tools .agent-note-swatch { border-radius: 3px 3px 0 0; box-shadow: none; }
+.agent-note-tools .agent-note-swatch[data-kind='ink'] { border-bottom: 3px solid var(--agent-note-hue, currentColor); border-radius: 0; color: inherit; }
+/* Twice, to come before the width of dsh's menus. */
+.agent-note-colors.agent-note-colors { box-sizing: border-box; width: 240px; padding: 6px 10px 10px; }
+.agent-note-colors [role='group'] { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.agent-note-colors [role='group'] > span { flex: 1 0 100%; box-sizing: border-box; padding: 6px 2px 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.agent-note-colors button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-primary); cursor: pointer; }
+.agent-note-colors button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.agent-note-colors button[aria-checked='true'] { box-shadow: inset 0 0 0 1.5px var(--dsw-alias-state-business-primary); }
+.agent-note-colors .agent-note-swatch { width: 18px; height: 18px; font-size: 13px; }
+.agent-note-colors .agent-note-swatch[data-kind='paper'][data-note-shade='none'] { background: linear-gradient(to top left, transparent calc(50% - 0.6px), var(--dsw-alias-state-error-primary) calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 0.6px)); }
+/* The colour a note names is also there as a style, for the clipboard. */
+.agent-note-text [data-ink] { color: var(--agent-note-ink) !important; }
+/* On a colour, it takes more of the plain one to stand out. */
+.agent-note-text [data-paper] [data-ink] { color: color-mix(in srgb, var(--agent-note-ink) 60%, var(--dsw-alias-label-primary)) !important; }
+.agent-note-text [data-paper] { border-radius: 3px; background: var(--agent-note-paper) !important; color: inherit; }
+.agent-note-text a [data-paper] { color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 60%, var(--dsw-alias-label-primary)); }
 
 /* The text itself. */
 .agent-note-text { flex: 1; min-height: 0; overflow: auto; cursor: text; }
@@ -52,7 +96,9 @@
 .agent-note-text pre code { padding: 0; background: none; font-size: inherit; }
 .agent-note-text pre[data-markdown-source] { background: none; box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
 .agent-note-text hr { margin: 20px 0; border: 0; border-top: 1px solid var(--dsw-alias-border-l3); }
-.agent-note-text img { max-width: 100%; border-radius: var(--dsw-radius-sm); vertical-align: middle; }
+.agent-note-picture { display: inline-block; max-width: 100%; vertical-align: middle; }
+.agent-note-picture img { display: block; max-width: 100%; border-radius: var(--dsw-radius-sm); }
+.agent-note-waiting { padding: 2px 8px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 .agent-note-text [data-image] { color: var(--dsw-alias-label-tertiary); }
 .agent-note-text [data-image]::before { content: '🖼 '; }
 .agent-note-text .tableWrapper { overflow-x: auto; }
@@ -62,46 +108,71 @@
 .agent-note-text th { background: var(--dsw-alias-interactive-bg-hover); font-weight: 600; }
 .agent-note-text .selectedCell::after { position: absolute; inset: 0; background: var(--dsw-alias-interactive-bg-active); content: ''; pointer-events: none; }
 .agent-note-text .ProseMirror-selectednode:not(li) { border-radius: var(--dsw-radius-xs); outline: 2px solid var(--dsw-alias-state-business-primary); }
+.agent-note-text .agent-note-picture.ProseMirror-selectednode { border-radius: var(--dsw-radius-sm); }
 .agent-note-text .is-empty::before { float: left; height: 0; color: var(--dsw-alias-label-tertiary); content: attr(data-placeholder); opacity: 0.7; pointer-events: none; }
 
-/* The notes page: three panes, fewer where they do not fit. */
+/* The menu that `/` opens at the caret, outside the note. Rows look like those of dsh's own `/` menu. */
+.agent-note-slash { z-index: 1100; }
+.agent-note-slash-menu { box-sizing: border-box; display: flex; min-width: 220px; max-height: min(424px, 48vh); padding: 4px; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); }
+.agent-note-slash [role='listbox'] { flex: 1; overflow-y: auto; }
+.agent-note-slash button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px; border: 0; border-radius: var(--dsw-radius-md); background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; }
+.agent-note-slash button[aria-selected='true'] { background: var(--dsw-alias-interactive-bg-hover); }
+.agent-note-slash button > span { display: inline-flex; flex: none; justify-content: center; width: 18px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.agent-note-slash kbd { margin-left: auto; padding-left: 16px; color: var(--dsw-alias-label-tertiary); font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 12px; }
+
+/* The notes page: a list beside the note, or one of the two where both do not fit. */
 /* Only the page reaches the top of the desktop window. The sidebar tab has the tab strip above it. */
 .agent-notes { --agent-note-top: var(--dsh-frame-top-clearance, 0px); display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; container: agent-notes / inline-size; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; }
-.agent-notes-folders, .agent-notes-list { display: flex; flex: none; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; border-right: 0.5px solid var(--dsw-alias-border-l3); }
-/* A tint rather than dsh's sidebar colour, which would cover the wallpaper that shows through the other panes. */
-.agent-notes-folders { width: 216px; background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent); }
-.agent-notes-list { width: 280px; }
+.agent-notes-list { display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: clamp(232px, 30cqw, 280px); min-width: 0; min-height: 0; border-right: 0.5px solid var(--dsw-alias-border-l3); }
 .agent-notes-note { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-:is(.agent-notes-folders, .agent-notes-list) :is(h1, h2, h3) { margin: 0; font-weight: 600; }
-.agent-notes-folders h1, .agent-notes-list h2 { flex: 1; overflow: hidden; padding: 0 4px; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.agent-notes-folders h2, .agent-notes-list h3 { padding: 12px 8px 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
-.agent-notes-folders hr { margin: 8px; border: 0; border-top: 0.5px solid var(--dsw-alias-border-l3); }
+.agent-notes-list h3 { margin: 0; padding: 12px 12px 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 600; line-height: 18px; }
 .agent-notes-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
 .agent-notes-search { flex: none; padding: 0 12px 8px; }
 .agent-notes-search > * { box-sizing: border-box; width: 100%; }
-.agent-notes-place { overflow: hidden; padding: 0 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.agent-notes-place + :not(.agent-note-status) { margin-left: auto; }
 
+/* The title, and all lists there are, which it folds away. A note can be dropped on most of them. */
+.agent-notes-title { display: flex; flex: 1; min-width: 0; margin: 0; }
+.agent-notes-title button, button.agent-notes-place { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; max-width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.agent-notes-title button { font-size: 15px; font-weight: 600; }
+.agent-notes-title button[data-drop], .agent-notes-folder[data-over] { box-shadow: inset 0 0 0 2px var(--dsw-alias-state-business-primary); }
+.agent-notes-title button[aria-expanded='true'] > svg { transform: rotate(180deg); }
+:is(.agent-notes-title button, .agent-notes-place) > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.agent-notes-title button, .agent-notes-place) > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.agent-notes-folders { flex: none; box-sizing: border-box; max-height: 45%; overflow: auto; margin: 0 8px 10px; padding-bottom: 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
 .agent-notes-folder { position: relative; display: flex; align-items: center; border-radius: var(--dsw-radius-sm); }
-.agent-notes-row { display: flex; flex: 1; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; height: 32px; padding: 0 10px 0 8px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.agent-notes-row { display: flex; flex: 1; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; height: 30px; padding: 0 12px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.agent-notes-row[data-inside] { padding-left: 28px; }
 .agent-notes-row > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-notes-row > svg { flex: none; color: var(--dsw-alias-label-secondary); }
-.agent-notes-row > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
-.agent-notes-folder > .agent-note-icon { position: absolute; right: 2px; opacity: 0; }
+.agent-notes-row > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.agent-notes-row[aria-current] { font-weight: 600; }
+.agent-notes-folder > .agent-note-icon { position: absolute; right: 4px; width: 26px; height: 26px; opacity: 0; }
 .agent-notes-folder > .agent-note-icon:focus-visible { opacity: 1; }
-.agent-notes-folder[data-over] { box-shadow: inset 0 0 0 2px var(--dsw-alias-state-business-primary); }
-.agent-notes-name { box-sizing: border-box; width: 100%; margin: 2px 0; }
+.agent-notes-name { box-sizing: border-box; width: calc(100% - 20px); margin: 2px 0 2px 20px; }
 
-.agent-notes-item { display: block; box-sizing: border-box; width: 100%; margin: 0 0 2px; padding: 8px 12px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.agent-notes-item > :is(strong, span, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-notes-item > strong { font-size: 14px; font-weight: 600; line-height: 20px; }
-.agent-notes-item > span, .agent-notes-item > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
-.agent-notes-item time { margin-right: 6px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
-.agent-notes-item > small > svg { margin-right: 4px; vertical-align: -2px; }
+.agent-notes-place { overflow: hidden; min-width: 0; padding: 0 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+button.agent-notes-place { padding: 0 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.agent-note-head > span:has(> .agent-notes-place) { min-width: 0; }
+
+.agent-notes-crossing { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; box-sizing: border-box; width: 100%; margin-bottom: 4px; padding: 6px 12px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.agent-notes-crossing > svg { flex: none; color: var(--dsw-alias-label-secondary); }
+.agent-notes-crossing > strong { flex: 1; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-notes-crossing > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.agent-notes-crossing > span { flex: 1 0 100%; box-sizing: border-box; overflow: hidden; padding-left: 24px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-notes-crossing time { margin-right: 6px; }
+
+.agent-notes-item { display: block; box-sizing: border-box; width: 100%; margin: 0 0 2px; padding: 7px 12px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.agent-notes-item > span { display: flex; align-items: baseline; gap: 8px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.agent-notes-item > span > :is(strong, span) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-notes-item strong { color: var(--dsw-alias-label-primary); font-size: 14px; font-weight: 600; line-height: 20px; }
+.agent-notes-item time { flex: none; font-variant-numeric: tabular-nums; }
+.agent-notes-item small { flex: 0 1 auto; max-width: 45%; overflow: hidden; color: var(--dsw-alias-label-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-notes-item small > svg { margin-right: 4px; vertical-align: -2px; }
 :is(.agent-notes-row, .agent-notes-item)[aria-current] { background: var(--dsw-alias-interactive-bg-active); }
-:is(.agent-notes-row, .agent-notes-item, .agent-note-icon, .agent-note-tools button):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+:is(.agent-notes-row, .agent-notes-item, .agent-notes-crossing, .agent-notes-title button, button.agent-notes-place, .agent-note-icon, .agent-note-tools button):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+button.agent-notes-place[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 @media (hover: hover) {
-  :is(.agent-notes-row, .agent-notes-item):hover:not([aria-current]), :is(.agent-note-icon, .agent-note-tools button:not(form *)):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+  :is(.agent-notes-row:not([aria-current]), .agent-notes-item:not([aria-current]), .agent-notes-crossing, .agent-notes-title button, button.agent-notes-place):hover, :is(.agent-note-icon, .agent-note-tools button:not(form *)):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
   .agent-notes-folder:hover > .agent-note-icon { opacity: 1; }
   .agent-notes-folder:has(> .agent-note-icon):hover small { visibility: hidden; }
 }
@@ -110,17 +181,15 @@
   .agent-notes-folder > .agent-note-icon { position: static; opacity: 1; }
 }
 
-.agent-notes-to-folders, .agent-notes-to-list { display: none; }
-@container agent-notes (max-width: 899px) {
-  .agent-notes-to-folders { display: inline-flex; }
-  .agent-notes:not([data-step='folders']) > .agent-notes-folders, .agent-notes[data-step='folders'] > .agent-notes-note { display: none; }
-  .agent-notes[data-step='folders'] > .agent-notes-list { flex: 1; border-right: 0; }
-  .agent-notes[data-step='folders'] .agent-notes-to-folders { display: none; }
+.agent-notes-to-list { display: none; }
+@container agent-notes (min-width: 620px) {
+  .agent-notes[data-alone] > .agent-notes-list { display: none; }
 }
 @container agent-notes (max-width: 619px) {
   .agent-notes-to-list { display: inline-flex; }
-  .agent-notes > :is(.agent-notes-folders, .agent-notes-list, .agent-notes-note) { flex: 1; width: 100%; border-right: 0; }
-  .agent-notes[data-step='folders'] > .agent-notes-list, .agent-notes[data-step='list'] > .agent-notes-note, .agent-notes[data-step='note'] > .agent-notes-list { display: none; }
+  .agent-notes-beside { display: none; }
+  .agent-notes > :is(.agent-notes-list, .agent-notes-note) { flex: 1; width: 100%; border-right: 0; }
+  .agent-notes:not([data-step='note']) > .agent-notes-note, .agent-notes[data-step='note'] > .agent-notes-list { display: none; }
 }
 
 /* The review panel in the composer's place. */

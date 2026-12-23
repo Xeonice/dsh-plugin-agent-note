@@ -1,11 +1,11 @@
-/** The HTTP API of the pages: list notes, read and save one, change where they are, and hear about changes. */
+/** The HTTP API of the pages: list notes, read and save one, its pictures, change where notes are, and hear about changes. */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { NoteChanges } from './changes.ts'
 import { NoteError, type NoteLibrary } from './library.ts'
-import { API, MAX_NOTE_BYTES, type NoteChange } from './shared.ts'
+import { API, MAX_IMAGE_BYTES, MAX_NOTE_BYTES, type NoteChange } from './shared.ts'
 
 const STATUS_OF_CODE: Partial<Record<string, number>> = {
   ENOENT: 404,
@@ -27,6 +27,12 @@ export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: 
         const url = new URL(request.url ?? '/', 'http://localhost')
         const endpoint = `${request.method} ${url.pathname.slice(API.length)}`
         if (endpoint === 'GET /changes') { changes.follow(response); return }
+        if (endpoint === 'GET /image') {
+          const { data, type } = await library.image(url.searchParams.get('path') ?? '', url.searchParams.get('address') ?? '')
+          response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+          response.end(data)
+          return
+        }
         const result = await handle(endpoint, url.searchParams, request)
         if (request.method !== 'GET') changes.announce()
         send(response, 200, result)
@@ -47,6 +53,11 @@ export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: 
       case 'PUT /note': {
         const { text, version } = await readSave(request)
         return { version: await library.write(path, text, version) }
+      }
+      case 'POST /image': {
+        const data = await readBytes(request, MAX_IMAGE_BYTES)
+        if (data === undefined) throw new NoteError(413, 'IMAGE_TOO_LARGE', `a picture can have at most ${MAX_IMAGE_BYTES} bytes`)
+        return library.addImage(path, data)
       }
       case 'POST /change': return library.change(await readBody(request) as NoteChange)
       // A tab names a note by its Session, and possibly relative to it.
@@ -73,19 +84,26 @@ async function readSave(request: IncomingMessage): Promise<{ text: string; versi
 
 async function readBody(request: IncomingMessage): Promise<object> {
   // JSON escaping can grow the body; the note's own limit is checked on the decoded text.
+  const bytes = await readBytes(request, MAX_NOTE_BYTES * 2)
+  if (bytes === undefined) throw new FsError('note is too large', 'FS_TOO_LARGE')
+  let body: unknown
+  try {
+    body = JSON.parse(bytes.toString('utf8'))
+  } catch { /* refused below */ }
+  if (typeof body !== 'object' || body === null) throw new NoteError(400, 'BAD_REQUEST', 'body must be a JSON object')
+  return body
+}
+
+/** @returns undefined when there is more than `limit`. */
+async function readBytes(request: IncomingMessage, limit: number): Promise<Buffer | undefined> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length
-    if (size > MAX_NOTE_BYTES * 2) throw new FsError('note is too large', 'FS_TOO_LARGE')
+    if (size > limit) return undefined
     chunks.push(chunk)
   }
-  let body: unknown
-  try {
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-  } catch { /* refused below */ }
-  if (typeof body !== 'object' || body === null) throw new NoteError(400, 'BAD_REQUEST', 'body must be a JSON object')
-  return body
+  return Buffer.concat(chunks)
 }
 
 function send(response: ServerResponse, status: number, body: object): void {

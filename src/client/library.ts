@@ -81,9 +81,10 @@ export class Library extends Store<LibraryState> {
   }
 }
 
-/** A list of notes: all of the user's, one folder (`mine/<folder>`), one workspace (its root), or the trash. */
+/** A list of notes: all of the user's, one folder (`mine/<folder>`), all agents', one workspace (its root), or the trash. */
 export type View = string
 
+export const AGENTS: View = 'agents'
 export const TRASH: View = 'trash'
 export const folderView = (folder: string): View => folder === '' ? MINE : `${MINE}/${folder}`
 
@@ -94,27 +95,37 @@ export const isMine = (view: View): boolean => view === MINE || view.startsWith(
 
 export function inView(row: Pick<NoteRow, 'shelf' | 'folder' | 'deletedAt'>, view: View): boolean {
   if (row.deletedAt !== undefined || view === TRASH) return row.deletedAt !== undefined && view === TRASH
-  return view === row.shelf || (row.shelf === MINE && view === folderView(row.folder))
+  return view === row.shelf || (row.shelf === MINE ? view === folderView(row.folder) : view === AGENTS)
 }
 
 export interface Selection {
   readonly view: View
   readonly path?: string | undefined
-  /** Which pane a page too narrow for all of them shows. */
-  readonly step: 'folders' | 'list' | 'note'
+  /** Which half a page too narrow for both of them shows. */
+  readonly step: 'list' | 'note'
+  /** Whether a page with room for both shows only the note. */
+  readonly listHidden?: boolean
+  /** Whether the title stands for the folders above the notes. */
+  readonly foldersHidden?: boolean
+  /** Where the user left their own notes for another list. */
+  readonly left?: Pick<Selection, 'view' | 'path'>
 }
 
-/** The page has no address of its own, so what it shows is kept for this browser tab. */
+/** The page has no address of its own, so what it shows is kept for this browser tab, and how it looks for good. */
 export class SelectionStore extends Store<Selection> {
   static readonly #KEY = 'agent-notes.selection'
+  static readonly #FOLDERS_KEY = 'agent-notes.folders'
 
   constructor() {
-    super({ view: MINE, step: 'list', ...read(SelectionStore.#KEY) })
+    super({ view: MINE, step: 'list', ...read(SelectionStore.#KEY), foldersHidden: localStorage.getItem(SelectionStore.#FOLDERS_KEY) === 'hidden' })
   }
 
   readonly select = (change: Partial<Selection>): void => {
-    this.set({ ...this.getSnapshot(), ...change })
+    const { view, path } = this.getSnapshot()
+    const leaves = isMine(view) && change.view !== undefined && !isMine(change.view)
+    this.set({ ...this.getSnapshot(), ...leaves && { left: { view, path } }, ...change })
     sessionStorage.setItem(SelectionStore.#KEY, JSON.stringify(this.getSnapshot()))
+    if (change.foldersHidden !== undefined) localStorage.setItem(SelectionStore.#FOLDERS_KEY, change.foldersHidden ? 'hidden' : 'shown')
   }
 }
 
@@ -158,11 +169,15 @@ export function groupByDate(rows: readonly NoteRow[], now: Date, locale: string,
 /** The date a list goes by: when a note was deleted, or last changed. */
 export const dateOf = (row: NoteRow): number => row.deletedAt ?? row.updatedAt
 
-/** Short date of a row: the time today, otherwise the day. */
+/** As much of a date as it takes: the time today, the weekday within a week, the year only of another one. */
 export function shortDate(date: number, now: Date, locale: string): string {
   const day = new Date(date)
-  if (day.toDateString() === now.toDateString()) return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(day)
-  return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric' }).format(day)
+  const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)
+  const parts: Intl.DateTimeFormatOptions = day.toDateString() === now.toDateString() ? { hour: '2-digit', minute: '2-digit' }
+    : day >= weekAgo && day < now ? { weekday: 'short' }
+    : day.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' }
+    : { year: 'numeric', month: 'numeric', day: 'numeric' }
+  return new Intl.DateTimeFormat(locale, parts).format(day)
 }
 
 /** Path of a new note. Its name only has to be free; people see its first line. */

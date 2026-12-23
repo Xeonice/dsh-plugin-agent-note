@@ -4,6 +4,7 @@
  * It also has no marks that cross.
  */
 import type { JSONContent } from '@tiptap/core'
+import { COLOR_MARKS } from './colors.ts'
 
 type Marks = NonNullable<JSONContent['marks']>
 /** One character of a text, or one inline node. */
@@ -14,19 +15,31 @@ interface Run { readonly type: string; readonly from: number; readonly to: numbe
 /** Marks whose signs only work next to the right characters. */
 export const SIGNED: readonly string[] = ['bold', 'italic', 'strike']
 /** All marks, from the one written outermost to the innermost. */
-const ORDER = ['link', ...SIGNED, 'code']
+const ORDER = ['link', ...COLOR_MARKS, ...SIGNED, 'code']
 /** Both are written with `*`, and next to each other that is a single sign. */
 const isStar = (type: string): boolean => type === 'bold' || type === 'italic'
 
 export class MarkedText {
   readonly #units: Unit[]
 
-  constructor(content: readonly JSONContent[]) {
+  /** @param parent the type of the node that holds the text's paragraph. */
+  constructor(content: readonly JSONContent[], parent = '') {
     this.#units = content.flatMap((node): Unit[] => node.type === 'text'
       ? [...node.text!].map(text => ({ ...node, text, marks: node.marks ?? [] }))
-      : [{ ...node, marks: node.marks ?? [] }])
-    // No line of Markdown starts with a space.
-    while (this.#isSpace(0)) this.#units.shift()
+      // Selecting across a line break, a picture or a footnote marks that too, but not all of it can be written.
+      : [{ ...node, marks: (node.marks ?? []).filter(({ type }) => type === 'link' ? node.type === 'image' : COLOR_MARKS.includes(type)) }])
+    // No text of Markdown starts with an empty line or a space, but a cell can start with `<br>`. The wide space that
+    // indents Chinese text is no such space, except that a line of an item needs more than that.
+    const isBreak = ({ type, text }: Unit): boolean => text === '\n' || (type === 'hardBreak' && !/^table(?:Cell|Header)$/.test(parent))
+    const isBlank = ({ text = '' }: Unit): boolean => (/^(?:list|task)Item$/.test(parent) ? /^\s$/ : /^[ \t]$/).test(text)
+    let first = 0
+    for (const [at, unit] of this.#units.entries()) {
+      if (isBreak(unit)) first = at + 1
+      else if (!isBlank(unit)) break
+    }
+    // Nor can a task start with a wide one: Tiptap would not read the checklist as one.
+    while ((parent === 'taskItem' ? /^\s$/ : /^[ \t]$/).test(this.#units[first]?.text ?? '')) first += 1
+    this.#units.splice(0, first)
   }
 
   /** The text as nodes, without the marks of some types. */
@@ -44,11 +57,18 @@ export class MarkedText {
     return content
   }
 
-  /** Take marks off the places where Markdown cannot write them. */
+  /** Take marks off the places where Markdown cannot write them. Colours have to be tags by now. */
   settle(): void {
+    // Typing behind a link to code goes on as code but not as the link. The address is worth more than that look.
+    for (const code of this.#runs('code')) {
+      const link = this.#runs('link').find(({ from, to }) => from < code.to && code.from < to)
+      if (link === undefined) continue
+      this.#clear('code', code.from, link.from)
+      this.#clear('code', link.to, code.to)
+    }
     // Code takes a mark as a whole or not at all, because nothing inside it is a sign.
     for (const code of this.#runs('code')) {
-      for (const run of ['link', ...SIGNED].flatMap(type => this.#runs(type))) {
+      for (const run of SIGNED.flatMap(type => this.#runs(type))) {
         if (run.from < code.to && code.from < run.to && (run.from > code.from || run.to < code.to)) this.#clear(run.type, code.from, code.to)
       }
     }

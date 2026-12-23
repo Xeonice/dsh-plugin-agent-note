@@ -1,17 +1,23 @@
-/** The second pane: the notes of one view, newest first, or the results of a search. */
+/** The list beside the note: the notes of one view, newest first, or the results of a search. */
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Button, IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconFolderCloseRegular, IconSearchOutlineRegular, Input,
+  Button, IconAgentsOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconSearchOutlineRegular, Input,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { NoteRow } from '../shared.ts'
 import { summaryOf } from '../summary.ts'
 import type { NoteDocument } from './document.ts'
-import { NOTE_DRAG_TYPE } from './FolderPane.tsx'
+import { NOTE_DRAG_TYPE } from './FolderList.tsx'
 import { dateOf, shortDate, type NoteGroup } from './library.ts'
 import type { Translate } from './locales.ts'
 
-export function ListPane({ title, groups, selected, document, query, searchLabel, placeOf, locale, onSearch, onSelect, onDelete, onMenu, onCreate, onBack, onEmptyTrash, children, t }: {
+/** The way from the user's own notes to those of agents, or back to where the user was. */
+export type Crossing = { readonly count: number; readonly newest: NoteRow } | { readonly back: string }
+
+export function ListPane({ title, head, crossing, groups, selected, document, query, searchLabel, placeOf, locale, onSearch, onCross, onSelect, onDelete, onMenu, onEmptyTrash, children, t }: {
   title: string
+  /** The title as it is shown, with all lists there are. */
+  head: ReactNode
+  crossing: Crossing | undefined
   groups: readonly NoteGroup[]
   selected: string | undefined
   /** The open note, whose row follows what is being typed. */
@@ -22,11 +28,10 @@ export function ListPane({ title, groups, selected, document, query, searchLabel
   placeOf: (row: NoteRow) => string | undefined
   locale: string
   onSearch: (query: string) => void
+  onCross: () => void
   onSelect: (row: NoteRow) => void
   onDelete: (row: NoteRow) => void
   onMenu: (row: NoteRow, x: number, y: number) => void
-  onCreate: () => void
-  onBack: () => void
   /** Present in a trash that holds something. */
   onEmptyTrash: (() => void) | undefined
   /** Shown instead of an empty list. */
@@ -56,15 +61,7 @@ export function ListPane({ title, groups, selected, document, query, searchLabel
   }
   return (
     <section className="agent-notes-list" aria-label={title}>
-      <header className="agent-note-head" data-window-drag>
-        <button type="button" className="agent-note-icon agent-notes-to-folders" title={t('view.back')} aria-label={t('view.back')} onClick={onBack}>
-          <IconChevronLeftOutlineRegular size={16} />
-        </button>
-        <h2 title={title}>{title}</h2>
-        <button type="button" className="agent-note-icon" title={t('list.new')} aria-label={t('list.new')} onClick={onCreate}>
-          <IconEditOutlineRegular size={16} />
-        </button>
-      </header>
+      {head}
       <div className="agent-notes-search">
         <Input
           type="search"
@@ -79,6 +76,21 @@ export function ListPane({ title, groups, selected, document, query, searchLabel
         <div className="agent-notes-search"><Button size="sm" variant="outline" onClick={onEmptyTrash}>{t('trash.empty')}</Button></div>
       )}
       <div className="agent-notes-scroll" onKeyDown={onKeyDown}>
+        {crossing !== undefined && (
+          <button type="button" className="agent-notes-crossing" onClick={onCross}>
+            {'back' in crossing
+              ? <><IconChevronLeftOutlineRegular size={16} /><strong>{crossing.back}</strong></>
+              : (
+                <>
+                  <IconAgentsOutlineRegular size={16} />
+                  <strong>{t('view.agents')}</strong>
+                  <small>{crossing.count}</small>
+                  <IconChevronRightOutlineRegular size={12} />
+                  <span><time>{shortDate(dateOf(crossing.newest), now, locale)}</time>{' '}{crossing.newest.title || t('list.untitled')}</span>
+                </>
+              )}
+          </button>
+        )}
         {rows.length === 0 ? <p className="agent-note-hint">{children}</p> : groups.map(group => (
           <section key={group.label}>
             <h3>{group.label}</h3>
@@ -101,9 +113,8 @@ export function ListPane({ title, groups, selected, document, query, searchLabel
                 }}
               >
                 {row.path === selected && document !== undefined
-                  ? <OpenText row={row} document={document} searching={query.trim() !== ''} now={now} locale={locale} t={t} />
-                  : <RowText title={row.title} snippet={row.snippet} date={shortDate(dateOf(row), now, locale)} t={t} />}
-                {placeOf(row) !== undefined && <small><IconFolderCloseRegular size={12} />{placeOf(row)}</small>}
+                  ? <OpenText row={row} document={document} searching={query.trim() !== ''} place={placeOf(row)} date={shortDate(dateOf(row), now, locale)} t={t} />
+                  : <RowText title={row.title} snippet={row.snippet} place={placeOf(row)} date={shortDate(dateOf(row), now, locale)} t={t} />}
               </button>
             ))}
           </section>
@@ -114,20 +125,20 @@ export function ListPane({ title, groups, selected, document, query, searchLabel
 }
 
 /** The open note's row. It follows the text on screen, which the list learns about only after a save. */
-function OpenText({ row, document, searching, now, locale, t }: {
-  row: NoteRow; document: NoteDocument; searching: boolean; now: Date; locale: string; t: Translate
+function OpenText({ row, document, searching, place, date, t }: {
+  row: NoteRow; document: NoteDocument; searching: boolean; place: string | undefined; date: string; t: Translate
 }) {
   const { phase, text } = useSyncExternalStore(document.subscribe, document.getSnapshot)
   const summary = phase === 'ready' && !searching ? summaryOf(text) : row
   // An agent's note without text goes by its file name, which only the row has.
-  return <RowText title={summary.title || (text.trim() === '' ? row.title : '')} snippet={summary.snippet} date={shortDate(dateOf(row), now, locale)} t={t} />
+  return <RowText title={summary.title || (text.trim() === '' ? row.title : '')} snippet={summary.snippet} place={place} date={date} t={t} />
 }
 
-function RowText({ title, snippet, date, t }: { title: string; snippet: string; date: string; t: Translate }) {
+function RowText({ title, snippet, place, date, t }: { title: string; snippet: string; place: string | undefined; date: string; t: Translate }) {
   return (
     <>
-      <strong>{title || t('list.untitled')}</strong>
-      <span><time>{date}</time>{snippet || t('list.noText')}</span>
+      <span><strong>{title || t('list.untitled')}</strong><time>{date}</time></span>
+      <span>{place !== undefined && <small><IconFolderCloseRegular size={12} />{place}</small>}<span>{snippet || t('list.noText')}</span></span>
     </>
   )
 }

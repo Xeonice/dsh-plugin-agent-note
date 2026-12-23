@@ -1,7 +1,8 @@
-/** Tells open pages that notes changed. A page then reads the list again, so an event carries nothing. */
+/** Tells open pages that notes changed. A page then reads the list again, so an event only says whether pictures did. */
 import { watch, type FSWatcher } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import type { NoteLibrary } from './library.ts'
+import { IMAGES_DIR } from './shared.ts'
 
 /** Changes arrive in bursts: one save is several events on disk. */
 const SETTLE_MS = 100
@@ -24,10 +25,12 @@ export class NoteChanges {
     response.write('retry: 2000\ndata:\n\n')
     const watchers = new Map<string, FSWatcher>()
     let timer: NodeJS.Timeout | undefined
+    let pictures = false
     const tell = (): void => {
       timer ??= setTimeout(() => {
         timer = undefined
-        response.write('data:\n\n')
+        response.write(pictures ? 'data:pictures\n\n' : 'data:\n\n')
+        pictures = false
         void watchAll()
       }, SETTLE_MS)
     }
@@ -38,7 +41,10 @@ export class NoteChanges {
       for (const { dir } of shelves) if (!watchers.has(dir)) {
         const stop = (): void => { watchers.get(dir)?.close(); watchers.delete(dir) }
         try {
-          watchers.set(dir, watch(dir, { recursive: true }, tell).on('error', stop))
+          watchers.set(dir, watch(dir, { recursive: true }, (_event, file) => {
+            pictures ||= file?.startsWith(IMAGES_DIR) === true
+            tell()
+          }).on('error', stop))
         } catch {
           // The page also reads the list whenever it comes back to the front.
         }

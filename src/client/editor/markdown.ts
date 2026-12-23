@@ -6,10 +6,11 @@
 import { getSchema, type JSONContent } from '@tiptap/core'
 import { MarkdownManager } from '@tiptap/markdown'
 import type { Node, Schema } from '@tiptap/pm/model'
-import { Marked, type Token } from 'marked'
+import { Marked, type Token, type Tokens } from 'marked'
+import { COLOR_TAGS, colorsOf, withTags, type Colors } from './colors.ts'
 import { frontmatterOf, keepLines, longestCommon } from './lines.ts'
 import { MarkedText, SIGNED } from './marks.ts'
-import { BareAddress, SOURCE, noteExtensions } from './schema.ts'
+import { BareAddress, ColorTags, SOURCE, noteExtensions } from './schema.ts'
 
 /** One top-level block as it was read. */
 interface Block {
@@ -29,7 +30,7 @@ interface Piece {
   readonly sameKind: boolean
 }
 
-const manager = new MarkdownManager({ extensions: [...noteExtensions, BareAddress] })
+const manager = new MarkdownManager({ extensions: [...noteExtensions, BareAddress, ColorTags] })
 /** For use without an editor. An open editor has a schema of its own, and nodes of two schemas never match. */
 const defaultSchema: Schema = getSchema(noteExtensions)
 /** An independent reader, to notice when Tiptap's reading of a block loses something. */
@@ -155,7 +156,7 @@ export class NoteMarkdown {
 
   #meaning(text: string): string {
     // Text that would be read as HTML next time is not the same text.
-    if (reader.lexer(text).some(hasHtml)) return text
+    if (reader.lexer(text).some(token => hasHtml(token, isColorTag))) return text
     const whole = text + this.#definitions
     // `**[a](b)**` and `[**a**](b)` differ only in the order of the marks.
     return readsAs(whole) + JSON.stringify(manager.parse(whole).content, (key, value: unknown) =>
@@ -201,8 +202,8 @@ function read(text: string, schema: Schema): { lead: string; blocks: Block[]; de
     if (last >= line) add(line, last, source => [sourceNode(source)])
     line = until
   }
-  for (const token of tokens) {
-    const written = token.raw.replace(/^\n+|\n+$/g, '').split('\n')
+  for (const token of tokens.flatMap(listsOf)) {
+    const written = token.raw.replace(/^(?:[ \t]*\n)+|\n+$/g, '').split('\n')
     if (token.type === 'space' || written.join('').trim() === '') continue
     const found = lines.findIndex((text, at) => at >= line && sameLine(text, written[0]!))
     if (found === -1) continue
@@ -223,9 +224,23 @@ function read(text: string, schema: Schema): { lead: string; blocks: Block[]; de
   }
 }
 
-/** Whether a line of the note is this line of a token; the lexer escapes `|` inside code in tables. */
+/** The parser reads bullets and the tasks below them as one list. In the editor these are two. */
+function listsOf(token: Token): Token[] {
+  if (token.type !== 'list' || (token as Tokens.List).ordered) return [token]
+  const lists: { isTasks: boolean; raw: string }[] = []
+  for (const { raw } of (token as Tokens.List).items) {
+    const isTasks = /^\s*[-+*]\s+\[[ xX]\]\s/.test(raw)
+    const last = lists.at(-1)
+    if (last?.isTasks === isTasks) last.raw += raw
+    else lists.push({ isTasks, raw })
+  }
+  return lists.length < 2 ? [token] : lists.flatMap(({ raw }) => reader.lexer(raw))
+}
+
+/** Whether a line of the note is this line of a token; the lexer escapes `|` inside code in tables, and trims lists. */
 function sameLine(text: string, written: string): boolean {
-  return text === written || text.replaceAll('\\', '') === written.replaceAll('\\', '')
+  const [a, b] = [text, written].map(line => line.replace(/[ \t]+$/, '').replaceAll('\\', ''))
+  return a === b
 }
 
 /** The editor's nodes for one block, or undefined when they could not say everything the block says. */
@@ -241,8 +256,8 @@ function richNodes(token: Token, source: string, definitions: string, schema: Sc
 }
 
 /**
- * What an independent reader makes of a text: its blocks, and which marks each piece of it carries. Paragraph
- * tags only tell loose lists from tight ones, and `**[a](b)**` looks the same as `[**a**](b)`.
+ * What an independent reader makes of a text: its blocks, and which marks and colours each piece of it carries.
+ * Paragraph tags only tell loose lists from tight ones, and `**[a](b)**` looks the same as `[**a**](b)`.
  */
 function readsAs(text: string): string {
   const marks: string[] = []
@@ -252,58 +267,109 @@ function readsAs(text: string): string {
     const [, closing, name] = /^<(\/?)(\w+)/.exec(part) ?? []
     if (name === 'p') continue
     if (name === 'pre') code += closing ? -1 : 1
-    if (code === 0 && /^(?:strong|em|del|a|code)$/.test(name ?? '')) {
-      if (closing) marks.splice(marks.findLastIndex(mark => mark.startsWith(`<${name}`)), 1)
+    const opened = closing ? marks.findLastIndex(mark => new RegExp(`^<${name}\\b`, 'i').test(mark)) : -1
+    if (code === 0 && (closing ? opened >= 0 : /^(?:strong|em|del|a|code)$/.test(name ?? '') || colorsOf(part) !== undefined)) {
+      if (closing) marks.splice(opened, 1)
       else marks.push(part)
       continue
     }
-    const piece = name !== undefined || code > 0 ? { marks: '', text: part } : { marks: [...marks].sort().join(''), text: part.replace(/\s+/g, ' ') }
+    const around = name === 'img' ? looksOf(marks.filter(mark => mark.startsWith('<a') || colorsOf(mark) !== undefined)) : ''
+    const piece = name !== undefined || code > 0 ? { marks: around, text: part } : { marks: looksOf(marks), text: part.replace(/\s+/g, ' ') }
     const last = pieces.at(-1)
-    if (name === undefined && last !== undefined && !last.text.startsWith('<') && last.marks === piece.marks) last.text += piece.text
+    // A space looks the same with and without marks.
+    const goesOn = last !== undefined && !last.text.startsWith('<') && (last.marks === piece.marks || piece.text === ' ')
+    if (name === undefined && goesOn) last.text = code > 0 ? last.text + piece.text : (last.text + piece.text).replace(/ +/g, ' ')
     else if (piece.text.trim() !== '' || code > 0) pieces.push(piece)
   }
   return JSON.stringify(pieces.map(({ marks, text }) => [marks, text.startsWith('<') || code > 0 ? text : text.trim()]))
 }
 
-function hasHtml(token: Token): boolean {
+/** What a text inside these tags looks like. Of two colours the inner one shows. */
+function looksOf(tags: readonly string[]): string {
+  const colors = tags.reduce<Colors>((outer, tag) => ({ ...outer, ...colorsOf(tag) }), {})
+  return tags.filter(tag => colorsOf(tag) === undefined).sort().join('') + (colors.ink ?? '') + (colors.paper === undefined ? '' : `/${colors.paper}`)
+}
+
+/** @param isKnown whether a tag is one the editor has a form for. */
+function hasHtml(token: Token, isKnown: (tag: string) => boolean = () => false): boolean {
   let found = false
-  reader.walkTokens([token], (inner) => { found ||= inner.type === 'html' && !/^<br\s*\/?>$/i.test(inner.raw.trim()) })
+  reader.walkTokens([token], (inner) => {
+    const tag = inner.raw.trim()
+    found ||= inner.type === 'html' && !/^<br\s*\/?>$/i.test(tag) && !isKnown(tag)
+  })
   return found
 }
+
+const isColorTag = (tag: string): boolean => /^<\/(?:span|mark|font)>$/i.test(tag) || colorsOf(tag) !== undefined
 
 function serialize(nodes: readonly Node[]): string {
   return manager.serialize({ type: 'doc', content: nodes.map(node => writable(node.toJSON() as JSONContent)) }).replace(/^\n+|\n+$/g, '')
 }
 
 /** Leave out what Markdown has no way to write in a text, which is mostly marks beside the wrong characters. */
-function writable(node: JSONContent): JSONContent {
+function writable(node: JSONContent, parent?: string): JSONContent {
   if (node.content === undefined || node.type === 'codeBlock' || node.type === SOURCE) return node
-  if (!node.content.some(child => child.type === 'text')) return { ...node, content: node.content.map(writable) }
-  const text = new MarkedText(node.content)
-  const filled = (content: JSONContent[]): JSONContent => ({ ...node, content: content.map(asBareAddress) })
+  if (!defaultSchema.nodes[node.type!]!.inlineContent) {
+    // Only the first paragraph of a task stands behind its box.
+    return { ...node, content: node.content.map((child, at) => writable(child, node.type === 'taskItem' && at > 0 ? 'listItem' : node.type)) }
+  }
+  const text = new MarkedText(node.content, parent)
+  const filled = (content: readonly JSONContent[]): JSONContent => ({ ...node, content: content.map(asBareAddress) })
   const asIs = text.content()
   if (asIs.every(child => child.marks?.length === 0)) return filled(asIs)
-  if (survives(asIs, text.content(SIGNED))) return filled(asIs)
-  text.settle()
-  const plain = text.content(SIGNED)
+  const tagged = withTags(asIs)
+  // Inside another mark a colour is shortest as a mark of its own, and across a line break as a pair of tags.
+  const written = [...new Set([tagged, asIs])].filter(content => survives(content, text.content(SIGNED))).map(filled).sort((a, b) => lengthOf(a) - lengthOf(b))
+  if (written[0] !== undefined) return written[0]
+  const parted = new MarkedText(tagged)
+  parted.settle()
+  const plain = parted.content(SIGNED)
   // A few pile-ups of signs still read as something else. There the text matters more than its looks.
-  return filled([text.content(), text.content(['italic'])].find(content => survives(content, plain)) ?? plain)
+  return filled([parted.content(), parted.content(['italic']), plain].find(content => survives(content, plain)) ?? plain.filter(child => child.type !== COLOR_TAGS))
 }
+
+const lengthOf = (node: JSONContent): number => manager.serialize({ type: 'doc', content: [node] }).length
 
 /** Whether a text reads the same once it is written: to the editor, and as far as its words go to anyone. */
-function survives(content: JSONContent[], plain: JSONContent[]): boolean {
-  const write = (content: JSONContent[]): string => manager.serialize({ type: 'doc', content: [{ type: 'paragraph', content: content.map(asBareAddress) }] })
-  const wordsOf = (text: string): string => reader.parse(text, { async: false }).replace(/<\/?(?:strong|em|del)>/g, '')
+function survives(content: readonly JSONContent[], plain: readonly JSONContent[]): boolean {
+  const write = (content: readonly JSONContent[]): string => manager.serialize({ type: 'doc', content: [{ type: 'paragraph', content: content.map(asBareAddress) }] })
+  const wordsOf = (text: string): string => reader.parse(text, { async: false }).replace(/<\/?(?:strong|em|del|span|mark)\b[^>]*>/g, '')
   const written = write(content)
-  const read = manager.parse(written).content ?? []
-  return read.length === 1 && piecesOf(read[0]!.content ?? []) === piecesOf(content) && wordsOf(written) === wordsOf(write(plain))
+  // Tiptap writes and reads `<strong>` where `**` does not work, but a note that is opened shows it as source.
+  if (reader.lexer(written).some(token => hasHtml(token, isColorTag))) return false
+  return piecesOf(manager.parse(written).content ?? []) === piecesOf(content) && wordsOf(written) === wordsOf(write(plain))
 }
 
-/** A text as a value: each piece with its marks, whichever way they are nested. */
-function piecesOf(content: JSONContent[]): string {
-  return content.map(({ type, text, marks }) =>
-    `${(marks ?? []).map(({ type, attrs }) => `<${type} ${attrs?.href ?? ''}>`).sort().join('')}${text?.replace(/\s+/g, ' ') ?? `<${type}>`}`).join('\n').trimEnd()
+/**
+ * A text as a value: each word with its marks, whichever way they are nested or written. What is no fault of the
+ * marks does not count: the space around them, two line breaks that part a paragraph, and an address that becomes a
+ * link by itself.
+ */
+function piecesOf(content: readonly JSONContent[]): string {
+  const pieces: { looks: string; text: string }[] = []
+  let colors: NonNullable<JSONContent['marks']> = []
+  const add = (looks: string, text: string): void => {
+    const last = pieces.at(-1)
+    if (last?.looks !== looks) pieces.push({ looks, text })
+    else if (looks !== SPACE) last.text += text
+  }
+  const walk = ({ type, text, marks = [], attrs, content }: JSONContent): void => {
+    if (type === COLOR_TAGS) colors = attrs!.marks as typeof colors
+    else if (text !== undefined) {
+      const isAddress = (href: unknown): boolean => /^(?:https?:\/\/|www\.|[^\s@]+@)/i.test(text) && [text, `http://${text}`, `mailto:${text}`].includes(href as string)
+      const looks = [...marks, ...colors].filter(mark => mark.type !== 'link' || !isAddress(mark.attrs?.href)).map(({ type, attrs }) => `<${type} ${attrs?.href ?? attrs?.color ?? ''}>`).sort().join('')
+      for (const part of text.split(/(\s+)/)) if (part !== '') add(/^\s/.test(part) ? SPACE : looks, part)
+    } else if (type === 'hardBreak' || content !== undefined) {
+      content?.forEach(walk)
+      add(SPACE, '')
+    } else add(`<${type}>${[...marks, ...colors].map(({ attrs }) => (attrs?.href ?? attrs?.color) as string).sort().join()}`, ' ')
+  }
+  content.forEach(walk)
+  if (pieces.at(-1)?.looks === SPACE) pieces.pop()
+  if (pieces[0]?.looks === SPACE) pieces.shift()
+  return JSON.stringify(pieces.map(({ looks, text }) => looks === SPACE ? looks : [looks, text]))
 }
+const SPACE = ' '
 
 /** A link that shows its own address stays short, instead of `[https://a.b](https://a.b)`. */
 function asBareAddress(node: JSONContent): JSONContent {

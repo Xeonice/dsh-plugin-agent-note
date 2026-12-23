@@ -92,6 +92,7 @@
     "@tiptap/pm": "3.35.3",
     "@tiptap/react": "3.35.3",
     "@tiptap/starter-kit": "3.35.3",
+    "@tiptap/suggestion": "3.35.3",
     "@types/node": "^24.19.5",
     "@types/react": "~19.3.4",
     "esbuild": "0.28.2",

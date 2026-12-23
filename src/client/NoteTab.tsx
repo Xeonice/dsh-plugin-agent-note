@@ -7,10 +7,12 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { parseNoteAddress } from './address.ts'
 import type { NoteDocuments } from './document.ts'
+import type { NotePictures } from './editor/pictures.ts'
 import { Message, NoteView, useNoteDocument } from './NoteView.tsx'
 
 export interface NoteTabInjected {
   documents: NoteDocuments
+  picturesOf: (path: string) => NotePictures
   locate: (sessionId: string, path: string) => Promise<string>
   /** Show a note in the notes page; undefined where dsh has no room for one. */
   openPage: () => ((path: string) => void) | undefined
@@ -18,7 +20,7 @@ export interface NoteTabInjected {
 
 type NoteTabProps = PropsRuntime<'sidebar.right.pane.tab'> & InjectFace<NoteTabInjected> & PropsLocale<'agentNote'>
 
-export function NoteTab({ useTabInfo, useResource, documents, locate, openPage, t }: NoteTabProps) {
+export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate, openPage, t }: NoteTabProps) {
   const address = useTabInfo().tab.navigation.address
   const note = useMemo(() => parseNoteAddress(address), [address])
   const [located, setLocated] = useState<{ readonly address: string; readonly path?: string; readonly error?: string }>()
@@ -35,6 +37,7 @@ export function NoteTab({ useTabInfo, useResource, documents, locate, openPage, 
   const answer = located?.address === address ? located : undefined
   const path = answer?.path
   const document = useNoteDocument(documents, path)
+  const pictures = useMemo(() => path === undefined ? undefined : picturesOf(path), [path, picturesOf])
 
   // The Host watches the file for every viewer of this address; its version says when to look again.
   const file = useResource<'file'>(address)
@@ -49,12 +52,13 @@ export function NoteTab({ useTabInfo, useResource, documents, locate, openPage, 
       </Message>
     )
   }
-  if (document === undefined || path === undefined) return <Message>{t('note.loading')}</Message>
+  if (document === undefined || path === undefined || pictures === undefined) return <Message>{t('note.loading')}</Message>
   const open = openPage()
   return (
     <NoteView
       key={path}
       document={document}
+      pictures={pictures}
       actions={open && (
         <button type="button" className="agent-note-icon" title={t('note.openPage')} aria-label={t('note.openPage')} onClick={() => { open(path) }}>
           <IconRightUpOutlineRegular size={16} />

@@ -6,11 +6,22 @@ export const NOTES_DIR = '.dsh/notes'
 /** Deleted notes wait here, inside the directory they were deleted from. */
 export const TRASH_DIR = '.trash'
 
+/** Pictures are kept here, inside the shelf whose notes show them. */
+export const IMAGES_DIR = '.assets'
+
 /** Prefix of every route the pages call. */
 export const API = '/agent-note/api'
 
 /** Largest note the editor opens and saves, in UTF-8 bytes. */
 export const MAX_NOTE_BYTES = 1024 * 1024
+
+/** Largest picture a note takes, in bytes. */
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
+
+/** Picture formats by file extension: those that browsers show and agents can look at with dsh's `read_image`. */
+export const IMAGE_TYPES: Partial<Record<string, string>> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+}
 
 /** Shelf of the user's own notes. Every other shelf is the root of the workspace whose agents keep the notes. */
 export const MINE = 'mine'
@@ -60,6 +71,8 @@ export type NoteChange =
 const NOTE_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 const FOLDER_NAME = /^[^./\\:\p{Cc}][^/\\:\p{Cc}]{0,79}$/u
 const NOTE_PATH = /(?:^|\/)\.dsh\/notes\/([^/]+)\.md$/
+const IMAGE_ADDRESS = /^(?:\.{1,2}\/)*\.assets\/([^/]+)$/
+const IMAGE_NAME = /^[^./\\:\p{Cc}][^/\\:\p{Cc}]*\.(?:png|jpe?g|gif|webp)$/iu
 const REVIEW_ID_PREFIX = 'agent-note-review:'
 
 /** Whether a value names an agent's note: one path segment that cannot leave the notes directory. */
@@ -81,6 +94,31 @@ export function notePath(name: string): string {
 export function noteNameOf(path: string): string | undefined {
   const name = NOTE_PATH.exec(path)?.[1]
   return isNoteName(name) ? name : undefined
+}
+
+/**
+ * File name of the shelf's picture an address in a note leads to, or undefined when it leads anywhere else.
+ * How far up the address goes does not matter: a shelf has one directory for pictures.
+ */
+export function imageNameOf(address: string): string | undefined {
+  const name = decoded(IMAGE_ADDRESS.exec(address)?.[1] ?? '')
+  return IMAGE_NAME.test(name) ? name : undefined
+}
+
+/** A part of an address without its percent signs, or as it is when they are just that. */
+export function decoded(written: string): string {
+  try {
+    return decodeURIComponent(written)
+  } catch {
+    return written
+  }
+}
+
+/** How a note that is `depth` folders below its shelf writes the address of a picture. */
+export function imageAddress(name: string, depth: number): string {
+  // An agent may have named it with spaces or brackets, which would end the address in Markdown.
+  const written = name.replace(/[^\p{L}\p{N}._~@+,=-]/gu, sign => encodeURIComponent(sign).replace(/^[!'()*]$/, bare => `%${bare.charCodeAt(0).toString(16)}`))
+  return `${'../'.repeat(depth)}${IMAGES_DIR}/${written}`
 }
 
 /** Question id that marks a user question as the review of one note. */

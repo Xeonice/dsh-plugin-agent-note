@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { Fragment, Slice, type Node } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
 import { NoteMarkdown, changeBetween } from '../src/client/editor/markdown.ts'
+import { randomFrom } from './editor.ts'
 
 /** What saves after typing `text` at the end of top-level block `at`. */
 function typeInto(source: string, at: number, text: string): string {
@@ -190,6 +191,39 @@ test('marks next to Chinese text are written where Markdown can read them', () =
   ] as [[string, ...string[]][], string][]) assert.equal(new NoteMarkdown('').save(paragraphOf(...parts)), `${expected}\n`)
 })
 
+test('a mark stays, whatever else is in its paragraph', () => {
+  const { schema } = new NoteMarkdown('').doc.type
+  const bold = schema.text('重点', [schema.mark('bold')])
+  const text = (text: string, mark?: string): Node => schema.text(text, mark === undefined ? [] : [schema.mark(mark, mark === 'link' ? { href: 'https://a.b' } : null)])
+  const line = schema.node('hardBreak')
+  for (const [rest, expected] of [
+    [[text(' 见 https://a.b/c 吧')], ' 见 https://a.b/c 吧'],
+    [[text(' 见 www.a.com 吧')], ' 见 www.a.com 吧'],
+    [[text(' 联系 a@b.com 吧')], ' 联系 a@b.com 吧'],
+    [[text(' 甲'), line, line, text('乙')], ' 甲  \n\n乙'],
+    [[text(' 运行 '), text('npm ', 'code'), text('吧')], ' 运行 `npm` 吧'],
+    [[text(' 看 '), text('文档 ', 'link'), text('吧')], ' 看 [文档](https://a.b) 吧'],
+    [[text(' 甲'), line], ' 甲'],
+  ] as [Node[], string][]) {
+    const saved = new NoteMarkdown('').save(schema.node('doc', null, [schema.node('paragraph', null, [bold, ...rest])]))
+    assert.equal(saved.replace(/ *\n$/, ''), `**重点**${expected}`)
+  }
+  // Selecting across a line break marks the break as well.
+  const across = [schema.text('一', [schema.mark('bold')]), schema.node('hardBreak', null, undefined, [schema.mark('bold')]), schema.text('二', [schema.mark('bold')])]
+  assert.equal(new NoteMarkdown('').save(schema.node('doc', null, [schema.node('paragraph', null, across)])), '**一**  \n**二**\n')
+})
+
+test('a line break in a list item keeps the next line in the item', () => {
+  const { schema } = new NoteMarkdown('').doc.type
+  const item = (...lines: string[]): Node => schema.node('listItem', null, [schema.node('paragraph', null, lines.flatMap((line, at) =>
+    [...at > 0 ? [schema.node('hardBreak')] : [], ...line === '' ? [] : [schema.text(line)]]))])
+  const save = (list: Node): string => new NoteMarkdown('').save(schema.node('doc', null, [list]))
+  assert.equal(save(schema.node('bulletList', null, [item('a', 'b')])), '- a  \n  b\n')
+  assert.equal(save(schema.node('orderedList', { start: 9 }, [item('a', 'b'), item('c', 'd')])), '9. a  \n   b\n10. c  \n    d\n')
+  const parted = save(schema.node('bulletList', null, [item('a', '', 'b'), item('c')]))
+  assert.deepEqual(kinds(parted), ['bulletList'], parted)
+})
+
 test('no combination of marks changes the text', () => {
   const words = ['重点', '。', 'word', ' ', '，“', '10%', 'a_b', '!', ' x', '<b>', '*']
   const marks = ['bold', 'italic', 'strike', 'code', 'link']
@@ -214,9 +248,83 @@ test('code in a numbered list keeps its indent, however often the list is edited
 
 test('a list item that would start with a space keeps what it holds', () => {
   assert.equal(reopen('- foo bar\n  - x\n- z\n', doc => split(doc, ' bar', 2)).saved, '- foo\n- bar\n  - x\n- z\n')
+  // Three spaces are a common way to indent below `- `.
+  assert.deepEqual(kinds('- foo\n\n   bar\n- z\n'), ['bulletList'])
   const { doc } = reopen('- foo bar\n\n  ```sh\n  npm i\n  ```\n- z\n', doc => remove(doc, 'foo'))
   assert.deepEqual(doc.children.map(node => node.type.name), ['bulletList'])
   assert.equal(reopen('a\n', doc => insertText(doc.type.schema.node('doc', null, [doc.type.schema.node('paragraph')]), 0, '    b')).saved, 'b\n')
+})
+
+test('the wide spaces of Chinese text stay', () => {
+  assert.equal(typeInto('　　第一行\n　　第二行\n', 0, 'X'), '　　第一行\n　　第二行X\n')
+  assert.equal(typeInto('- 　一\n- 二\n', 0, 'X'), '- 　一\n- 二X\n')
+  assert.equal(typeInto('| 姓　名 | 数 |\n|---|---|\n| 张　三 | 1 |\n| 李　四 | 2 |\n', 0, 'X').split('\n').slice(0, 3).join('\n'), '| 姓　名 | 数 |\n|---|---|\n| 张　三 | 1 |')
+})
+
+test('lines nobody touched keep their form, whatever is edited beside them', () => {
+  for (const [source, at, edited] of [
+    // An item and its second line can be indented differently, and neither the way the editor does it.
+    ['*   **登录**: 已完成  \n    代码在 src/auth_v2\n*   **报表_new**: 未开始\n', '_v2', '*   **登录**: 已完成  \n    代码在 src/auth_v2X\n*   **报表_new**: 未开始\n'],
+    ['- 登录\n  代码在 src/auth_v2\n    - 接口 user_id\n    - 页面\n- 支付\n', 'user_id', '- 登录\n  代码在 src/auth_v2\n    - 接口 user_idX\n    - 页面\n- 支付\n'],
+    ['*   修复 user_id 校验\n    见 `x_y`\n    * a_b\n', 'a_b', '*   修复 user_id 校验\n    见 `x_y`\n    * a_bX\n'],
+  ] as const) {
+    const note = new NoteMarkdown(source)
+    const saved = note.save(new Transform(note.doc).insert(find(note.doc, at) + at.length, note.doc.type.schema.text('X')).doc)
+    assert.equal(saved, edited)
+  }
+  // Addresses in a table, of which only the last row changes.
+  const rows = '| 张三 | zs@example.com |\n|---|---|\n| 李四 | www.example.com |\n| 王五 | <ww@example.com> |\n'
+  const table = reopen(`${rows}| 尾 | |\n`, doc => new Transform(doc).insert(find(doc, '尾') + 1, doc.type.schema.text('X')).doc)
+  assert.ok(table.saved.startsWith(`${rows}| 尾X `), table.saved)
+  // Shift+Enter behind a line, and a remark below it.
+  const { saved } = reopen('* 修复 user_id 校验\n* 更新 api_key 文档\n', (doc) => {
+    const { schema } = doc.type
+    return new Transform(doc).insert(find(doc, ' 校验') + 3, [schema.node('hardBreak'), schema.text('备注')]).doc
+  })
+  assert.equal(saved, '* 修复 user_id 校验  \n  备注\n* 更新 api_key 文档\n')
+})
+
+test('typing behind a link to code keeps the address', () => {
+  assert.equal(new NoteMarkdown('').save(paragraphOf(['见 '], ['src/a.ts', 'link', 'code'], ['，已改', 'code'])), '见 [`src/a.ts`](https://a.b)，已改\n')
+})
+
+test('a checklist opens as one, whatever is above it', () => {
+  for (const above of ['1. a\n2. b \n\n', '- a\n  - b\n\n  \n', '- a\n- b\n\n']) {
+    const tasks = '- [ ] 买\n- [ ] 丙  \n  丁\n\n尾\n'
+    const { saved, doc } = reopen(above + tasks, doc => new Transform(doc).insert(find(doc, '买') + 1, doc.type.schema.text('菜')).doc)
+    assert.equal(saved, above + tasks.replace('买', '买菜'))
+    assert.deepEqual(doc.children.map(node => node.type.name).slice(1), ['taskList', 'paragraph'], above)
+  }
+  // Tiptap does not read a task that starts with a wide space.
+  const { schema } = new NoteMarkdown('').doc.type
+  const task = (...lines: string[]): Node => schema.node('taskItem', null, lines.map(line => schema.node('paragraph', null, [schema.text(line)])))
+  assert.equal(new NoteMarkdown('').save(schema.node('doc', null, [schema.node('taskList', null, [task('　　买菜', '　二段')])])), '- [ ] 买菜\n\n  　二段\n')
+})
+
+test('an empty first item and a line of dashes stay what they are', () => {
+  const { schema } = new NoteMarkdown('').doc.type
+  const item = (...content: Node[]): Node => schema.node('listItem', null, content)
+  const text = (text: string): Node => schema.node('paragraph', null, text === '' ? [] : [schema.text(text)])
+  for (const list of [
+    schema.node('orderedList', null, [item(text('')), item(text('甲')), item(text('乙'))]), schema.node('bulletList', null, [item(text('')), item(text('甲'))]),
+    schema.node('bulletList', null, [item(text('甲'), schema.node('bulletList', null, [item(text('')), item(text('乙'))]))]), schema.node('bulletList', null, [item(text('甲')), item(text(''))]),
+  ]) {
+    const saved = new NoteMarkdown('').save(schema.node('doc', null, [list]))
+    const again = new NoteMarkdown(saved).doc
+    assert.equal(again.firstChild!.type, new NoteMarkdown('').doc.type.schema.nodes[list.type.name], saved)
+    assert.equal(again.firstChild!.childCount, list.childCount, saved)
+  }
+  const line = schema.node('hardBreak')
+  const note = new NoteMarkdown(new NoteMarkdown('').save(schema.node('doc', null, [schema.node('paragraph', null, [schema.text('谢谢'), line, schema.text('--'), line, schema.text('小王')])])))
+  assert.deepEqual(note.doc.children.map(node => [node.type.name, node.textContent]), [['paragraph', '谢谢--小王']])
+})
+
+test('a line with nothing but a wide space is no empty line', () => {
+  assert.deepEqual(kinds('首\n\n　  \n尾\n'), ['paragraph', 'paragraph'])
+})
+
+test('a list that ends in a space opens as one', () => {
+  for (const source of ['- a \n', '1. a  \n\nb\n']) assert.match(kinds(source)[0]!, /List$/, source)
 })
 
 test('text in a checklist that looks like HTML stays text', () => {
@@ -243,16 +351,6 @@ test('an empty nested item does not turn its list into source', () => {
   assert.deepEqual(doc.children.map(node => node.type.name), ['bulletList'])
   assert.equal(doc.textContent, 'abc')
 })
-
-/** Repeatable random numbers. */
-function randomFrom(seed: number): () => number {
-  return () => {
-    seed = seed + 0x6D2B79F5 | 0
-    let mixed = Math.imul(seed ^ seed >>> 15, 1 | seed)
-    mixed = mixed + Math.imul(mixed ^ mixed >>> 7, 61 | mixed) ^ mixed
-    return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296
-  }
-}
 
 /** Random notes, one random edit each: every block that was not edited keeps its bytes. */
 test('an edit never touches another block', () => {
@@ -324,4 +422,22 @@ test('a change from outside replaces the blocks that differ and no others', () =
   assert.deepEqual(change(typing, '# a\n\nb\n\nc\n\nd\n'), { replaced: '', blocks: ['d'], saved: '# a\n\nb\n\nc\n\nd\n' })
   assert.deepEqual(change(typing, '# a\n\nc\n'), { replaced: 'b', blocks: [], saved: '# a\n\nc\n' })
   assert.deepEqual(change(doc, 'new\n\n# a\n\nb\n\nc\n'), { replaced: '', blocks: ['new'], saved: 'new\n\n# a\n\nb\n\nc\n' })
+})
+
+test('the link around a picture is kept when the text beside it is edited', () => {
+  const cases = [
+    '[![CI](https://a.b/ci.svg)](https://a.b/runs) text\n', '[![t](.assets/t.png "T")](.assets/big.png "B") text\n', '- [![b](https://a.b/b.svg)](https://a.b)\n- text\n',
+    '| a | b |\n| --- | ---- |\n| [![b](b.svg)](https://a.b) | text |\n', '[![a](a.svg)](https://a.b) [![b](b.svg)](https://c.d) text\n', '![plain](a.png) text\n',
+  ]
+  for (const source of cases) {
+    const { saved } = reopen(source, doc => new Transform(doc).insert(find(doc, 'text') + 4, doc.type.schema.text('X')).doc)
+    assert.equal(saved.replace(/ +\|/g, ' |'), source.replace('text', 'textX').replace(/ +\|/g, ' |'))
+  }
+})
+
+test('the address of a picture may hold spaces and brackets', () => {
+  for (const src of ['https://a.b/x y.png', 'https://a.b/x(1.png', '.assets/a (1).png']) {
+    const { saved } = reopen('text\n', doc => new Transform(doc).insert(5, doc.type.schema.nodes.image!.create({ src, alt: 'a' })).doc)
+    assert.equal(new NoteMarkdown(saved).doc.firstChild!.lastChild!.attrs.src, src, saved)
+  }
 })

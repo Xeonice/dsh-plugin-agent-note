@@ -1,24 +1,14 @@
 /** Formatting controls. Typing Markdown does most of the same: `# `, `- `, `[ ] `, `> `, three backticks. */
-import { useState, type ReactNode } from 'react'
-import {
-  Button, IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconLinkOutlineRegular, Input, Menu, type MenuEntry,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useCallback, useState, type ReactNode } from 'react'
+import { Button, IconChevronDownOutlineRegular, IconLinkOutlineRegular, Input, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useEditorState, type Editor } from '@tiptap/react'
 import type { NoteKey, Translate } from '../locales.ts'
+import { BlockIcon, Glyph } from './BlockIcon.tsx'
+import { BLOCKS, type Commands } from './blocks.ts'
+import { ColorMenu } from './ColorMenu.tsx'
 import { canOpen, openAddress, typedAddress } from './links.ts'
 
-type Style = 'text' | 'heading1' | 'heading2' | 'heading3' | 'quote' | 'code'
-type Commands = ReturnType<Editor['chain']>
-
-/** Block styles in menu order. Each command starts from plain text, so styles replace each other. */
-const STYLES: readonly { readonly id: Style; readonly apply: (chain: Commands) => Commands }[] = [
-  { id: 'heading1', apply: chain => chain.clearNodes().setHeading({ level: 1 }) },
-  { id: 'heading2', apply: chain => chain.clearNodes().setHeading({ level: 2 }) },
-  { id: 'heading3', apply: chain => chain.clearNodes().setHeading({ level: 3 }) },
-  { id: 'text', apply: chain => chain.clearNodes() },
-  { id: 'quote', apply: chain => chain.clearNodes().setBlockquote() },
-  { id: 'code', apply: chain => chain.clearNodes().setCodeBlock() },
-]
+const STYLES = BLOCKS.filter(block => block.id.startsWith('style.'))
 
 /** Table changes that leave a table Markdown can write: its first row is always the header. */
 const TABLE: readonly { readonly id: NoteKey; readonly apply: (chain: Commands) => Commands; readonly body?: boolean }[] = [
@@ -31,8 +21,14 @@ const TABLE: readonly { readonly id: NoteKey; readonly apply: (chain: Commands) 
   { id: 'table.delete', apply: chain => chain.deleteTable() },
 ]
 
-export function Toolbar({ editor, t }: { editor: Editor; t: Translate }) {
-  const [menu, setMenu] = useState<'style' | 'table'>()
+export function Toolbar({ editor, onPicture, t }: {
+  editor: Editor
+  /** Let the user choose pictures to put at the caret. */
+  onPicture: () => void
+  t: Translate
+}) {
+  const [menu, setMenu] = useState<'style' | 'table' | 'color'>()
+  const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   const [link, setLink] = useState<string>()
   const at = useEditorState({
     editor,
@@ -59,6 +55,7 @@ export function Toolbar({ editor, t }: { editor: Editor; t: Translate }) {
     command(editor.chain()).run()
     requestAnimationFrame(() => { editor.commands.focus() })
   }
+  const apply = (id: NoteKey) => (chain: Commands): Commands => BLOCKS.find(block => block.id === id)?.apply?.(chain) ?? chain
   const tool = (label: NoteKey, icon: ReactNode, onClick: () => void, state: { active?: boolean; disabled?: boolean } = {}) => (
     <button
       type="button"
@@ -85,41 +82,46 @@ export function Toolbar({ editor, t }: { editor: Editor; t: Translate }) {
         anchor={(
           <button type="button" className="agent-note-style" aria-haspopup="menu" aria-expanded={menu === 'style'}
             onMouseDown={(event) => { event.preventDefault() }} onClick={() => { setMenu(menu === 'style' ? undefined : 'style') }}>
-            {t(`style.${at.style}`)}
+            {/* As wide as the widest, so that the tools stay where they are while the caret moves. */}
+            <span className="agent-note-styles">{STYLES.map(({ id }) => <span key={id} data-now={id === at.style || undefined}>{t(id)}</span>)}</span>
             <IconChevronDownOutlineRegular size={12} />
           </button>
         )}
-        items={STYLES.map(({ id }) => ({ id, label: <span className="agent-note-style-name" data-style={id}>{t(`style.${id}`)}</span> }))}
+        items={STYLES.map(({ id }) => ({ id, label: <span className="agent-note-style-name" data-style={id}>{t(id)}</span> }))}
         selectedId={at.style}
-        onSelect={(id) => { pick(chain => STYLES.find(style => style.id === id)?.apply(chain) ?? chain) }}
+        onSelect={(id) => { pick(apply(id as NoteKey)) }}
         onClose={() => { setMenu(undefined) }}
       />
       <span role="separator" />
       {tool('tool.bold', <b>B</b>, () => { run(chain => chain.toggleBold()) }, { active: at.bold })}
       {tool('tool.italic', <i>I</i>, () => { run(chain => chain.toggleItalic()) }, { active: at.italic })}
       {tool('tool.strike', <s>S</s>, () => { run(chain => chain.toggleStrike()) }, { active: at.strike })}
+      <ColorMenu editor={editor} open={menu === 'color'} onToggle={() => { setMenu(menu === 'color' ? undefined : 'color') }} onClose={closeMenu} t={t} />
       {tool('tool.code', <Glyph draw="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.2 3.5l-2.4 9" />, () => { run(chain => chain.toggleCode()) }, { active: at.code })}
       {tool('tool.link', <IconLinkOutlineRegular size={16} />, () => {
         setLink(link === undefined ? (editor.getAttributes('link').href as string | undefined) ?? '' : undefined)
       }, { active: at.link })}
       <span role="separator" />
-      {tool('tool.bullets', <Glyph draw="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" />, () => { run(chain => chain.toggleBulletList()) }, { active: at.bulletList })}
-      {tool('tool.numbers', <Glyph draw="M7 4h7M7 8h7M7 12h7M2 2.8l1-.6v3.6M2 9.8c.3-.9 1.9-.8 1.9.2 0 .8-1.9 1.4-1.9 2.4H4" />, () => { run(chain => chain.toggleOrderedList()) }, { active: at.orderedList })}
-      {tool('tool.tasks', <IconChecklistOutlineRegular size={16} />, () => { run(chain => chain.toggleTaskList()) }, { active: at.taskList })}
+      {tool('tool.bullets', <BlockIcon id="tool.bullets" />, () => { run(apply('tool.bullets')) }, { active: at.bulletList })}
+      {tool('tool.numbers', <BlockIcon id="tool.numbers" />, () => { run(apply('tool.numbers')) }, { active: at.orderedList })}
+      {tool('tool.tasks', <BlockIcon id="tool.tasks" />, () => { run(apply('tool.tasks')) }, { active: at.taskList })}
       <Menu
         open={menu === 'table'}
         portal
-        anchor={tool('tool.table', <Glyph draw="M2 3.5h12v9H2zM2 6.5h12M6 3.5v9M10 3.5v9" />, () => {
+        anchor={tool('tool.table', <BlockIcon id="tool.table" />, () => {
           if (at.table) setMenu(menu === 'table' ? undefined : 'table')
-          else run(chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))
+          else run(apply('tool.table'))
         }, { active: at.table })}
         items={tableItems}
         onSelect={(id) => { pick(chain => TABLE.find(item => item.id === id)?.apply(chain) ?? chain) }}
         onClose={() => { setMenu(undefined) }}
       />
+      {tool('tool.image', <BlockIcon id="tool.image" />, onPicture)}
       <span role="separator" />
-      {tool('tool.undo', <Glyph draw="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />, () => { run(chain => chain.undo()) }, { disabled: !at.canUndo })}
-      {tool('tool.redo', <Glyph draw="m10.5 3 3 3-3 3M13.5 6H6a3.5 3.5 0 0 0 0 7h4" />, () => { run(chain => chain.redo()) }, { disabled: !at.canRedo })}
+      <span className="agent-note-together">
+        {tool('tool.undo', <Glyph draw="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />, () => { run(chain => chain.undo()) }, { disabled: !at.canUndo })}
+        {tool('tool.redo', <Glyph draw="m10.5 3 3 3-3 3M13.5 6H6a3.5 3.5 0 0 0 0 7h4" />, () => { run(chain => chain.redo()) }, { disabled: !at.canRedo })}
+      </span>
       {link !== undefined && (
         <LinkForm
           href={link}
@@ -172,25 +174,17 @@ function LinkForm({ href, linked, onApply, onClose, t }: {
 
 /** Link the selection, or the whole link the caret is in, or insert the address itself. */
 function applyLink(editor: Editor, href: string): boolean {
-  const chain = editor.chain().focus().extendMarkRange('link')
-  if (href === '') return chain.unsetLink().run()
-  if (!editor.state.selection.empty || editor.isActive('link')) return chain.setLink({ href }).run()
-  // Checked by the link extension, which refuses addresses that run scripts.
-  if (!editor.can().setLink({ href })) return false
-  return editor.chain().focus().insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run()
+  // Checked by the link extension, which refuses addresses that run scripts. Asked before any chain is begun:
+  // `focus()` moves the caret into the note even if the chain is never run, away from the address to be corrected.
+  if (href !== '' && !editor.can().setLink({ href })) return false
+  const chain = editor.chain().focus()
+  if (href === '') return chain.extendMarkRange('link').unsetLink().run()
+  if (!editor.state.selection.empty || editor.isActive('link')) return chain.extendMarkRange('link').setLink({ href }).run()
+  return chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run()
 }
 
-function styleAt(editor: Editor): Style {
-  if (editor.isActive('codeBlock')) return 'code'
-  if (editor.isActive('heading')) return `heading${Math.min(3, editor.getAttributes('heading').level as number) as 1 | 2 | 3}`
-  return editor.isActive('blockquote') ? 'quote' : 'text'
-}
-
-/** Toolbar glyphs dsh has no icon for, drawn on its 16px grid. */
-function Glyph({ draw }: { draw: string }) {
-  return (
-    <svg width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={draw} />
-    </svg>
-  )
+function styleAt(editor: Editor): NoteKey {
+  if (editor.isActive('codeBlock')) return 'style.code'
+  if (editor.isActive('heading')) return `style.heading${Math.min(3, editor.getAttributes('heading').level as number) as 1 | 2 | 3}`
+  return editor.isActive('blockquote') ? 'style.quote' : 'style.text'
 }
