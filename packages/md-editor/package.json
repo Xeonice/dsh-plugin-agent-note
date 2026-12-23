@@ -1,9 +1,28 @@
 {
   "name": "dsh-plugin-md-editor",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
   "description": "Edit Markdown files in DeepSeek Harness's sidebar, formatted while you write.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "markdown",
+    "editor",
+    "wysiwyg"
+  ],
+  "author": "Xeonice",
   "license": "MIT",
+  "homepage": "https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/packages/md-editor#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Xeonice/dsh-plugin-agent-note.git",
+    "directory": "packages/md-editor"
+  },
+  "bugs": "https://github.com/Xeonice/dsh-plugin-agent-note/issues",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "type": "module",
   "main": "./lib/index.js",
   "icon": "icon.svg",

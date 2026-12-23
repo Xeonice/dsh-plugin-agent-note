@@ -2,7 +2,7 @@
 
 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）可以直接编辑工作区里的 `.md` 文件。在右侧的文件树、会话里的文件链接等处点开 `.md`，看到的就是编辑器。
 
-它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[笔记插件](../../README.md)建立在它之上，装笔记插件时会一起装上。
+它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md)建立在它之上，装笔记插件时会一起装上。
 
 ## 编辑
 
@@ -26,28 +26,32 @@
 - 正在编辑时文件被 agent 或别的程序改了：没有未保存的内容就直接显示新版本，你的光标留在原处；有的话停止自动保存，由你选保留哪一版。撤销只撤你自己的修改，如果某一步会把别人后来写的内容一起带走，撤销就停在那一步之前。
 - 反过来，你改过之后 agent 会不会先重新读取再动手，由 dsh 自己的设置决定，这个插件不管。
 
-磁盘上始终是普通的 Markdown。Markdown 没有颜色的写法，所以颜色存成 HTML：`<span style="color:red">红字</span>`、`<mark>黄底</mark>`、`<mark style="background-color:lightgreen">绿底</mark>`。文件里已经这样写的，编辑器就会显示；七色以外的颜色显示成最接近的一种，文件里保持原样。代码块的语言按 [CommonMark](https://spec.commonmark.org/0.31.2/#fenced-code-blocks) 的惯例取围栏后的第一个词，更换语言只改这个词，` ```js title="a.js" ` 后面的部分和围栏的写法都不变。
+磁盘上始终是普通的 Markdown。Markdown 没有颜色的写法，所以颜色存成 HTML：`<span style="color:red">红字</span>`、`<mark>黄底</mark>`、`<mark style="background-color:lightgreen">绿底</mark>`。文件里已经这样写的，编辑器就会显示；七色以外的颜色显示成最接近的一种，黑色和白色按没有颜色显示，文件里都保持原样。代码块的语言按 [CommonMark](https://spec.commonmark.org/0.31.2/#fenced-code-blocks) 的惯例取围栏后的第一个词，更换语言只改这个词，` ```js title="a.js" ` 后面的部分和围栏的写法都不变。
 
 ## 做不到的
 
 - 文件里已有的图片会显示，但不能往里添加图片。
 - 工作区以外的文件只能查看，经链接指到外面的也一样。
-- 链接（比如 `CLAUDE.md` 指向 `AGENTS.md`）可以编辑，但 dsh 不监视链接：上方会有一条它自己的提示，别人改了内容要点“重新读取”才会显示。没显示时接着改也不会覆盖，会照常让你选。
+- 链接（比如 `CLAUDE.md` 指向 `AGENTS.md`）可以编辑，但 dsh 不监视链接：上方会有一条它自己的提示，别人改了内容要点提示里的“重新载入”才会显示。没显示时接着改也不会覆盖，会照常让你选。
 - 超过 1 MB 或不是 UTF-8 的文件打不开。
 
-这些文件，以及只想看不想改的时候，可以点路径右边的“编辑”，换回 dsh 自带的 Markdown 预览或纯文本。
+超过 1 MB 的文件，以及只想看不想改的时候，可以点路径右边的“编辑”，换回 dsh 自带的 Markdown 预览或纯文本。
 
 ## 安装
 
-需要 dsh `>=0.3.0-rc.4 <0.4.0`，Node.js 按 dsh 要求的版本就行。只装编辑器，不装笔记：
+需要 dsh `>=0.3.0-rc.4 <0.4.0` 和 pnpm，Node.js 按 dsh 要求的版本就行。只装编辑器，不装笔记：
 
 ```sh
-dsh plugin --profile web add 'github:Xeonice/dsh-plugin-agent-note#<提交>&path:/packages/md-editor'
+dsh plugin --profile web add dsh-plugin-md-editor
 ```
 
-第一次会因为没有批准构建脚本而停下：把提示里的那个键加进这个 profile 的 `pnpm-workspace.yaml` 的 `allowBuilds`，再运行一次。换提交时键也会变，需要重新批准。
+装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
 
-或者在仓库里：
+更新时换成 `dsh-plugin-md-editor@latest` 再运行一次，然后重启 dsh。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
+
+桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-md-editor` 安装。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
+
+或者从源码装，在仓库里：
 
 ```sh
 pnpm install          # 顺带构建 lib/
@@ -64,9 +68,9 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 { "dsh": { "client": { "external": ["dsh-plugin-md-editor/client"] } } }
 ```
 
-这不会替你装上编辑器。要么像笔记插件那样把它一起带上，并在自己的 [`cordis.patch.yml`](../../cordis.patch.yml) 里加上 `id: md-editor` 这一行；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
+这不会替你装上编辑器。要么像笔记插件那样把它一起带上，并在自己的 [`cordis.patch.yml`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/cordis.patch.yml) 里加上 `id: md-editor` 这一行；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
 
-读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。笔记插件的 [`src/client/`](../../src/client) 就是例子。
+读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。笔记插件的 [`src/client/`](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/src/client) 就是例子。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -78,4 +82,4 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 
 ## 许可
 
-[MIT](LICENSE)
+[MIT](LICENSE)。构建出的 `client.js` 里包含的第三方代码，许可证在它旁边的 `THIRD-PARTY-LICENSES.txt`。

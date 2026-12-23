@@ -1,9 +1,28 @@
 {
   "name": "dsh-plugin-agent-note",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
   "description": "Markdown notes for DeepSeek Harness: a rich-text notes page for people, and a shelf of their own for agents.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "markdown",
+    "notes",
+    "editor",
+    "agent"
+  ],
+  "author": "Xeonice",
   "license": "MIT",
+  "homepage": "https://github.com/Xeonice/dsh-plugin-agent-note#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Xeonice/dsh-plugin-agent-note.git"
+  },
+  "bugs": "https://github.com/Xeonice/dsh-plugin-agent-note/issues",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "type": "module",
   "main": "./lib/index.js",
   "icon": "icon.svg",

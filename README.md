@@ -1,6 +1,6 @@
 # dsh-plugin-agent-note
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）Web 版用的 Markdown 笔记插件。左边栏多一个“笔记”页，里面分两类：
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）用的 Markdown 笔记插件，Web 版和桌面版都能装。左边栏多一个“笔记”页，里面分两类：
 
 - **我的笔记**：你自己的笔记库，有文件夹、置顶、搜索和最近删除。agent 不能改。
 - **Agent 的笔记**：agent 自己写、自己清理的草稿，按工作区分开。你可以看、可以改；想长期留下的，移到“我的笔记”。
@@ -15,23 +15,35 @@ agent 需要你拿主意时，会在会话右侧打开那篇笔记，等你改�
 
 | 插件 | 作用 |
 | --- | --- |
-| [`dsh-plugin-md-editor`](packages/md-editor/README.md) | 编辑器。工作区里的 `.md` 文件点开就能改，自动保存；不管新建、移动和删除，也没有给 agent 的工具 |
+| [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) | 编辑器。工作区里的 `.md` 文件点开就能改，自动保存；不管新建、移动和删除，也没有给 agent 的工具 |
 | `dsh-plugin-agent-note` | 包含上面这个，再加上笔记的存放、管理页、给 agent 的工具和确认面板 |
 
-装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页里能看到这两个组件，编辑器停用时笔记也会一起停用。
+装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页的“包含的组件”里能看到这两个（编辑器那个显示成一串文件路径），停用编辑器时笔记也会一起停用；两个都单独装了的话，请改用各自插件顶部的开关。
 
-怎么写、怎么存成 Markdown，见[编辑器的说明](packages/md-editor/README.md#编辑)。
+怎么写、怎么存成 Markdown，见[编辑器的说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#编辑)。
 
 笔记里多一样：可以添加图片。有四种放法：工具栏的图片按钮、`/图片`、粘贴截图、把文件拖进正文。支持 PNG、JPEG、GIF 和 WebP，单张不超过 20 MB。
 
 ## 安装
 
-需要 dsh `>=0.3.0-rc.4 <0.4.0`，Node.js 按 dsh 要求的版本就行。
+需要 dsh `>=0.3.0-rc.4 <0.4.0` 和 pnpm，Node.js 按 dsh 要求的版本就行。
+
+```sh
+dsh plugin --profile web add dsh-plugin-agent-note
+dsh --profile web
+```
+
+装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
+
+更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
+
+桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
+
+或者从源码装：
 
 ```sh
 pnpm install          # 顺带构建 lib/
 dsh plugin --profile web add "$PWD"
-dsh --profile web
 ```
 
 卸载：`dsh plugin --profile web remove dsh-plugin-agent-note`。笔记文件会留下。
@@ -74,7 +86,7 @@ agent 想在笔记里放图，就把图片文件放进工作区的 `.dsh/notes/.
 - 你正在编辑时文件被别人改了：没有未保存的内容就直接显示新版本，光标不动；有的话停止自动保存，由你选保留哪一版。冲突没解决之前不能确认。
 - 点确认时，还没自动保存的输入会先写入磁盘，再答复 agent。
 
-以上规则管的是笔记和文件工具，不管工作区里的其他 `.md` 文件。`bash` 只受 dsh 沙箱限制，在“完全访问”模式下可以绕过它们。
+对 agent 的限制只管笔记，不管工作区里的其他 `.md` 文件；你在编辑那些文件时遇到冲突，同样会停下来让你选。`bash` 只受 dsh 沙箱限制，在“完全权限”模式下可以绕过这些限制。
 
 ## 开发
 
@@ -91,8 +103,8 @@ pnpm build            # 改完要重启 dsh
 | `src/library.ts` | 笔记库：列表、文件夹、图片、移动、删除、恢复 |
 | `src/route.ts`、`src/changes.ts` | 页面用的接口，文件变化的通知 |
 | `src/client/` | 笔记页、会话右侧的标签页、确认面板 |
-| `packages/md-editor/` | 编辑器插件，[文件说明](packages/md-editor/README.md#给别的插件用) |
+| `packages/md-editor/` | 编辑器插件，[文件说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#给别的插件用) |
 
 ## 许可
 
-[MIT](LICENSE)
+[MIT](LICENSE)。构建出的 `client.js` 里包含的第三方代码，许可证在它旁边的 `THIRD-PARTY-LICENSES.txt`。
