@@ -4,7 +4,7 @@
  */
 import type { Editor } from '@tiptap/core'
 import { UndoRedo } from '@tiptap/extensions'
-import { closeHistory, undo, undoDepth } from '@tiptap/pm/history'
+import { closeHistory, isHistoryTransaction, undo, undoDepth } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { StepMap } from '@tiptap/pm/transform'
@@ -33,12 +33,15 @@ export const CarefulUndo = UndoRedo.extend<{ depth: number; newGroupDelay: numbe
   addCommands() {
     return { ...this.parent?.(), undo: () => ({ state, dispatch }) => undoDepth(state) > this.storage.floor && undo(state, dispatch) }
   },
-  onTransaction() {
+  onTransaction({ transaction }) {
+    const { doc } = this.editor.state
     const depth = undoDepth(this.editor.state)
     const gone = this.storage.depth + 1 - depth
     // Of more than a hundred steps the oldest twenty are dropped now and then, when one is added. An undo takes one.
     if (gone > 2) this.storage.floor = Math.max(0, this.storage.floor - gone)
     this.storage.depth = depth
+    // A step whose text someone else has removed since does nothing. The user asked for one that does something.
+    if (isHistoryTransaction(transaction) && transaction.before.eq(doc)) this.editor.commands[gone > 1 ? 'undo' : 'redo']()
   },
   addProseMirrorPlugins() {
     // The Edit menu of a browser asks the history plugin itself.

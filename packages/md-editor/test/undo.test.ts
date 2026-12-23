@@ -152,3 +152,30 @@ test('whatever the user and someone else do, undo never loses a word of the othe
   }
   assert.ok(undone > kept, `${undone} steps were taken back and ${kept} not`)
 })
+
+test('undo and redo pass over steps that no longer change anything', () => {
+  const { editor, text, theirs, goTo, type } = opened('- [ ] a\n- [ ] b\n- [ ] c\n')
+  const typeAt = (at: string, what: string) => {
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    goTo(at)
+    type(what)
+  }
+  typeAt('a', '1')
+  typeAt('b', '2')
+  typeAt('b2', '3')
+  typeAt('c', '4')
+  // Someone removes the item that two of the four steps are about.
+  theirs(text => text.replace('- [ ] b23\n', ''))
+  assert.equal(text(), '- [ ] a1\n- [ ] c4\n')
+  const seen = (['undo', 'undo', 'redo', 'redo'] as const).map((command) => {
+    editor.commands[command]()
+    return text()
+  })
+  assert.deepEqual(seen, ['- [ ] a1\n- [ ] c\n', '- [ ] a\n- [ ] c\n', '- [ ] a1\n- [ ] c\n', '- [ ] a1\n- [ ] c4\n'])
+  // With nothing but such steps left, one press is the last.
+  theirs(() => '- [ ] c4\n')
+  editor.commands.undo()
+  editor.commands.undo()
+  assert.equal(text(), '- [ ] c\n')
+  assert.equal(editor.can().undo(), false)
+})
