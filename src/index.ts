@@ -1,0 +1,33 @@
+/**
+ * Host half: the agents' note tools, and the API of the note pages.
+ *
+ * Notes stay ordinary Markdown files, so the built-in `read` and `edit` tools work on them. The guards cover
+ * those tools too: agents cannot change the user's own notes, nor overwrite text in their own notes that a
+ * person changed after the agent last saw it.
+ */
+import { sep } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-workspace-files'
+import type {} from '@deepseek-ai/dsh-host-webserver'
+import { NoteChanges } from './changes.ts'
+import { protectLibrary, registerNoteGuard } from './guard.ts'
+import { NoteLibrary } from './library.ts'
+import { registerNoteRoutes } from './route.ts'
+import { noteNameOf } from './shared.ts'
+import { registerNoteTools } from './tools.ts'
+
+export const name = 'agent-note'
+
+export const inject = ['tools', 'fs', 'workspaceFiles', 'sandboxPolicy', 'userQuestions', 'webServer']
+
+export function apply(ctx: Context): void {
+  const library = new NoteLibrary(ctx)
+  const changes = new NoteChanges(library)
+  protectLibrary(ctx, library)
+  registerNoteTools(ctx, registerNoteGuard(ctx), library)
+  registerNoteRoutes(ctx, library, changes)
+  ctx.on('fs/observed', (target) => {
+    if (noteNameOf(ctx.fs.processPath(target).replaceAll(sep, '/')) !== undefined) changes.announce()
+  })
+  ctx.effect(() => () => { changes.close() }, 'agent-note: page connections')
+}

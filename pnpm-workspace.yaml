@@ -1,0 +1,4 @@
+# Both ship prebuilt binaries; their install scripts are not needed here.
+allowBuilds:
+  esbuild: false
+  koffi: false

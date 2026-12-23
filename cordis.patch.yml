@@ -1,0 +1,3 @@
+- insert:
+    - id: agent-note
+      name: dsh-plugin-agent-note
