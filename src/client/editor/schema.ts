@@ -185,7 +185,8 @@ export const noteExtensions: AnyExtension[] = [
   FootnoteReference,
   NoteImage,
   NoteTaskList,
-  TaskItem.configure({ nested: true }),
+  // Read out as the task itself, in whatever language it is written.
+  TaskItem.configure({ nested: true, a11y: { checkboxLabel: item => item.firstChild?.textContent ?? '' } }),
   Table.configure({ resizable: false }),
   TableRow,
   // One line of Markdown holds a whole table row, so a cell has no blocks to choose from.
