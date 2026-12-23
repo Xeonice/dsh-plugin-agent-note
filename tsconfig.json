@@ -14,7 +14,8 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true,
-    "noUnusedParameters": true
+    "noUnusedParameters": true,
+    "paths": { "dsh-plugin-md-editor/client": ["./packages/md-editor/src/client/index.ts"] }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "packages/*/src", "packages/*/test"]
 }

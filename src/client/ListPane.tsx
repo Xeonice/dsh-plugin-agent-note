@@ -3,9 +3,9 @@ import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Button, IconAgentsOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconSearchOutlineRegular, Input,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { OpenDocument } from 'dsh-plugin-md-editor/client'
 import type { NoteRow } from '../shared.ts'
 import { summaryOf } from '../summary.ts'
-import type { NoteDocument } from './document.ts'
 import { NOTE_DRAG_TYPE } from './FolderList.tsx'
 import { dateOf, shortDate, type NoteGroup } from './library.ts'
 import type { Translate } from './locales.ts'
@@ -21,7 +21,7 @@ export function ListPane({ title, head, crossing, groups, selected, document, qu
   groups: readonly NoteGroup[]
   selected: string | undefined
   /** The open note, whose row follows what is being typed. */
-  document: NoteDocument | undefined
+  document: OpenDocument | undefined
   query: string
   searchLabel: string
   /** Where a note is kept, when the view itself does not say. */
@@ -126,7 +126,7 @@ export function ListPane({ title, head, crossing, groups, selected, document, qu
 
 /** The open note's row. It follows the text on screen, which the list learns about only after a save. */
 function OpenText({ row, document, searching, place, date, t }: {
-  row: NoteRow; document: NoteDocument; searching: boolean; place: string | undefined; date: string; t: Translate
+  row: NoteRow; document: OpenDocument; searching: boolean; place: string | undefined; date: string; t: Translate
 }) {
   const { phase, text } = useSyncExternalStore(document.subscribe, document.getSnapshot)
   const summary = phase === 'ready' && !searching ? summaryOf(text) : row

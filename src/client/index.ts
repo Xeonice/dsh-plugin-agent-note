@@ -9,9 +9,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
+import { OpenDocuments, addStyles, copy, saveOnLeave } from 'dsh-plugin-md-editor/client'
 import css from './style.css'
 import { parseNoteAddress } from './address.ts'
-import { NoteDocuments } from './document.ts'
 import { noteApi, noteIo, notePictures } from './io.ts'
 import { AGENTS, Library, SelectionStore } from './library.ts'
 import { en, zh, type NoteKey } from './locales.ts'
@@ -29,31 +29,18 @@ const ID = 'dsh-plugin-agent-note'
 const NS = 'agentNote'
 const PANEL = 'agent-notes' as MainPanelId
 
-export const inject = ['slots', 'locale', 'resources', 'sidebarRight', 'sidebarRightTabs', 'uiConversation']
+// With the editor switched off, the Host half stops as well, and what is on this page would find nobody there.
+export const inject = ['mdEditor', 'slots', 'locale', 'resources', 'sidebarRight', 'sidebarRightTabs', 'uiConversation']
 
 export function apply(ctx: Context): void {
-  const documents = new NoteDocuments(noteIo)
+  const documents = new OpenDocuments(noteIo)
   /** Set while the notes page is part of this dsh. */
   let openPage: ((path: string) => void) | undefined
 
-  ctx.effect(() => {
-    const style = document.createElement('style')
-    style.dataset.plugin = ID
-    style.textContent = css
-    document.head.append(style)
-    return () => { style.remove() }
-  }, 'agent-note: styles')
-
-  ctx.effect(() => {
-    const save = (): void => { documents.flushAll() }
-    window.addEventListener('pagehide', save)
-    return () => {
-      window.removeEventListener('pagehide', save)
-      save()
-    }
-  }, 'agent-note: save on leave')
-
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'agent-note: copy')
+  ctx.effect(() => addStyles(ID, css), 'agent-note: styles')
+  ctx.effect(() => saveOnLeave(documents), 'agent-note: save on leave')
+  // The editor speaks through the same `t`, so it can say "note" where it would say "file".
+  ctx.effect(() => ctx.locale.register(NS, { zh: { ...copy.zh, ...zh }, en: { ...copy.en, ...en } }), 'agent-note: copy')
 
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: ID,

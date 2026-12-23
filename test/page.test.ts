@@ -1,9 +1,9 @@
 /** What the notes page works out for itself: which list a note is in, in which order, and what a row says. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canOpen, typedAddress } from '../src/client/editor/links.ts'
 import { AGENTS, Library, SelectionStore, TRASH, folderOf, folderView, groupByDate, inView, newNotePath, shortDate } from '../src/client/library.ts'
 import { en, zh } from '../src/client/locales.ts'
+import { zh as editor } from '../packages/md-editor/src/client/locales.ts'
 import { MINE, type NoteList, type NoteRow } from '../src/shared.ts'
 import { excerptOf, summaryOf } from '../src/summary.ts'
 
@@ -83,6 +83,7 @@ test('a row shows text, not Markdown', () => {
     ['见[文档][ref]和脚注[^1]', '见文档和脚注', ''],
     ['# <span style="color:red">重</span>点\n\n<mark>**先看**这里</mark>', '重点', '先看这里'],
     ['<!-- hidden -->\n<https://a.b>\r\n**x', 'https://a.b', '**x'],
+    ...['> ```js\n> x\n> ```', '- ```js\n  x\n  ```', '1. ~~~\n   x\n   ~~~'].map((text): [string, string, string] => [text, 'x', '']),
   ]
   for (const [text, title, snippet] of cases) assert.deepEqual(summaryOf(text), { title, snippet }, text)
   assert.equal(excerptOf(`# A\n\n${'x'.repeat(50)}Needle`, 'needle'), `…${'x'.repeat(20)}Needle`)
@@ -105,16 +106,12 @@ test('the list is read again when something changes during a read', async () => 
   assert.deepEqual([library.getSnapshot().list?.notes[0]?.title, answers.length], ['after', 0])
 })
 
+test('what is said of a note instead of a file is something the editor says', () => {
+  const said = Object.keys(zh).filter(key => key in editor)
+  assert.deepEqual(said, ['file.missing', 'error.FS_TOO_LARGE', 'error.FS_NOT_TEXT', 'error.conflict', 'save.conflict', 'editor.label', 'editor.hint'])
+})
+
 test('both languages say everything, with the same blanks', () => {
   const blanks = (text: string): string => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join()
   for (const [key, text] of Object.entries(zh)) assert.equal(blanks(en[key as keyof typeof en]), blanks(text), key)
-})
-
-test('a typed address leads to the site it names', () => {
-  const cases: [string, string][] = [
-    ['example.com', 'https://example.com'], [' docs.example.com:8080/a?b#c ', 'https://docs.example.com:8080/a?b#c'], ['http://a.b', 'http://a.b'],
-    ['mailto:a@b.c', 'mailto:a@b.c'], ['README.md', 'README.md'], ['design.md#goals', 'design.md#goals'], ['docs/example.com', 'docs/example.com'], ['#goals', '#goals'], ['../a.b/c', '../a.b/c'],
-  ]
-  for (const [typed, address] of cases) assert.equal(typedAddress(typed), address)
-  assert.deepEqual(['https://a.b', 'HTTP://a.b', 'mailto:a@b.c', 'README.md', '/a', '//a.b', 'javascript:alert(1)', '', undefined].map(canOpen), [true, true, true, false, false, false, false, false, false])
 })

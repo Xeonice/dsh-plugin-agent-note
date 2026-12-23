@@ -7,22 +7,19 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Glyph, Message, failureText, useDocument, type OpenDocuments, type Pictures } from 'dsh-plugin-md-editor/client'
 import { MINE, type NoteChange, type NoteList, type NoteRow } from '../shared.ts'
-import type { NoteDocuments } from './document.ts'
-import { Glyph } from './editor/BlockIcon.tsx'
-import type { NotePictures } from './editor/pictures.ts'
-import { failureText } from './failure.ts'
 import { FolderList } from './FolderList.tsx'
 import {
   AGENTS, TRASH, folderOf, folderView, groupByDate, inView, isMine, newNotePath, type Library, type NoteGroup, type Selection, type SelectionStore,
   type View,
 } from './library.ts'
 import { ListPane, type Crossing } from './ListPane.tsx'
-import { Message, NoteView, useNoteDocument } from './NoteView.tsx'
+import { NoteView } from './NoteView.tsx'
 
 export interface NotesPageInjected {
-  documents: NoteDocuments
-  picturesOf: (path: string) => NotePictures
+  documents: OpenDocuments
+  picturesOf: (path: string) => Pictures
   library: Library
   select: (change: Partial<Selection>) => void
   follow: (changed: () => void) => () => void
@@ -47,7 +44,7 @@ export function NotesPage({ documents, picturesOf, library, select, follow, loca
   const [menu, setMenu] = useState<{ readonly row: NoteRow; readonly x: number; readonly y: number; readonly inHeader?: boolean }>()
   const [question, setQuestion] = useState<Question>()
   const [toast, setToast] = useState<{ readonly text: string; readonly undo?: () => void; readonly failed?: boolean; readonly id: number }>()
-  const document = useNoteDocument(documents, path)
+  const document = useDocument(documents, path)
   const pictures = useMemo(() => path === undefined ? undefined : picturesOf(path), [path, picturesOf])
 
   useEffect(() => follow(() => {
@@ -240,7 +237,7 @@ export function NotesPage({ documents, picturesOf, library, select, follow, loca
     return (
       <div className="agent-notes">
         <Message>
-          {error === undefined ? t('note.loading') : t('list.failed', { error })}
+          {error === undefined ? t('file.loading') : t('list.failed', { error })}
           {error !== undefined && <Button variant="outline" size="sm" onClick={() => { void library.refresh() }}>{t('save.retry')}</Button>}
         </Message>
       </div>
@@ -339,15 +336,15 @@ export function NotesPage({ documents, picturesOf, library, select, follow, loca
             onRestore={current?.deletedAt === undefined ? undefined : () => { resume(current) }}
             lead={(
               <>
-                <button type="button" className="agent-note-icon agent-notes-to-list" title={t('list.back')} aria-label={t('list.back')} onClick={() => { select({ step: 'list' }) }}>
+                <button type="button" className="md-editor-icon agent-notes-to-list" title={t('list.back')} aria-label={t('list.back')} onClick={() => { select({ step: 'list' }) }}>
                   <IconChevronLeftOutlineRegular size={16} />
                 </button>
-                <button type="button" className="agent-note-icon agent-notes-beside" title={t(isAlone ? 'list.show' : 'list.hide')} aria-label={t(isAlone ? 'list.show' : 'list.hide')}
+                <button type="button" className="md-editor-icon agent-notes-beside" title={t(isAlone ? 'list.show' : 'list.hide')} aria-label={t(isAlone ? 'list.show' : 'list.hide')}
                   onClick={() => { select({ listHidden: !isAlone }) }}>
                   <Glyph draw="M3.5 3h9A1.5 1.5 0 0 1 14 4.5v7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7A1.5 1.5 0 0 1 3.5 3M7 3v10M4.2 6h.6M4.2 8.3h.6" />
                 </button>
                 {isAlone && (
-                  <button type="button" className="agent-note-icon agent-notes-beside" title={t('list.new')} aria-label={t('list.new')} onClick={create}>
+                  <button type="button" className="md-editor-icon agent-notes-beside" title={t('list.new')} aria-label={t('list.new')} onClick={create}>
                     <IconEditOutlineRegular size={16} />
                   </button>
                 )}
@@ -357,7 +354,7 @@ export function NotesPage({ documents, picturesOf, library, select, follow, loca
               </>
             )}
             actions={current && (
-              <button type="button" className="agent-note-icon" aria-haspopup="menu" title={t('note.more')} aria-label={t('note.more')}
+              <button type="button" className="md-editor-icon" aria-haspopup="menu" title={t('note.more')} aria-label={t('note.more')}
                 onClick={(event) => {
                   const { right, bottom } = event.currentTarget.getBoundingClientRect()
                   setMenu({ row: current, x: right, y: bottom + 4, inHeader: true })

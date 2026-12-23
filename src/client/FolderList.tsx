@@ -134,7 +134,7 @@ export function FolderList({ list, view, title, open, nameOf, onToggle, onSelect
         {folder !== '' && (
           <button
             type="button"
-            className="agent-note-icon"
+            className="md-editor-icon"
             aria-label={t('folder.more')}
             aria-haspopup="menu"
             onClick={(event) => {
@@ -168,11 +168,11 @@ export function FolderList({ list, view, title, open, nameOf, onToggle, onSelect
           </button>
         </h2>
         {unfolded && (
-          <button type="button" className="agent-note-icon" title={t('folder.new')} aria-label={t('folder.new')} onClick={() => { setNaming({ folder: '', name: '' }) }}>
+          <button type="button" className="md-editor-icon" title={t('folder.new')} aria-label={t('folder.new')} onClick={() => { setNaming({ folder: '', name: '' }) }}>
             <IconProjectAddOutlineRegular size={16} />
           </button>
         )}
-        <button type="button" className="agent-note-icon" title={t('list.new')} aria-label={t('list.new')} onClick={onCreate}>
+        <button type="button" className="md-editor-icon" title={t('list.new')} aria-label={t('list.new')} onClick={onCreate}>
           <IconEditOutlineRegular size={16} />
         </button>
       </header>

@@ -11,9 +11,10 @@ import { constants, mkdirSync, realpathSync } from 'node:fs'
 import { copyFile, link, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, parse, relative, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { FsError, FsVersion } from '@deepseek-ai/dsh-fs'
+import { FsVersion } from '@deepseek-ai/dsh-fs'
 import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import type {} from '@deepseek-ai/dsh-workspace'
+import { Refusal, readMarkdown } from '../packages/md-editor/src/http.ts'
 import {
   IMAGES_DIR, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_NOTE_BYTES, MINE, NOTES_DIR, TRASH_DIR, decoded, imageAddress, imageNameOf, isFolderName, isNoteName,
   type NoteChange, type NoteList, type NoteRow,
@@ -21,18 +22,6 @@ import {
 import { excerptOf, summaryOf, type Summary } from './summary.ts'
 
 const PACKAGE = 'dsh-plugin-agent-note'
-
-/** A request the library refuses. `code` tells the page which copy to show. */
-export class NoteError extends Error {
-  readonly status: number
-  readonly code: string
-
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.status = status
-    this.code = code
-  }
-}
 
 /** A directory of notes: the user's library, or the notes directory of one workspace. */
 export interface Shelf {
@@ -159,18 +148,13 @@ export class NoteLibrary {
   }
 
   async read(path: string): Promise<{ text: string; version: string }> {
-    const target = await this.#ctx.fs.resolve((await this.#place(path)).path)
-    // Stat before reading: a change in between leaves an older version, which a later save then refuses.
-    const info = await this.#ctx.fs.stat(target)
-    if (info === undefined) throw new FsError(`"${path}" does not exist`, 'FS_NOT_FOUND')
-    if ((info.size ?? 0) > MAX_NOTE_BYTES) throw new FsError(`"${path}" is larger than ${MAX_NOTE_BYTES} bytes`, 'FS_TOO_LARGE')
-    return { text: await this.#ctx.fs.readText(target), version: info.version }
+    return readMarkdown(this.#ctx.fs, await this.#ctx.fs.resolve((await this.#place(path)).path))
   }
 
   /** Save the user's edit against the version it started from; without one, only create. */
   async write(path: string, text: string, version: string | undefined): Promise<string> {
     const place = await this.#place(path)
-    if (place.trashed) throw new NoteError(403, 'IN_TRASH', 'restore the note before editing it')
+    if (place.trashed) throw new Refusal(403, 'IN_TRASH', 'restore the note before editing it')
     const outcome = await this.#ctx.fs.writeText(
       await this.#ctx.fs.resolve(place.path),
       text,
@@ -189,7 +173,7 @@ export class NoteLibrary {
   async addImage(path: string, data: Buffer): Promise<{ address: string }> {
     const { shelf, parts } = await this.#live(path)
     const name = await storeImage(shelf, data)
-    if (name === undefined) throw new NoteError(415, 'NOT_AN_IMAGE', 'only PNG, JPEG, GIF and WebP pictures can be added')
+    if (name === undefined) throw new Refusal(415, 'NOT_AN_IMAGE', 'only PNG, JPEG, GIF and WebP pictures can be added')
     return { address: imageAddress(name, parts.length - 1) }
   }
 
@@ -198,7 +182,7 @@ export class NoteLibrary {
     const { shelf } = await this.#place(path)
     const name = imageNameOf(address)
     const file = name === undefined ? undefined : await imageFile(shelf, name)
-    if (file === undefined) throw new NoteError(404, 'NO_IMAGE', `no picture at "${address}"`)
+    if (file === undefined) throw new Refusal(404, 'NO_IMAGE', `no picture at "${address}"`)
     return { data: await readFile(file), type: IMAGE_TYPES[extname(name!).slice(1).toLowerCase()]! }
   }
 
@@ -262,7 +246,7 @@ export class NoteLibrary {
     }
     // Whatever else the user keeps there is not this plugin's to delete; hidden files are the system's own.
     if ((await files()).some(path => !basename(path).startsWith('.'))) {
-      throw new NoteError(409, 'FOLDER_HAS_FILES', 'the folder also holds files that are not notes, so it was kept')
+      throw new Refusal(409, 'FOLDER_HAS_FILES', 'the folder also holds files that are not notes, so it was kept')
     }
     await rm(dir, { recursive: true })
     return {}
@@ -320,18 +304,18 @@ export class NoteLibrary {
         if (place !== undefined) return place
       }
     }
-    throw new NoteError(400, 'NOT_A_NOTE', `"${path}" is not a note`)
+    throw new Refusal(400, 'NOT_A_NOTE', `"${path}" is not a note`)
   }
 
   async #live(path: string): Promise<Place> {
     const place = await this.#place(path)
-    if (place.trashed) throw new NoteError(400, 'IN_TRASH', `"${path}" is in the trash`)
+    if (place.trashed) throw new Refusal(400, 'IN_TRASH', `"${path}" is in the trash`)
     return place
   }
 
   async #trashed(path: string): Promise<Place> {
     const place = await this.#place(path)
-    if (!place.trashed) throw new NoteError(400, 'NOT_IN_TRASH', `"${path}" is not in the trash`)
+    if (!place.trashed) throw new Refusal(400, 'NOT_IN_TRASH', `"${path}" is not in the trash`)
     return place
   }
 
@@ -339,13 +323,13 @@ export class NoteLibrary {
   async #folder(folder: string): Promise<string> {
     const names = folder === '' ? [] : folder.split('/')
     const dir = names.every(isFolderName) ? await realpath(join(this.root, ...names)).catch(ignoreMissing) : undefined
-    if (dir === undefined || (dir !== this.root && !this.contains(dir))) throw new NoteError(404, 'NO_FOLDER', `no folder "${folder}"`)
+    if (dir === undefined || (dir !== this.root && !this.contains(dir))) throw new Refusal(404, 'NO_FOLDER', `no folder "${folder}"`)
     return dir
   }
 
   async #subfolder(folder: string): Promise<string> {
     const dir = await this.#folder(folder)
-    if (dir === this.root) throw new NoteError(400, 'NO_FOLDER', 'name a folder')
+    if (dir === this.root) throw new Refusal(400, 'NO_FOLDER', 'name a folder')
     return dir
   }
 
@@ -497,7 +481,7 @@ async function storeImage(shelf: Shelf, data: Buffer): Promise<string | undefine
   const name = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.${type}`
   await mkdir(join(shelf.dir, IMAGES_DIR), { recursive: true })
   const dir = await imagesDir(shelf)
-  if (dir === undefined) throw new NoteError(403, 'FORBIDDEN', `"${IMAGES_DIR}" leads out of the notes directory`)
+  if (dir === undefined) throw new Refusal(403, 'FORBIDDEN', `"${IMAGES_DIR}" leads out of the notes directory`)
   if (await imageFile(shelf, name) === undefined) await replaceFile(join(dir, name), data)
   return name
 }
@@ -544,11 +528,11 @@ export function numbered(name: string, count: number): string {
 }
 
 function folderName(name: unknown): string {
-  if (!isFolderName(name)) throw new NoteError(400, 'BAD_FOLDER_NAME', 'this name cannot be used for a folder')
+  if (!isFolderName(name)) throw new Refusal(400, 'BAD_FOLDER_NAME', 'this name cannot be used for a folder')
   return name
 }
 
-const folderExists = (): NoteError => new NoteError(409, 'FOLDER_EXISTS', 'a folder with this name already exists')
+const folderExists = (): Refusal => new Refusal(409, 'FOLDER_EXISTS', 'a folder with this name already exists')
 
 function refuseExisting(error: NodeJS.ErrnoException): never {
   throw error.code === 'EEXIST' ? folderExists() : error

@@ -12,8 +12,8 @@ export const IMAGES_DIR = '.assets'
 /** Prefix of every route the pages call. */
 export const API = '/agent-note/api'
 
-/** Largest note the editor opens and saves, in UTF-8 bytes. */
-export const MAX_NOTE_BYTES = 1024 * 1024
+/** Largest note, which is the largest text the editor opens and saves, in UTF-8 bytes. */
+export { MAX_TEXT_BYTES as MAX_NOTE_BYTES } from '../packages/md-editor/src/shared.ts'
 
 /** Largest picture a note takes, in bytes. */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024

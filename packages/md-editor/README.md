@@ -1,0 +1,79 @@
+# dsh-plugin-md-editor
+
+让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）可以直接编辑工作区里的 `.md` 文件。在右侧的文件树、会话里的文件链接等处点开 `.md`，看到的就是编辑器。
+
+它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[笔记插件](../../README.md)建立在它之上，装笔记插件时会一起装上。
+
+## 编辑
+
+编辑器是 [Tiptap](https://github.com/ueberdosis/tiptap)，直接在排好版的正文里写，没有源码和预览两个模式。标题、列表、清单、引用、粗体和代码也可以直接输入 Markdown：`# `、`- `、`[ ] `、`> `、`**粗体**`、三个反引号。
+
+在行首或空格后输入 `/` 会弹出菜单，可以插入标题、清单、表格等，接着打字就能筛选，中文、拼音、首字母和英文都认。中文键盘上的 `、` 在行首也算。
+
+工具栏的“A”打开颜色面板，上排是字体颜色，下排是背景色，各有灰、红、橙、黄、绿、蓝、紫七色，深浅随主题变。先选中文字再选颜色，选完一个可以接着选另一个；没有选中时，对接着输入的文字生效。
+
+代码块顶上写着语言，点它可以搜索、更换，右边的按钮复制整段代码。输入 ` ```javascript ` 再按回车或空格，就成为带高亮的代码块；`js`、`C++` 这类写法和 `~~~` 也认，中文键盘打出来的 `···` 按回车同样有效。高亮用的是 dsh 自带的那一套，约 60 种语言；不认识的语言照样保存，只是没有颜色。在代码里 Tab 用来缩进，先按 Esc 再按 Tab 就离开代码：先到它顶上的两个按钮，再离开编辑器。
+
+粘贴 Markdown 会变成格式，用 Shift 粘贴则保持原样。
+
+## 保存
+
+停下来不到半秒就自动保存，状态显示在文件路径右边。
+
+- 只有你改过的段落会重写，其余部分一个字节都不变，包括换行符和文件开头的 BOM。编辑器没有对应格式的内容（frontmatter、HTML 等）显示为源码块，可以照样改。
+- 正在编辑时文件被 agent 或别的程序改了：没有未保存的内容就直接显示新版本；有的话停止自动保存，由你选保留哪一版。
+- 反过来，你改过之后 agent 会不会先重新读取再动手，由 dsh 自己的设置决定，这个插件不管。
+
+磁盘上始终是普通的 Markdown。Markdown 没有颜色的写法，所以颜色存成 HTML：`<span style="color:red">红字</span>`、`<mark>黄底</mark>`、`<mark style="background-color:lightgreen">绿底</mark>`。文件里已经这样写的，编辑器就会显示；七色以外的颜色显示成最接近的一种，文件里保持原样。代码块的语言按 [CommonMark](https://spec.commonmark.org/0.31.2/#fenced-code-blocks) 的惯例取围栏后的第一个词，更换语言只改这个词，` ```js title="a.js" ` 后面的部分和围栏的写法都不变。
+
+## 做不到的
+
+- 文件里已有的图片会显示，但不能往里添加图片。
+- 工作区以外的文件只能查看，经链接指到外面的也一样。
+- 链接（比如 `CLAUDE.md` 指向 `AGENTS.md`）可以编辑，但 dsh 不监视链接：上方会有一条它自己的提示，别人改了内容要点“重新读取”才会显示。没显示时接着改也不会覆盖，会照常让你选。
+- 超过 1 MB 或不是 UTF-8 的文件打不开。
+
+这些文件，以及只想看不想改的时候，可以点路径右边的“编辑”，换回 dsh 自带的 Markdown 预览或纯文本。
+
+## 安装
+
+需要 dsh `>=0.3.0-rc.4 <0.4.0`，Node.js 按 dsh 要求的版本就行。只装编辑器，不装笔记：
+
+```sh
+dsh plugin --profile web add 'github:Xeonice/dsh-plugin-agent-note#<提交>&path:/packages/md-editor'
+```
+
+第一次会因为没有批准构建脚本而停下：把提示里的那个键加进这个 profile 的 `pnpm-workspace.yaml` 的 `allowBuilds`，再运行一次。换提交时键也会变，需要重新批准。
+
+或者在仓库里：
+
+```sh
+pnpm install          # 顺带构建 lib/
+dsh plugin --profile web add "$PWD/packages/md-editor"
+```
+
+卸载：`dsh plugin --profile web remove dsh-plugin-md-editor`。
+
+## 给别的插件用
+
+浏览器端从 `dsh-plugin-md-editor/client` 引入编辑器和文件的自动保存，并在自己的 `package.json` 里写上，这样用的是 dsh 已经加载的那一份：
+
+```json
+{ "dsh": { "client": { "external": ["dsh-plugin-md-editor/client"] } } }
+```
+
+这不会替你装上编辑器。要么像笔记插件那样把它一起带上，并在自己的 [`cordis.patch.yml`](../../cordis.patch.yml) 里加上 `id: md-editor` 这一行；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
+
+读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。笔记插件的 [`src/client/`](../../src/client) 就是例子。
+
+| 文件 | 内容 |
+| --- | --- |
+| `src/index.ts` | 读写工作区里的 `.md` |
+| `src/http.ts` | 接口的公共部分：检查请求、报错、读文本，笔记插件也用 |
+| `src/client/FileView.tsx` | 接进 dsh 的文件标签页 |
+| `src/client/document.ts` | 自动保存和冲突 |
+| `src/client/editor/` | 编辑器、`/` 菜单和颜色，Markdown 的读入和写回 |
+
+## 许可
+
+[MIT](LICENSE)

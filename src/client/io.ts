@@ -1,23 +1,10 @@
 /** The Host API as the pages use it. */
-import { API, MAX_IMAGE_BYTES, imageNameOf, type NoteChange, type NoteList } from '../shared.ts'
-import type { NoteIo, NoteSnapshot } from './document.ts'
-import type { NotePictures } from './editor/pictures.ts'
+import { ApiError, HostApi, type DocumentIo, type Pictures } from 'dsh-plugin-md-editor/client'
+import { API, IMAGE_TYPES, MAX_IMAGE_BYTES, imageNameOf, type NoteChange, type NoteList } from '../shared.ts'
 
-/** Browsers refuse keepalive requests with a larger body. */
-const KEEPALIVE_BYTES = 60 * 1024
 const RETRY_MS = 5000
 
-/** A request the Host refused. `code` says why, when there is copy for it. */
-export class NoteApiError extends Error {
-  readonly status: number
-  readonly code: string
-
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.status = status
-    this.code = code
-  }
-}
+const api = new HostApi(API)
 
 export interface NoteApi {
   list(query: string): Promise<NoteList>
@@ -32,9 +19,9 @@ export interface NoteApi {
 }
 
 export const noteApi: NoteApi = {
-  list: query => call('notes', { q: query }),
-  change: change => call('change', {}, { method: 'POST', body: JSON.stringify(change) }),
-  locate: async (session, path) => (await call<{ path: string }>('locate', { session, path })).path,
+  list: query => api.call('notes', { q: query }),
+  change: change => api.call('change', {}, { method: 'POST', body: JSON.stringify(change) }),
+  locate: async (session, path) => (await api.call<{ path: string }>('locate', { session, path })).path,
   follow(changed) {
     const follower = (pictures: boolean): void => { changed(pictures) }
     followers.add(follower)
@@ -67,7 +54,7 @@ function connect(changed: (pictures: boolean) => void): () => void {
   }
   const open = (): void => {
     if (source !== undefined || document.visibilityState === 'hidden') return
-    source = new EventSource(urlOf('changes', {}))
+    source = new EventSource(api.urlOf('changes', {}))
     source.onmessage = ({ data }) => {
       const pictures = data === 'pictures' || missed
       missed = false
@@ -94,55 +81,19 @@ function connect(changed: (pictures: boolean) => void): () => void {
   }
 }
 
-export function noteIo(path: string): NoteIo {
-  return {
-    async read() {
-      try {
-        return await call<NoteSnapshot>('note', { path })
-      } catch (error: unknown) {
-        if (error instanceof NoteApiError && error.status === 404) return undefined
-        throw error
-      }
-    },
-    async write(text, version) {
-      const body = JSON.stringify({ text, version })
-      try {
-        // Keepalive lets the last save finish when the page is closing.
-        const keepalive = new Blob([body]).size <= KEEPALIVE_BYTES
-        return (await call<{ version: string }>('note', { path }, { method: 'PUT', body, keepalive })).version
-      } catch (error: unknown) {
-        if (error instanceof NoteApiError && error.status === 409) return undefined
-        throw error
-      }
-    },
-  }
-}
+export const noteIo = (path: string): DocumentIo => api.documentIo('note', { path })
 
-export function notePictures(path: string): NotePictures {
+export function notePictures(path: string): Pictures {
   return {
     urlOf: address => /^https?:\/\//i.test(address) ? address
-      : imageNameOf(address) === undefined ? undefined : urlOf('image', { path, address, edition: String(edition) }).href,
-    follow: changed => noteApi.follow((pictures) => { if (pictures) changed() }),
+      : imageNameOf(address) === undefined ? undefined : api.urlOf('image', { path, address, edition: String(edition) }).href,
+    // Others are not kept with the note, so nothing is heard about them.
+    follow: (address, changed) => imageNameOf(address) === undefined ? () => {} : noteApi.follow((pictures) => { if (pictures) changed() }),
+    accept: Object.values(IMAGE_TYPES).join(),
     async add(file) {
-      if (!file.type.startsWith('image/')) throw new NoteApiError(415, 'NOT_AN_IMAGE', `"${file.name}" is not a picture`)
-      if (file.size > MAX_IMAGE_BYTES) throw new NoteApiError(413, 'IMAGE_TOO_LARGE', `"${file.name}" is too large`)
-      return (await call<{ address: string }>('image', { path }, { method: 'POST', body: file })).address
+      if (!file.type.startsWith('image/')) throw new ApiError(415, 'NOT_AN_IMAGE', `"${file.name}" is not a picture`)
+      if (file.size > MAX_IMAGE_BYTES) throw new ApiError(413, 'IMAGE_TOO_LARGE', `"${file.name}" is too large`)
+      return (await api.call<{ address: string }>('image', { path }, { method: 'POST', body: file })).address
     },
   }
-}
-
-function urlOf(endpoint: string, query: Record<string, string>): URL {
-  // Relative to the document, so a page served below a path prefix still reaches its own Host.
-  const url = new URL(`${API}/${endpoint}`.slice(1), document.baseURI)
-  url.search = new URLSearchParams(query).toString()
-  return url
-}
-
-async function call<T>(endpoint: string, query: Record<string, string>, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(urlOf(endpoint, query), {
-    cache: 'no-store', ...init, ...typeof init.body === 'string' ? { headers: { 'content-type': 'application/json' } } : {},
-  })
-  if (response.ok) return await response.json() as T
-  const body = await response.json().catch(() => undefined) as { code?: string; message?: string } | undefined
-  throw new NoteApiError(response.status, body?.code ?? '', body?.message ?? `HTTP ${response.status}`)
 }

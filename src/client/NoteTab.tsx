@@ -5,14 +5,13 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import type {} from '@deepseek-ai/dsh-api-workspace-files/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { Message, useDocument, type OpenDocuments, type Pictures } from 'dsh-plugin-md-editor/client'
 import { parseNoteAddress } from './address.ts'
-import type { NoteDocuments } from './document.ts'
-import type { NotePictures } from './editor/pictures.ts'
-import { Message, NoteView, useNoteDocument } from './NoteView.tsx'
+import { NoteView } from './NoteView.tsx'
 
 export interface NoteTabInjected {
-  documents: NoteDocuments
-  picturesOf: (path: string) => NotePictures
+  documents: OpenDocuments
+  picturesOf: (path: string) => Pictures
   locate: (sessionId: string, path: string) => Promise<string>
   /** Show a note in the notes page; undefined where dsh has no room for one. */
   openPage: () => ((path: string) => void) | undefined
@@ -36,23 +35,24 @@ export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate
   }, [address, attempt, locate, note])
   const answer = located?.address === address ? located : undefined
   const path = answer?.path
-  const document = useNoteDocument(documents, path)
+  const document = useDocument(documents, path)
   const pictures = useMemo(() => path === undefined ? undefined : picturesOf(path), [path, picturesOf])
 
   // The Host watches the file for every viewer of this address; its version says when to look again.
+  // Of a file it can no longer read it keeps the last version, which says nothing.
   const file = useResource<'file'>(address)
-  const version = file.value?.version
-  useEffect(() => { void document?.sync(version) }, [document, file.status, version])
+  const version = file.status === 'live' ? file.value?.version : undefined
+  useEffect(() => { void document?.sync(version) }, [document, file.status, file.value])
 
   if (answer?.error !== undefined) {
     return (
       <Message>
-        {t('note.failed', { error: answer.error })}
+        {t('file.failed', { error: answer.error })}
         <Button variant="outline" size="sm" onClick={() => { setAttempt(attempt + 1) }}>{t('save.retry')}</Button>
       </Message>
     )
   }
-  if (document === undefined || path === undefined || pictures === undefined) return <Message>{t('note.loading')}</Message>
+  if (document === undefined || path === undefined || pictures === undefined) return <Message>{t('file.loading')}</Message>
   const open = openPage()
   return (
     <NoteView
@@ -60,7 +60,7 @@ export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate
       document={document}
       pictures={pictures}
       actions={open && (
-        <button type="button" className="agent-note-icon" title={t('note.openPage')} aria-label={t('note.openPage')} onClick={() => { open(path) }}>
+        <button type="button" className="md-editor-icon" title={t('note.openPage')} aria-label={t('note.openPage')} onClick={() => { open(path) }}>
           <IconRightUpOutlineRegular size={16} />
         </button>
       )}

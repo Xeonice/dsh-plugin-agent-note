@@ -1,142 +1,14 @@
-/* One open note, in the notes page and in the sidebar tab. */
-.agent-note { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; }
+/* Above a list and above a note. */
 .agent-note-head { display: flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; min-height: calc(52px + var(--agent-note-top, 0px)); padding: calc(8px + var(--agent-note-top, 0px)) 12px 8px; }
 /* The first sign in the header, the tools and the text stand below one another. */
-.agent-note > .agent-note-head { padding-inline: 18px; }
+.md-editor > .agent-note-head { padding-inline: 18px; }
 /* At the end also while there is no status to push it there. */
-.agent-note > .agent-note-head > :last-child:not(.agent-note-status) { margin-left: auto; }
-.agent-note-status { display: flex; flex: 1; justify-content: flex-end; box-sizing: border-box; min-width: 5em; padding: 0 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
-.agent-note-status > span { overflow: hidden; text-overflow: ellipsis; }
-.agent-note-status[data-save='failed'] { min-width: 50%; color: var(--dsw-alias-state-error-primary); }
-.agent-note-status button { flex: none; margin-left: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
-.agent-note-conflict { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); font-size: 13px; line-height: 20px; }
-.agent-note-conflict span { flex: 1 1 200px; }
-.agent-note-message { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 0; padding: 24px; color: var(--dsw-alias-label-tertiary); font-size: 13px; text-align: center; }
+.md-editor > .agent-note-head > :last-child:not(.md-editor-status) { margin-left: auto; }
+/* These have to win over the editor's own rules, whichever stylesheet comes last. */
+.md-editor > .agent-note-head > .md-editor-status { display: flex; flex: 1; justify-content: flex-end; min-width: 5em; }
+.md-editor > .agent-note-head > .md-editor-status[data-save='failed'] { min-width: 50%; }
+.agent-note-head + .md-editor-notice { padding-top: 0; }
 .agent-note-hint { margin: 0; padding: 4px 12px 8px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
-.agent-note > .agent-note-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 24px 8px; }
-.agent-note-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
-
-/* As tight as it takes for all of it to fit in one row beside the list of notes in a window 1280 px wide. */
-.agent-note-tools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 1px; padding: 0 12px 6px max(19px, calc((100% - 760px) / 2 - 5px)); border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
-.agent-note-together { display: inline-flex; gap: inherit; }
-.agent-note-styles { display: grid; text-align: left; }
-.agent-note-styles > span { grid-area: 1 / 1; visibility: hidden; }
-.agent-note-styles > [data-now] { visibility: visible; }
-.agent-note-tools button:not(form *) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 28px; padding: 0 5px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; }
-.agent-note-tools button:not(form *):disabled { opacity: 0.4; cursor: default; }
-.agent-note-tools button[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
-.agent-note-tools button[aria-pressed='true'] { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary); }
-.agent-note-tools [role='separator'] { width: 0.5px; height: 16px; margin: 0 4px; background: var(--dsw-alias-border-l3); }
-.agent-note-style-name[data-style='style.heading1'] { font-size: 18px; font-weight: 600; }
-.agent-note-style-name[data-style='style.heading2'] { font-size: 16px; font-weight: 600; }
-.agent-note-style-name[data-style='style.heading3'] { font-size: 14px; font-weight: 600; }
-.agent-note-style-name[data-style='style.code'] { font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 13px; }
-.agent-note-link { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
-.agent-note-link > :first-child { flex: 1 1 180px; min-width: 0; }
-.agent-note-link [role='alert'] { flex-basis: 100%; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
-
-/* Colours, in the note and in the menus that set them. A note may name any colour and is shown the nearest shade: one hue
-   for light and dark, mixed with the colour of plain text until it reads well on either. Without a hue these colours
-   are invalid, which leaves the text as it is. */
-[data-note-shade] { --agent-note-hue: initial; --agent-note-depth: 85%; --agent-note-tint: 28%; --agent-note-ink: color-mix(in srgb, var(--agent-note-hue) var(--agent-note-depth), var(--dsw-alias-label-primary)); --agent-note-paper: color-mix(in srgb, var(--agent-note-hue) var(--agent-note-tint), transparent); }
-[data-note-shade='gray'] { --agent-note-hue: #8b8f96; --agent-note-depth: 75%; }
-[data-note-shade='red'] { --agent-note-hue: #e5383b; }
-[data-note-shade='orange'] { --agent-note-hue: #ee7a1a; --agent-note-depth: 75%; }
-[data-note-shade='yellow'] { --agent-note-hue: #f5b800; --agent-note-depth: 55%; --agent-note-tint: 32%; }
-[data-note-shade='green'] { --agent-note-hue: #1fa857; --agent-note-depth: 75%; }
-[data-note-shade='blue'] { --agent-note-hue: #3478f0; }
-[data-note-shade='purple'] { --agent-note-hue: #9a4fe0; }
-.agent-note-swatch { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 16px; height: 16px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 1; }
-.agent-note-swatch[data-kind='ink'] { color: var(--agent-note-ink); }
-.agent-note-swatch[data-kind='paper'] { background: var(--agent-note-paper); box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2); }
-/* On the button, a bar shows the colour and the letter stays like those beside it. */
-.agent-note-tools .agent-note-swatch { border-radius: 3px 3px 0 0; box-shadow: none; }
-.agent-note-tools .agent-note-swatch[data-kind='ink'] { border-bottom: 3px solid var(--agent-note-hue, currentColor); border-radius: 0; color: inherit; }
-/* Twice, to come before the width of dsh's menus. */
-.agent-note-colors.agent-note-colors { box-sizing: border-box; width: 240px; padding: 6px 10px 10px; }
-.agent-note-colors [role='group'] { display: flex; flex-wrap: wrap; justify-content: space-between; }
-.agent-note-colors [role='group'] > span { flex: 1 0 100%; box-sizing: border-box; padding: 6px 2px 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
-.agent-note-colors button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-primary); cursor: pointer; }
-.agent-note-colors button:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.agent-note-colors button[aria-checked='true'] { box-shadow: inset 0 0 0 1.5px var(--dsw-alias-state-business-primary); }
-.agent-note-colors .agent-note-swatch { width: 18px; height: 18px; font-size: 13px; }
-.agent-note-colors .agent-note-swatch[data-kind='paper'][data-note-shade='none'] { background: linear-gradient(to top left, transparent calc(50% - 0.6px), var(--dsw-alias-state-error-primary) calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 0.6px)); }
-/* The colour a note names is also there as a style, for the clipboard. */
-.agent-note-text [data-ink] { color: var(--agent-note-ink) !important; }
-/* On a colour, it takes more of the plain one to stand out. */
-.agent-note-text [data-paper] [data-ink] { color: color-mix(in srgb, var(--agent-note-ink) 60%, var(--dsw-alias-label-primary)) !important; }
-.agent-note-text [data-paper] { border-radius: 3px; background: var(--agent-note-paper) !important; color: inherit; }
-.agent-note-text a [data-paper] { color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 60%, var(--dsw-alias-label-primary)); }
-
-/* The text itself. */
-.agent-note-text { flex: 1; min-height: 0; overflow: auto; cursor: text; }
-.agent-note-text .tiptap { box-sizing: border-box; min-height: 100%; padding: 20px max(24px, calc((100% - 760px) / 2)) 80px; outline: none; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
-.agent-note-text .tiptap > :first-child { margin-top: 0; }
-.agent-note-text :is(p, ul, ol, pre, blockquote), .agent-note-text .tableWrapper { margin: 0 0 10px; }
-.agent-note-text :is(h1, h2, h3, h4, h5, h6) { margin: 22px 0 8px; font-weight: 600; line-height: 1.35; }
-.agent-note-text h1 { font-size: 24px; }
-.agent-note-text h2 { font-size: 19px; }
-.agent-note-text h3 { font-size: 16px; }
-.agent-note-text :is(h4, h5, h6) { font-size: 15px; }
-.agent-note-text :is(ul, ol) { padding-left: 24px; }
-.agent-note-text ul { list-style: disc; }
-.agent-note-text ol { list-style: decimal; }
-.agent-note-text li > p, .agent-note-text li > div > p { margin-bottom: 2px; }
-.agent-note-text li > :is(ul, ol) { margin-bottom: 2px; }
-.agent-note-text ul[data-type='taskList'] { padding-left: 2px; list-style: none; }
-.agent-note-text ul[data-type='taskList'] li { display: flex; gap: 8px; }
-.agent-note-text ul[data-type='taskList'] li > label { flex: none; user-select: none; }
-.agent-note-text ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
-.agent-note-text ul[data-type='taskList'] input { width: 15px; height: 15px; margin: 5px 0 0; accent-color: var(--dsw-alias-state-business-primary); cursor: pointer; }
-.agent-note-text li[data-checked='true'] > div > p { color: var(--dsw-alias-label-tertiary); text-decoration: line-through; }
-.agent-note-text blockquote { padding-left: 14px; border-left: 3px solid var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); }
-.agent-note-text a { color: var(--dsw-alias-state-business-primary); text-decoration: underline; text-underline-offset: 2px; }
-.agent-note-text code { padding: 1px 5px; border-radius: 5px; background: var(--dsw-alias-interactive-bg-hover); font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 0.88em; }
-.agent-note-text pre { padding: 12px 14px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
-.agent-note-code { margin: 0 0 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); }
-.agent-note-code > pre { margin: 0; padding: 10px 14px 12px; border-radius: 0; background: none; }
-/* dsh's theme has no colours for these two, because its conversations show changes as rows. */
-.agent-note-code, .agent-note-text pre { --shiki-token-inserted: var(--dsw-alias-file-diff-added-marker); --shiki-token-deleted: var(--dsw-alias-file-diff-deleted-marker); }
-.agent-note-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; height: 34px; padding: 0 5px 0 7px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); font-size: 12px; line-height: 18px; user-select: none; }
-.agent-note-code-bar > span { min-width: 0; color: var(--dsw-alias-label-tertiary); }
-.agent-note-code-bar > span:not(:has(button)) { padding: 0 7px; }
-.agent-note-code-bar [aria-haspopup] { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; padding: 0 7px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-tertiary); font: inherit; cursor: pointer; }
-.agent-note-code-bar [aria-haspopup] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-code-bar [aria-haspopup] > svg { flex: none; }
-.agent-note-code-bar .agent-note-icon { width: 24px; height: 24px; color: var(--dsw-alias-label-tertiary); }
-.agent-note-code-bar button:is(:hover, [aria-expanded='true']) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
-.agent-note-code-bar button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
-/* Twice, to come before the width of dsh's menus. */
-.agent-note-languages.agent-note-languages { width: 220px; max-height: min(360px, 50vh); }
-.agent-note-language { display: flex; align-items: baseline; gap: 8px; }
-.agent-note-language > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-language > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
-.agent-note-text pre code { padding: 0; background: none; font-size: inherit; }
-.agent-note-text pre[data-markdown-source] { background: none; box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); }
-.agent-note-text hr { margin: 20px 0; border: 0; border-top: 1px solid var(--dsw-alias-border-l3); }
-.agent-note-picture { display: inline-block; max-width: 100%; vertical-align: middle; }
-.agent-note-picture img { display: block; max-width: 100%; border-radius: var(--dsw-radius-sm); }
-.agent-note-waiting { padding: 2px 8px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-tertiary); font-size: 13px; }
-.agent-note-text [data-image] { color: var(--dsw-alias-label-tertiary); }
-.agent-note-text [data-image]::before { content: '🖼 '; }
-.agent-note-text .tableWrapper { overflow-x: auto; }
-.agent-note-text table { border-collapse: collapse; min-width: 240px; }
-.agent-note-text :is(th, td) { position: relative; min-width: 72px; padding: 6px 10px; border: 0.5px solid var(--dsw-alias-border-l3); text-align: left; vertical-align: top; }
-.agent-note-text :is(th, td) > p { margin: 0; }
-.agent-note-text th { background: var(--dsw-alias-interactive-bg-hover); font-weight: 600; }
-.agent-note-text .selectedCell::after { position: absolute; inset: 0; background: var(--dsw-alias-interactive-bg-active); content: ''; pointer-events: none; }
-.agent-note-text .ProseMirror-selectednode:not(li) { border-radius: var(--dsw-radius-xs); outline: 2px solid var(--dsw-alias-state-business-primary); }
-.agent-note-text .agent-note-picture.ProseMirror-selectednode { border-radius: var(--dsw-radius-sm); }
-.agent-note-text .is-empty::before { float: left; height: 0; color: var(--dsw-alias-label-tertiary); content: attr(data-placeholder); opacity: 0.7; pointer-events: none; }
-
-/* The menu that `/` opens at the caret, outside the note. Rows look like those of dsh's own `/` menu. */
-.agent-note-slash { z-index: 1100; }
-.agent-note-slash-menu { box-sizing: border-box; display: flex; min-width: 220px; max-height: min(424px, 48vh); padding: 4px; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); }
-.agent-note-slash [role='listbox'] { flex: 1; overflow-y: auto; }
-.agent-note-slash button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px; border: 0; border-radius: var(--dsw-radius-md); background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; }
-.agent-note-slash button[aria-selected='true'] { background: var(--dsw-alias-interactive-bg-hover); }
-.agent-note-slash button > span { display: inline-flex; flex: none; justify-content: center; width: 18px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.agent-note-slash kbd { margin-left: auto; padding-left: 16px; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 12px; }
 
 /* The notes page: a list beside the note, or one of the two where both do not fit. */
 /* Only the page reaches the top of the desktop window. The sidebar tab has the tab strip above it. */
@@ -164,8 +36,8 @@
 .agent-notes-row > svg { flex: none; color: var(--dsw-alias-label-secondary); }
 .agent-notes-row > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .agent-notes-row[aria-current] { font-weight: 600; }
-.agent-notes-folder > .agent-note-icon { position: absolute; right: 4px; width: 26px; height: 26px; opacity: 0; }
-.agent-notes-folder > .agent-note-icon:focus-visible { opacity: 1; }
+.agent-notes-folder > .md-editor-icon { position: absolute; right: 4px; width: 26px; height: 26px; opacity: 0; }
+.agent-notes-folder > .md-editor-icon:focus-visible { opacity: 1; }
 .agent-notes-name { box-sizing: border-box; width: calc(100% - 20px); margin: 2px 0 2px 20px; }
 
 .agent-notes-place { overflow: hidden; min-width: 0; padding: 0 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -187,25 +59,25 @@ button.agent-notes-place { padding: 0 6px; color: var(--dsw-alias-label-secondar
 .agent-notes-item small { flex: 0 1 auto; max-width: 45%; overflow: hidden; color: var(--dsw-alias-label-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .agent-notes-item small > svg { margin-right: 4px; vertical-align: -2px; }
 :is(.agent-notes-row, .agent-notes-item)[aria-current] { background: var(--dsw-alias-interactive-bg-active); }
-:is(.agent-notes-row, .agent-notes-item, .agent-notes-crossing, .agent-notes-title button, button.agent-notes-place, .agent-note-icon, .agent-note-tools button):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+:is(.agent-notes-row, .agent-notes-item, .agent-notes-crossing, .agent-notes-title button, button.agent-notes-place):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
 button.agent-notes-place[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 @media (hover: hover) {
-  :is(.agent-notes-row:not([aria-current]), .agent-notes-item:not([aria-current]), .agent-notes-crossing, .agent-notes-title button, button.agent-notes-place):hover, :is(.agent-note-icon, .agent-note-tools button:not(form *)):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
-  .agent-notes-folder:hover > .agent-note-icon { opacity: 1; }
-  .agent-notes-folder:has(> .agent-note-icon):hover small { visibility: hidden; }
+  :is(.agent-notes-row:not([aria-current]), .agent-notes-item:not([aria-current]), .agent-notes-crossing, .agent-notes-title button, button.agent-notes-place):hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .agent-notes-folder:hover > .md-editor-icon { opacity: 1; }
+  .agent-notes-folder:has(> .md-editor-icon):hover small { visibility: hidden; }
 }
 /* Touch has no hover to reveal the button with. */
 @media (hover: none) {
-  .agent-notes-folder > .agent-note-icon { position: static; opacity: 1; }
+  .agent-notes-folder > .md-editor-icon { position: static; opacity: 1; }
 }
 
-.agent-notes-to-list { display: none; }
+.agent-notes .agent-notes-to-list { display: none; }
 @container agent-notes (min-width: 620px) {
   .agent-notes[data-alone] > .agent-notes-list { display: none; }
 }
 @container agent-notes (max-width: 619px) {
-  .agent-notes-to-list { display: inline-flex; }
-  .agent-notes-beside { display: none; }
+  .agent-notes .agent-notes-to-list { display: inline-flex; }
+  .agent-notes .agent-notes-beside { display: none; }
   .agent-notes > :is(.agent-notes-list, .agent-notes-note) { flex: 1; width: 100%; border-right: 0; }
   .agent-notes:not([data-step='note']) > .agent-notes-note, .agent-notes[data-step='note'] > .agent-notes-list { display: none; }
 }

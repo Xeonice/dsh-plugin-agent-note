@@ -5,11 +5,11 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@dee
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PendingQuestion } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { ConflictError, type OpenDocuments } from 'dsh-plugin-md-editor/client'
 import { CONFIRM_LABEL, REVISE_LABEL, reviewedNote } from '../shared.ts'
-import { NoteConflictError, type NoteDocuments } from './document.ts'
 
 export interface ReviewPanelInjected {
-  documents: NoteDocuments
+  documents: OpenDocuments
   openNote: (path: string) => void
   readonly hooks: {
     /** The Session whose right sidebar is on screen; opening a tab needs one. */
@@ -57,7 +57,7 @@ export function ReviewPanel({ matched, documents, openNote, useSidebarMounted, t
       await documents.flush(path)
     } catch (cause: unknown) {
       setBusy(false)
-      setError(cause instanceof NoteConflictError
+      setError(cause instanceof ConflictError
         ? t('review.conflict')
         : t('review.saveFailed', { error: cause instanceof Error ? cause.message : String(cause) }))
       openNote(path)

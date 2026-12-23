@@ -18,7 +18,8 @@ import { registerNoteTools } from './tools.ts'
 
 export const name = 'agent-note'
 
-export const inject = ['tools', 'fs', 'workspaceFiles', 'sandboxPolicy', 'userQuestions', 'webServer']
+// The page half is built on the editor and cannot load without it, so the notes stop and start as a whole.
+export const inject = ['tools', 'fs', 'workspaceFiles', 'sandboxPolicy', 'userQuestions', 'webServer', 'mdEditor']
 
 export function apply(ctx: Context): void {
   const library = new NoteLibrary(ctx)
