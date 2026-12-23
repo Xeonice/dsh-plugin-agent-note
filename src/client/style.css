@@ -30,7 +30,7 @@
 .agent-note-style-name[data-style='style.heading1'] { font-size: 18px; font-weight: 600; }
 .agent-note-style-name[data-style='style.heading2'] { font-size: 16px; font-weight: 600; }
 .agent-note-style-name[data-style='style.heading3'] { font-size: 14px; font-weight: 600; }
-.agent-note-style-name[data-style='style.code'] { font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 13px; }
+.agent-note-style-name[data-style='style.code'] { font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 13px; }
 .agent-note-link { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
 .agent-note-link > :first-child { flex: 1 1 180px; min-width: 0; }
 .agent-note-link [role='alert'] { flex-basis: 100%; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
@@ -91,10 +91,28 @@
 .agent-note-text li[data-checked='true'] > div > p { color: var(--dsw-alias-label-tertiary); text-decoration: line-through; }
 .agent-note-text blockquote { padding-left: 14px; border-left: 3px solid var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); }
 .agent-note-text a { color: var(--dsw-alias-state-business-primary); text-decoration: underline; text-underline-offset: 2px; }
-.agent-note-text code { padding: 1px 5px; border-radius: 5px; background: var(--dsw-alias-interactive-bg-hover); font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 0.88em; }
-.agent-note-text pre { overflow-x: auto; padding: 12px 14px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 13px; line-height: 1.6; white-space: pre; }
+.agent-note-text code { padding: 1px 5px; border-radius: 5px; background: var(--dsw-alias-interactive-bg-hover); font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 0.88em; }
+.agent-note-text pre { padding: 12px 14px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.agent-note-code { margin: 0 0 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); }
+.agent-note-code > pre { margin: 0; padding: 10px 14px 12px; border-radius: 0; background: none; }
+/* dsh's theme has no colours for these two, because its conversations show changes as rows. */
+.agent-note-code, .agent-note-text pre { --shiki-token-inserted: var(--dsw-alias-file-diff-added-marker); --shiki-token-deleted: var(--dsw-alias-file-diff-deleted-marker); }
+.agent-note-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; height: 34px; padding: 0 5px 0 7px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); font-size: 12px; line-height: 18px; user-select: none; }
+.agent-note-code-bar > span { min-width: 0; color: var(--dsw-alias-label-tertiary); }
+.agent-note-code-bar > span:not(:has(button)) { padding: 0 7px; }
+.agent-note-code-bar [aria-haspopup] { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; padding: 0 7px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-tertiary); font: inherit; cursor: pointer; }
+.agent-note-code-bar [aria-haspopup] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-note-code-bar [aria-haspopup] > svg { flex: none; }
+.agent-note-code-bar .agent-note-icon { width: 24px; height: 24px; color: var(--dsw-alias-label-tertiary); }
+.agent-note-code-bar button:is(:hover, [aria-expanded='true']) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+.agent-note-code-bar button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+/* Twice, to come before the width of dsh's menus. */
+.agent-note-languages.agent-note-languages { width: 220px; max-height: min(360px, 50vh); }
+.agent-note-language { display: flex; align-items: baseline; gap: 8px; }
+.agent-note-language > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-note-language > small { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 .agent-note-text pre code { padding: 0; background: none; font-size: inherit; }
-.agent-note-text pre[data-markdown-source] { background: none; box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
+.agent-note-text pre[data-markdown-source] { background: none; box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); }
 .agent-note-text hr { margin: 20px 0; border: 0; border-top: 1px solid var(--dsw-alias-border-l3); }
 .agent-note-picture { display: inline-block; max-width: 100%; vertical-align: middle; }
 .agent-note-picture img { display: block; max-width: 100%; border-radius: var(--dsw-radius-sm); }
@@ -118,7 +136,7 @@
 .agent-note-slash button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px; border: 0; border-radius: var(--dsw-radius-md); background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; }
 .agent-note-slash button[aria-selected='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 .agent-note-slash button > span { display: inline-flex; flex: none; justify-content: center; width: 18px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.agent-note-slash kbd { margin-left: auto; padding-left: 16px; color: var(--dsw-alias-label-tertiary); font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 12px; }
+.agent-note-slash kbd { margin-left: auto; padding-left: 16px; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 12px; }
 
 /* The notes page: a list beside the note, or one of the two where both do not fit. */
 /* Only the page reaches the top of the desktop window. The sidebar tab has the tab strip above it. */

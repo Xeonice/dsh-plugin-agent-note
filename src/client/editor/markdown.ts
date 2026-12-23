@@ -6,11 +6,12 @@
 import { getSchema, type JSONContent } from '@tiptap/core'
 import { MarkdownManager } from '@tiptap/markdown'
 import type { Node, Schema } from '@tiptap/pm/model'
-import { Marked, type Token, type Tokens } from 'marked'
+import { Marked, Tokenizer, type MarkedExtension, type Token, type Tokens } from 'marked'
 import { COLOR_TAGS, colorsOf, withTags, type Colors } from './colors.ts'
+import { HIDDEN_TAB, fencedAt, indentationOf, withHiddenTabs, withoutIndentation } from './fences.ts'
 import { frontmatterOf, keepLines, longestCommon } from './lines.ts'
 import { MarkedText, SIGNED } from './marks.ts'
-import { BareAddress, ColorTags, SOURCE, noteExtensions } from './schema.ts'
+import { BareAddress, ColorTags, SOURCE, noteExtensions, takesInCode } from './schema.ts'
 
 /** One top-level block as it was read. */
 interface Block {
@@ -31,10 +32,24 @@ interface Piece {
 }
 
 const manager = new MarkdownManager({ extensions: [...noteExtensions, BareAddress, ColorTags] })
+/** Code as CommonMark has it, where `marked` differs. */
+const CODE: MarkedExtension = {
+  tokenizer: {
+    fences(source) {
+      const found = fencedAt(source)
+      return found && { type: 'code', raw: found.raw, lang: found.info, text: found.code }
+    },
+    code(source) {
+      const found = Tokenizer.prototype.code.call(this, source)
+      return found && { ...found, text: withoutIndentation(found.raw) }
+    },
+  },
+}
+manager.instance.use(CODE)
 /** For use without an editor. An open editor has a schema of its own, and nodes of two schemas never match. */
 const defaultSchema: Schema = getSchema(noteExtensions)
 /** An independent reader, to notice when Tiptap's reading of a block loses something. */
-const reader = new Marked()
+const reader = new Marked(CODE)
 
 export class NoteMarkdown {
   readonly doc: Node
@@ -73,11 +88,18 @@ export class NoteMarkdown {
       out += piece.exact ? piece.text : piece.text.replaceAll('\n', newline)
       const next = pieces[at + 1]
       if (next === undefined) out += this.#blocks.at(-1)?.gap ?? newline
-      else out += this.#gapBetween(piece, next) ?? newline + newline
+      else out += this.#endOf(piece, newline) + (this.#gapBetween(piece, next) ?? newline + newline)
     })
     // A rule on the first line must not be read as the start of frontmatter next time.
     const first = doc.firstChild
     return first?.type.name === 'horizontalRule' && frontmatterOf(out.replaceAll('\r\n', '\n')) !== '' ? out.replace('---', '***') : out
+  }
+
+  /** The fence that code at the end of a note can go without, but not above anything else. */
+  #endOf({ block, exact, text }: Piece, newline: string): string {
+    if (!exact || block !== this.#blocks.length - 1) return ''
+    const missing = fencedAt(text.replace(/\r\n?/g, '\n'))?.missing
+    return missing ? newline + missing : ''
   }
 
   /** The original space between two pieces that were neighbours, unless they would now run into each other. */
@@ -88,9 +110,10 @@ export class NoteMarkdown {
   }
 
   #pieces(doc: Node): Piece[] {
-    const nodes = children(doc)
     const before = this.#blocks.flatMap((block, index) => block.nodes.map((node, offset) => ({ node, index, offset })))
-    const origin = align(before.map(item => item.node), nodes)
+    const read = before.map(item => item.node)
+    const nodes = parted(children(doc), align(read, children(doc)))
+    const origin = align(read, nodes)
     const pieces: (Piece | Node)[] = []
     for (let at = 0; at < nodes.length;) {
       const from = origin[at]
@@ -157,9 +180,10 @@ export class NoteMarkdown {
   #meaning(text: string): string {
     // Text that would be read as HTML next time is not the same text.
     if (reader.lexer(text).some(token => hasHtml(token, isColorTag))) return text
-    const whole = text + this.#definitions
+    // The line break counts: at the very end of a text the parser takes "```" below a line for more of that line.
+    const whole = `${text}\n${this.#definitions}`
     // `**[a](b)**` and `[**a**](b)` differ only in the order of the marks.
-    return readsAs(whole) + JSON.stringify(manager.parse(whole).content, (key, value: unknown) =>
+    return readsAs(whole) + JSON.stringify(parse(whole), (key, value: unknown) =>
       key === 'marks' && Array.isArray(value) ? (value as { type: string }[]).toSorted((a, b) => a.type.localeCompare(b.type)) : value)
   }
 }
@@ -243,11 +267,35 @@ function sameLine(text: string, written: string): boolean {
   return a === b
 }
 
+/** What Tiptap makes of a text. */
+function parse(text: string): JSONContent[] {
+  const hidden = withHiddenTabs(text)
+  const content = (manager.parse(hidden).content ?? []).map(flush)
+  return hidden !== text ? JSON.parse(JSON.stringify(content).replaceAll(HIDDEN_TAB, '\\t')) as JSONContent[] : content
+}
+
+/**
+ * What is below an item is often indented by more than its text, as by four spaces under `- `. The parser leaves the
+ * rest of that in front of each line of a paragraph, where it means nothing.
+ */
+function flush(node: JSONContent): JSONContent {
+  const isItem = /Item$/.test(node.type!)
+  const lines = (texts: readonly JSONContent[]): JSONContent[] => texts.flatMap((child, at) => {
+    if (child.text === undefined || child.marks?.some(mark => mark.type === 'code')) return child
+    const isStart = at === 0 || texts[at - 1]!.type === 'hardBreak'
+    const text = child.text.replace(isStart ? /(?<![^\n]) +/g : /(?<=\n) +/g, '')
+    return text === '' ? [] : { ...child, text }
+  })
+  return node.content === undefined ? node : { ...node, content: node.content.map(child => isItem && child.type === 'paragraph' ? { ...child, content: lines(child.content ?? []) } : flush(child)) }
+}
+
 /** The editor's nodes for one block, or undefined when they could not say everything the block says. */
 function richNodes(token: Token, source: string, definitions: string, schema: Schema): Node[] | undefined {
   if (token.type === 'def' || hasHtml(token)) return undefined
+  // Code needs none, and would take them in where its fence is not closed.
+  if (token.type === 'code') definitions = ''
   try {
-    const nodes = (manager.parse(source + definitions).content ?? []).map((json: JSONContent) => schema.nodeFromJSON(json))
+    const nodes = parse(source + definitions).map(json => schema.nodeFromJSON(json))
     for (const node of nodes) node.check()
     return nodes.length > 0 && nodes.every(node => node.isBlock) && readsAs(source + definitions) === readsAs(serialize(nodes) + definitions) ? nodes : undefined
   } catch {
@@ -263,7 +311,7 @@ function readsAs(text: string): string {
   const marks: string[] = []
   const pieces: { marks: string; text: string }[] = []
   let code = 0
-  for (const part of reader.parse(text, { async: false }).split(/(<[^>]*>)/)) {
+  for (const part of reader.parse(withHiddenTabs(text), { async: false }).split(/(<[^>]*>)/)) {
     const [, closing, name] = /^<(\/?)(\w+)/.exec(part) ?? []
     if (name === 'p') continue
     if (name === 'pre') code += closing ? -1 : 1
@@ -412,6 +460,23 @@ function overlap(a: string, b: string): number {
   return start + end
 }
 
+/**
+ * The blocks of a note, with a fence for indented code where that would become a part of what is above it now.
+ * @param origin for each block, the one it is in the file, if any.
+ */
+function parted(nodes: readonly Node[], origin: readonly (number | undefined)[]): readonly Node[] {
+  let above: Node | undefined
+  let last: number | undefined
+  return nodes.map((node, at) => {
+    // In the file it is code below that block already, such as a list that is indented by more.
+    const isAsRead = last !== undefined && origin[at] === last + 1
+    const isTakenIn = !isAsRead && node.type.name === 'codeBlock' && indentationOf(node.attrs.opening as string) !== '' && takesInCode(above?.type.name, above?.attrs)
+    if (isTakenIn) node = node.type.create({ language: node.attrs.language as string | null }, node.content)
+    if (!isBlank(node)) [above, last] = [node, origin[at]]
+    return node
+  })
+}
+
 /** Markdown has no empty paragraph or heading, so an empty line in the editor is not saved. */
 function isBlank(node: Node): boolean {
   return node.isTextblock && node.type.name !== 'codeBlock' && node.textContent.trim() === '' && node.children.every(child => child.isText)
@@ -421,8 +486,11 @@ const children = (doc: Node): readonly Node[] => doc.children
 const isPiece = (item: Piece | Node): item is Piece => 'exact' in item
 const isSource = (nodes: readonly Node[]): boolean => nodes[0]?.type.name === SOURCE
 
-/** The smallest run of blocks to replace in `doc` to show `after`, or undefined when it shows that already. */
-export function changeBetween(doc: Node, after: readonly Node[]): { readonly from: number; readonly to: number; readonly blocks: readonly Node[] } | undefined {
+/**
+ * The smallest run of blocks to replace in `doc` to show `after`, or undefined when it shows that already. Of a single
+ * text it is only the part that differs, because the caret may be in the rest, and a block of code can be long.
+ */
+export function changeBetween(doc: Node, after: readonly Node[]): { readonly from: number; readonly to: number; readonly nodes: readonly Node[] } | undefined {
   // Empty lines are not part of a note's text: neither one the user just made, nor the one Tiptap keeps at the end.
   const before: { readonly node: Node; readonly from: number; readonly to: number }[] = []
   doc.forEach((node, from) => { if (doc.childCount === 1 || !isBlank(node)) before.push({ node, from, to: from + node.nodeSize }) })
@@ -434,5 +502,14 @@ export function changeBetween(doc: Node, after: readonly Node[]): { readonly fro
   if (start === before.length && start === after.length) return undefined
   const last = before.length - end - 1
   const from = start <= last ? before[start]!.from : before[start - 1]?.to ?? 0
-  return { from, to: start <= last ? before[last]!.to : from, blocks: after.slice(start, after.length - end) }
+  const nodes = after.slice(start, after.length - end)
+  const [was, now] = [before[start]?.node, nodes[0]]
+  if (start === last && nodes.length === 1 && was!.isTextblock && was!.sameMarkup(now!)) {
+    const at = was!.content.findDiffStart(now!.content)!
+    const { a, b } = was!.content.findDiffEnd(now!.content)!
+    // From "aa" to "a" both ends count the same letter.
+    const twice = Math.max(0, at - Math.min(a, b))
+    return { from: from + 1 + at, to: from + 1 + a + twice, nodes: now!.content.cut(at, b + twice).content }
+  }
+  return { from, to: start <= last ? before[last]!.to : from, nodes }
 }

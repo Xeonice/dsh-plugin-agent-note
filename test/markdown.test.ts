@@ -409,8 +409,8 @@ test('a change from outside replaces the blocks that differ and no others', () =
     const note = new NoteMarkdown(text, doc.type.schema)
     const found = changeBetween(doc, note.doc.children)
     if (found === undefined) return undefined
-    const { from, to, blocks } = found
-    return { replaced: doc.textBetween(from, to, '|'), blocks: blocks.map(block => block.textContent), saved: note.save(new Transform(doc).replaceWith(from, to, blocks).doc) }
+    const { from, to, nodes } = found
+    return { replaced: doc.textBetween(from, to, '|'), blocks: nodes.map(node => node.textContent), saved: note.save(new Transform(doc).replaceWith(from, to, nodes).doc) }
   }
   const { doc } = new NoteMarkdown('# a\n\nb\n\nc\n')
   const paragraph = doc.type.schema.nodes.paragraph!.create()
@@ -422,6 +422,11 @@ test('a change from outside replaces the blocks that differ and no others', () =
   assert.deepEqual(change(typing, '# a\n\nb\n\nc\n\nd\n'), { replaced: '', blocks: ['d'], saved: '# a\n\nb\n\nc\n\nd\n' })
   assert.deepEqual(change(typing, '# a\n\nc\n'), { replaced: 'b', blocks: [], saved: '# a\n\nc\n' })
   assert.deepEqual(change(doc, 'new\n\n# a\n\nb\n\nc\n'), { replaced: '', blocks: ['new'], saved: 'new\n\n# a\n\nb\n\nc\n' })
+  // Of one text only a part, as the caret may be in the rest of it.
+  const code = new NoteMarkdown('```js\naa\nb\n```\n').doc
+  assert.deepEqual(change(code, '```js\naaa // c\nb\n```\n'), { replaced: '', blocks: ['a // c'], saved: '```js\naaa // c\nb\n```\n' })
+  assert.deepEqual(change(code, '```js\na\nb\n```\n'), { replaced: 'a', blocks: [], saved: '```js\na\nb\n```\n' })
+  assert.deepEqual(change(code, '```ts\naa\nb\n```\n'), { replaced: 'aa\nb', blocks: ['aa\nb'], saved: '```ts\naa\nb\n```\n' })
 })
 
 test('the link around a picture is kept when the text beside it is edited', () => {

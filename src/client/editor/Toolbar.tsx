@@ -42,6 +42,8 @@ export function Toolbar({ editor, onPicture, t }: {
       bulletList: editor.isActive('bulletList'),
       orderedList: editor.isActive('orderedList'),
       taskList: editor.isActive('taskList'),
+      // Nothing in code is a sign.
+      isCode: editor.state.selection.$from.parent.type.spec.code === true,
       table: editor.isActive('table'),
       header: editor.isActive('tableHeader'),
       canUndo: editor.can().undo(),
@@ -93,14 +95,14 @@ export function Toolbar({ editor, onPicture, t }: {
         onClose={() => { setMenu(undefined) }}
       />
       <span role="separator" />
-      {tool('tool.bold', <b>B</b>, () => { run(chain => chain.toggleBold()) }, { active: at.bold })}
-      {tool('tool.italic', <i>I</i>, () => { run(chain => chain.toggleItalic()) }, { active: at.italic })}
-      {tool('tool.strike', <s>S</s>, () => { run(chain => chain.toggleStrike()) }, { active: at.strike })}
+      {tool('tool.bold', <b>B</b>, () => { run(chain => chain.toggleBold()) }, { active: at.bold, disabled: at.isCode })}
+      {tool('tool.italic', <i>I</i>, () => { run(chain => chain.toggleItalic()) }, { active: at.italic, disabled: at.isCode })}
+      {tool('tool.strike', <s>S</s>, () => { run(chain => chain.toggleStrike()) }, { active: at.strike, disabled: at.isCode })}
       <ColorMenu editor={editor} open={menu === 'color'} onToggle={() => { setMenu(menu === 'color' ? undefined : 'color') }} onClose={closeMenu} t={t} />
-      {tool('tool.code', <Glyph draw="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.2 3.5l-2.4 9" />, () => { run(chain => chain.toggleCode()) }, { active: at.code })}
+      {tool('tool.code', <Glyph draw="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.2 3.5l-2.4 9" />, () => { run(chain => chain.toggleCode()) }, { active: at.code, disabled: at.isCode })}
       {tool('tool.link', <IconLinkOutlineRegular size={16} />, () => {
         setLink(link === undefined ? (editor.getAttributes('link').href as string | undefined) ?? '' : undefined)
-      }, { active: at.link })}
+      }, { active: at.link, disabled: at.isCode })}
       <span role="separator" />
       {tool('tool.bullets', <BlockIcon id="tool.bullets" />, () => { run(apply('tool.bullets')) }, { active: at.bulletList })}
       {tool('tool.numbers', <BlockIcon id="tool.numbers" />, () => { run(apply('tool.numbers')) }, { active: at.orderedList })}

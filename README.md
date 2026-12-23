@@ -19,9 +19,11 @@ agent 需要你拿主意时，会在会话右侧打开那篇笔记，等你改�
 
 工具栏的“A”打开颜色面板，上排是字体颜色，下排是背景色，各有灰、红、橙、黄、绿、蓝、紫七色，深浅随主题变。先选中文字再选颜色，选完一个可以接着选另一个；没有选中时，对接着输入的文字生效。
 
+代码块顶上写着语言，点它可以搜索、更换，右边的按钮复制整段代码。输入 ` ```javascript ` 再按回车或空格，就成为带高亮的代码块；`js`、`C++` 这类写法和 `~~~` 也认，中文键盘打出来的 `···` 按回车同样有效。高亮用的是 dsh 自带的那一套，约 60 种语言；不认识的语言照样保存，只是没有颜色。在代码里 Tab 用来缩进，先按 Esc 再按 Tab 就离开代码：先到它顶上的两个按钮，再离开编辑器。
+
 粘贴 Markdown 会变成格式，用 Shift 粘贴则保持原样。
 
-磁盘上始终是普通的 Markdown。Markdown 没有颜色的写法，所以颜色存成 HTML：`<span style="color:red">红字</span>`、`<mark>黄底</mark>`、`<mark style="background-color:lightgreen">绿底</mark>`。agent 照这样写，编辑器就会显示；七色以外的颜色显示成最接近的一种，文件里保持原样。
+磁盘上始终是普通的 Markdown。Markdown 没有颜色的写法，所以颜色存成 HTML：`<span style="color:red">红字</span>`、`<mark>黄底</mark>`、`<mark style="background-color:lightgreen">绿底</mark>`。agent 照这样写，编辑器就会显示；七色以外的颜色显示成最接近的一种，文件里保持原样。代码块的语言按 [CommonMark](https://spec.commonmark.org/0.31.2/#fenced-code-blocks) 的惯例取围栏后的第一个词，更换语言只改这个词，` ```js title="a.js" ` 后面的部分和围栏的写法都不变。
 
 只有你改过的段落会重写，其余部分一个字节都不变。编辑器没有对应格式的内容（frontmatter、HTML 等）显示为源码块，可以照样改。
 

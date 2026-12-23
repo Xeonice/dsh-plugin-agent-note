@@ -26,7 +26,7 @@ function linesOf(markdown: string): string[] {
   return markdown
     .replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/, '')
     .split(/\r?\n/)
-    .filter(line => !/^\s*(?:```|~~~|[-*_=](?:\s*[-*_=])*\s*$|\|?[\s:|-]+\|[\s:|-]*$|<!--.*-->\s*$)/.test(line))
+    .filter(line => !/^\s*(?:(?:(?:>|[-*+]|\d{1,9}[.)])\s*)*(?:```|~~~)|[-*_=](?:\s*[-*_=])*\s*$|\|?[\s:|-]+\|[\s:|-]*$|<!--.*-->\s*$)/.test(line))
     .map(line => line
       // Escaped signs are text, so they sit out the next steps in a private range.
       .replace(/\\([!-/:-@[-`{-~])/g, (_, sign: string) => String.fromCharCode(0xE000 + sign.charCodeAt(0)))

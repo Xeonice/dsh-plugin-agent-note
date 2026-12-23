@@ -3,6 +3,7 @@
  */
 
 import { colorsOf, tagsOf } from './colors.ts'
+import { columnsOf } from './fences.ts'
 
 /** YAML frontmatter as dsh's own document preview recognizes it, with the blank lines after it. */
 const FRONTMATTER = /^---[ \t]*\n(?:[\s\S]*?\n)??(?:---|\.\.\.)[ \t]*(?:\n(?:[ \t]*\n)*|$)/
@@ -29,14 +30,22 @@ export function keepLines(source: string, saved: string, same: (candidate: strin
   const original = longestCommon(old.map(gist), now.map(gist))
   const written = new Set(old)
   const restore = numbersRepeat(old) ? (line: string) => line : withNumberOf
-  const kept = now.map((line, at) => {
-    if (written.has(line)) return line
+  const fences = fencesOf(now)
+  const kept: string[] = []
+  now.forEach((line, at) => {
     const from = original[at]
-    return from === undefined ? withMarkerOf(old, withIndentOf(now, old, original, at, unescape(line))) : withBreakOf(restore(old[from]!, line), line)
+    const was = from === undefined ? undefined : old[from]!
+    const fence = fences[at]
+    // Where the fence is new, the block may have moved, and its old lines can be too far left for this place.
+    if (fence !== undefined) kept.push(withFrameOf(kept[fence] ?? was ?? withMarkerOf(old, withIndentOf(now, old, original, at, line)), line, fence === at ? undefined : now[fence]!, original[fence] === undefined ? undefined : was))
+    else if (written.has(line)) kept.push(line)
+    else kept.push(was === undefined ? withMarkerOf(old, withIndentOf(now, old, original, at, unescape(line))) : withBreakOf(restore(was, line), line))
   })
   const finish = (lines: readonly string[]): string => {
-    const spaced = withGapsOf(old, original, lines).join('\n')
-    return same(spaced) ? spaced : lines.join('\n')
+    const spaced = withGapsOf(old, original, fences, lines)
+    const closedUp = spaced.filter((_, at) => fences[at] !== undefined || !BLANK.test(lines[at]!) || !isAddedBetween(old, original, at))
+    const texts = [closedUp, spaced].map(found => found.flat().join('\n'))
+    return texts.find((text, at) => text !== texts[at - 1] && same(text)) ?? lines.join('\n')
   }
   if (same(kept.join('\n'))) return finish(kept)
 
@@ -54,6 +63,50 @@ export function keepLines(source: string, saved: string, same: (candidate: strin
   return finish(result)
 }
 
+/**
+ * For each line of a block of code, its fences included, where the block starts. Nothing in there is a sign of
+ * Markdown, so none of the other rules here are for it. The editor closes every fence, with one of the same length.
+ */
+function fencesOf(lines: readonly string[]): (number | undefined)[] {
+  let start: number | undefined
+  return lines.map((line, at) => {
+    const inside = start
+    if (inside === undefined) return start = FENCE.test(line) ? at : undefined
+    const [, before, fence] = FENCE.exec(lines[inside]!) as unknown as [string, string, string]
+    if (line === below(before) + fence) start = undefined
+    return inside
+  })
+}
+/** A fence behind indentation, quote signs and the markers of lists. */
+const FENCE = /^((?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*)(`{3,}(?!.*`)|~{3,})/
+/** What stands before the lines that follow in the same item. */
+const below = (before: string): string => before.replace(/[^\s>]/g, ' ')
+
+/**
+ * A line of a block of code, behind the indentation and quote signs the block has in the file.
+ * @param frame a line of the file that starts with those.
+ * @param opening the first line of the block as the editor wrote it, unless this is that line.
+ * @param was the line in the file this one may be, which stays when it says the same.
+ */
+function withFrameOf(frame: string, line: string, opening: string | undefined, was: string | undefined): string {
+  const [, written, fence] = FENCE.exec(opening ?? line) as unknown as [string, string, string]
+  const start = FENCE.exec(frame)?.[1] ?? /^[\s>]*/.exec(frame)![0]
+  const own = opening === undefined ? start : below(start)
+  const code = line.slice(written.length)
+  const old = opening === undefined ? was?.slice(own.length).trimEnd() : was && behind(was, columnsOf(own))
+  const isClosing = opening !== undefined && line === below(written) + fence
+  const isSame = old !== undefined && (isClosing ? new RegExp(`^ {0,3}${fence}${fence[0]}*[ \\t]*$`).test(old) : old === code)
+  if (isSame) return was!
+  return code === '' ? own.trimEnd() : own + code
+}
+
+/** A line without its first `width` columns, or as many as are indentation and quote signs. Of a tab that goes on behind them, spaces are left. */
+function behind(line: string, width: number): string {
+  let end = 0
+  while (columnsOf(line.slice(0, end)) < width && /[\s>]/.test(line[end] ?? '')) end += 1
+  return ' '.repeat(Math.max(0, columnsOf(line.slice(0, end)) - width)) + line.slice(end)
+}
+
 /** A line that keeps its old form may have got a line break behind it. */
 function withBreakOf(line: string, now: string): string {
   return / {2}$/.test(now) && /\S/.test(line) && !/(?: {2}|\\)$/.test(line) ? `${line.trimEnd()}  ` : line
@@ -68,9 +121,8 @@ function unescape(line: string): string {
 
 /** What a line says, without how it is written: spacing, escapes, markers, fences and rules. */
 function gist(line: string): string {
-  // A fence keeps only its language: the editor drops the rest of an info string such as `js title="a.js"`.
-  const fence = /^((?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*)(?:```+|~~~+)[ \t]*([^\s`]*)[^`]*$/.exec(line)
-  if (fence !== null) return `${fence[1]!.replace(/\s+/g, '')}\`\`\`${fence[2]}`
+  const fence = /^((?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*)(?:```+(?!.*`)|~~~+)/.exec(line)
+  if (fence !== null) return `${fence[1]!.replace(/\s+/g, '').replace(/[*+]/g, '-').replace(/\d+[.)]/g, '1.')}\`\`\``
   const text = line
     // `<font color="red">` and `style="color: red;"` say what the editor writes in one way.
     .replace(/<(\/?)(?:span|mark|font)\b[^<>]*>/gi, (tag, closing: string) => closing ? '' : tagsOf(colorsOf(tag) ?? {}).open || tag)
@@ -141,8 +193,17 @@ const ITEM_START = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/
 
 const BLANK = /^[\s>]*$/
 
-/** The editor closes up lists whose items have blank lines between them. Put those back, for new items too. */
-function withGapsOf(old: readonly string[], original: readonly (number | undefined)[], lines: readonly string[]): string[] {
+/** Whether the editor put the line at `at` where the file has none, as between code and the text right below it. */
+function isAddedBetween(old: readonly string[], original: readonly (number | undefined)[], at: number): boolean {
+  /** An old line that is there no more, and so may be the one that changed. */
+  const isGone = (line: number): boolean => line in old && !BLANK.test(old[line]!) && !original.includes(line)
+  const [above, below] = [original[at - 1], original[at + 1]]
+  if (above !== undefined) return below === undefined ? isGone(above + 1) : below === above + 1
+  return below !== undefined && isGone(below - 1)
+}
+
+/** The editor closes up lists whose items have blank lines between them. Put those back before each line, for new items too. */
+function withGapsOf(old: readonly string[], original: readonly (number | undefined)[], fences: readonly (number | undefined)[], lines: readonly string[]): string[][] {
   /** The blank lines of `old` that end before `end`, unless the text starts with them. */
   const gapEndingAt = (end: number): readonly string[] => {
     let start = end
@@ -163,9 +224,12 @@ function withGapsOf(old: readonly string[], original: readonly (number | undefin
       const sibling = lines.findLastIndex((text, index) => index < at && ITEM.exec(text)?.[1] === ITEM.exec(line)![1])
       gap = gaps[sibling] ?? []
     }
-    gaps.push(at === 0 || BLANK.test(line) || BLANK.test(lines[at - 1]!) ? [] : gap)
+    // Code of one empty line is as empty as none, and has its gap between the fences.
+    const isEmptyCode = fences[at] === at - 1 && fences[at + 1] !== fences[at]
+    const isInCode = fences[at] !== undefined && fences[at] !== at && !isEmptyCode
+    gaps.push(at === 0 || isInCode || BLANK.test(line) || BLANK.test(lines[at - 1]!) ? [] : gap)
   }
-  return lines.flatMap((line, at) => [...gaps[at]!, line])
+  return lines.map((line, at) => [...gaps[at]!, line])
 }
 const ITEM = /^([\s>]*)(?:[-*+]|\d+[.)])\s/
 

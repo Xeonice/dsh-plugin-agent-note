@@ -2,12 +2,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Placeholder } from '@tiptap/extensions'
-import { Slice, type Node } from '@tiptap/pm/model'
+import { Fragment, Slice, type Node, type Schema } from '@tiptap/pm/model'
 import { Selection } from '@tiptap/pm/state'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { IMAGE_TYPES } from '../../shared.ts'
 import { failureText } from '../failure.ts'
 import type { Translate } from '../locales.ts'
+import { pasteBlock, pasteCode } from './code.ts'
+import { codeView } from './CodeBlock.tsx'
+import { codeColors } from './coloring.ts'
+import { Grammars, LANGUAGES } from './Grammars.tsx'
 import { canOpen, openAddress } from './links.ts'
 import { NoteMarkdown, changeBetween } from './markdown.ts'
 import { dropPlace, pastedPictures, placePictures, waitingPictures, type NotePictures } from './pictures.ts'
@@ -46,13 +50,14 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
   const choosePictures = (): void => { chooser.current?.click() }
   const editor: Editor = useEditor({
     extensions: [
-      ...extensionsWith(pictures),
+      ...extensionsWith({ pictures, codeView: codeView(t), isLanguage: word => word !== '' && LANGUAGES.of(word) !== undefined }),
       Placeholder.configure({
         placeholder: ({ editor, node, pos }) => node.type.name === 'heading' ? pos === 0 ? t('editor.title') : ''
           : node.type.name === 'paragraph' && editor.state.doc.resolve(pos).depth === 0 ? t('editor.hint') : '',
       }),
       waitingPictures(t('image.adding')),
       slashMenu({ onPicture: choosePictures, t }),
+      codeColors(LANGUAGES),
     ],
     editable: !readOnly,
     shouldRerenderOnTransaction: false,
@@ -61,25 +66,32 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     editorProps: {
       attributes: { 'aria-label': t('editor.label') },
       // Pasted text is Markdown here. Shift-paste keeps it as it is.
-      clipboardTextParser: (pasted, context, plain, view) => plain || context.node(-1)?.type.spec.tableRole !== undefined
-        ? undefined as unknown as Slice
+      clipboardTextParser: (pasted, context, plain, view) => context.node(-1)?.type.spec.tableRole !== undefined ? inOneCell(pasted, view.state.schema)
+        : plain ? undefined as unknown as Slice
         : Slice.maxOpen(new NoteMarkdown(pasted, view.state.schema).doc.content),
       // A line break in the source of a web page is a space. One in a copy of our own text is not.
       transformPastedHTML: html => /data-pm-slice|white-space:\s*pre/.test(html)
         ? html
-        : html.replace(/<pre\b[\s\S]*?<\/pre>|\s*[\r\n]\s*/gi, found => found.startsWith('<') ? found : ' '),
-      handlePaste: (view, event) => {
+        // The line break that ends the code of a `pre` is not shown there.
+        : html.replace(/(?:\r?\n|<br\s*\/?>)((?:<\/\w+>)*<\/pre>)/gi, '$1').replace(/<pre\b[\s\S]*?<\/pre>|\s*[\r\n]\s*/gi, found => found.startsWith('<') ? found : ' '),
+      handlePaste: (view, event, slice) => {
         const { $from } = view.state.selection
         const files = pastedPictures(event.clipboardData)
         if (files.length > 0) {
           place(files, 'selection')
           return true
         }
-        // VS Code adds how its editor shows the text, which would turn copied Markdown into a code block.
-        if (!/"mode":"markdown"/.test(event.clipboardData?.getData('vscode-editor-data') ?? '') || $from.parent.type.spec.code === true) return false
+        // VS Code adds how its editor shows the text, and what language it is.
+        const mode = /"mode":"([^"]+)"/.exec(event.clipboardData?.getData('vscode-editor-data') ?? '')?.[1]
+        if ($from.parent.type.spec.code === true) return false
+        // Left to itself, the editor puts only the text of a block into a list item or behind other text.
+        const pasteIfCode = ({ childCount, firstChild }: Fragment): boolean => childCount === 1 && firstChild!.type.name === 'codeBlock' && pasteBlock(firstChild!)(view.state, view.dispatch)
+        if (mode === undefined) return pasteIfCode(slice.content)
         const pasted = event.clipboardData!.getData('text/plain')
+        if (!/^(?:markdown|plaintext)$/.test(mode) && pasteCode(pasted, mode)(view.state, view.dispatch)) return true
         if ($from.node(-1)?.type.spec.tableRole !== undefined) return view.pasteText(pasted)
-        view.dispatch(view.state.tr.replaceSelection(Slice.maxOpen(new NoteMarkdown(pasted, view.state.schema).doc.content)).scrollIntoView())
+        const { content } = new NoteMarkdown(pasted, view.state.schema).doc
+        if (!pasteIfCode(content)) view.dispatch(view.state.tr.replaceSelection(Slice.maxOpen(content)).scrollIntoView())
         return true
       },
       handleDOMEvents: {
@@ -142,6 +154,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     <>
       {!readOnly && <Toolbar editor={editor} onPicture={choosePictures} t={t} />}
       <EditorContent className="agent-note-text" editor={editor} />
+      <Grammars editor={editor} />
       <input
         ref={chooser}
         type="file"
@@ -167,5 +180,10 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
 function show(editor: Editor, markdown: NoteMarkdown): void {
   const change = changeBetween(editor.state.doc, markdown.doc.children)
   // Someone else's change is not the user's to undo.
-  if (change !== undefined) editor.view.dispatch(editor.state.tr.replaceWith(change.from, change.to, change.blocks).setMeta('addToHistory', false))
+  if (change !== undefined) editor.view.dispatch(editor.state.tr.replaceWith(change.from, change.to, change.nodes).setMeta('addToHistory', false))
+}
+
+/** Lines of text in a table cell. As paragraphs, which is what the editor takes them for, they would overwrite the cells beside it. */
+function inOneCell(text: string, schema: Schema): Slice {
+  return new Slice(Fragment.from(text.trimEnd().split(/\r\n?|\n/).flatMap((line, at) => [...at === 0 ? [] : [schema.nodes.hardBreak!.create()], ...line === '' ? [] : [schema.text(line)]])), 0, 0)
 }

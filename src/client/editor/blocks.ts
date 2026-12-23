@@ -75,7 +75,7 @@ function intoText(chain: Commands): Commands {
   })
 }
 
-const isItem = (node: Node): boolean => node.type.name === 'listItem' || node.type.name === 'taskItem'
+export const isItem = (node: Node): boolean => node.type.name === 'listItem' || node.type.name === 'taskItem'
 
 /** Whether the line at the caret is in such a list, whatever that list is in. */
 export function isAlready({ list }: Block, $caret: ResolvedPos): boolean {

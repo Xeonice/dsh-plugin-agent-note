@@ -1,5 +1,5 @@
 /** What a note may contain, as Tiptap extensions, with the gaps in Tiptap's own Markdown output closed. */
-import { Mark, Node, markInputRule, mergeAttributes, type AnyExtension, type MarkdownParseHelpers, type MarkdownRendererHelpers, type MarkdownToken, type JSONContent, type RenderContext } from '@tiptap/core'
+import { Mark, Node, markInputRule, mergeAttributes, type AnyExtension, type NodeViewRenderer, type MarkdownParseHelpers, type MarkdownRendererHelpers, type MarkdownToken, type JSONContent, type RenderContext } from '@tiptap/core'
 import Image, { type ImageOptions } from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
@@ -7,7 +7,9 @@ import { Markdown } from '@tiptap/markdown'
 import type { MarkType } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { imageNameOf } from '../../shared.ts'
+import { CodeKeys, infoOf, type CodeKeysOptions } from './code.ts'
 import { COLOR_TAGS, PAPER, coloredTextAt, inColors, shadeOf, tagsOf, type Colors } from './colors.ts'
+import { codeAsMarkdown, fencedAt, indentationOf, languageOf } from './fences.ts'
 import { plainWords, type NotePictures } from './pictures.ts'
 
 /** Markdown the editor has no rich form for, such as frontmatter and raw HTML: shown and edited as it is written. */
@@ -20,7 +22,8 @@ const MarkdownSource = Node.create({
   marks: '',
   code: true,
   defining: true,
-  parseHTML: () => [{ tag: 'pre[data-markdown-source]', preserveWhitespace: 'full' }],
+  // Before the `pre` of a code block, which a copied one would come back as.
+  parseHTML: () => [{ tag: 'pre[data-markdown-source]', preserveWhitespace: 'full', priority: 60 }],
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-markdown-source': '' }), 0],
   renderMarkdown: node => textOf(node),
 })
@@ -157,13 +160,40 @@ const kit = starterKit.extend({
             },
           })
         case 'codeBlock':
-          return extension.extend({
-            // A fixed ``` fence would end at the first ``` inside the code.
-            renderMarkdown: (node: JSONContent) => {
-              const code = textOf(node)
-              const longest = Math.max(2, ...[...code.matchAll(/^ *(`{3,})/gm)].map(match => match[1]!.length))
-              const fence = '`'.repeat(longest + 1)
-              return `${fence}${(node.attrs?.language as string | null) ?? ''}\n${code}\n${fence}`
+          return (extension as Node<{ nodeView?: NodeViewRenderer }>).extend({
+            addAttributes: () => ({
+              // All of the info string, because the rest of it belongs to the block too. `languageOf` finds the language in it.
+              language: { default: null, parseHTML: infoOf, renderHTML: ({ language }: Record<string, unknown>) => language === null ? {} : { 'data-language': language } },
+              // How the block starts in the file, so that an edited one keeps its form.
+              opening: { default: '```', rendered: false, parseHTML: () => '```' },
+            }),
+            // CodeKeys does both: what is typed, and what comes from VS Code.
+            addInputRules: () => [],
+            addProseMirrorPlugins: () => [],
+            addNodeView() { return this.options.nodeView ?? null },
+            // Other programs look for `language-js`, and have no use for the rest.
+            renderHTML({ node, HTMLAttributes }) {
+              const language = languageOf((node.attrs.language as string | null) ?? '')
+              return ['pre', HTMLAttributes, ['code', language === '' ? {} : { class: `language-${language}` }, 0]]
+            },
+            // Tiptap leaves out a block whose fence is indented.
+            parseMarkdown(token, helpers) {
+              const fenced = token.codeBlockStyle === 'indented' ? undefined : fencedAt(token.raw!)
+              const opening = fenced?.opening ?? indentationOf(token.raw!)
+              const code = fenced?.code ?? token.text!
+              return helpers.createNode('codeBlock', { language: fenced?.info || null, opening }, code === '' ? [] : [helpers.createTextNode(code)])
+            },
+            renderMarkdown: (node: JSONContent, _helpers: MarkdownRendererHelpers, context: RenderContext) => {
+              const { language, opening } = node.attrs as { language: string | null; opening: string }
+              const above = context.previousNode
+              const isBeside = context.parentType === 'listItem' && above?.type === 'paragraph' && !above.content?.length
+              // Behind a "> " a tab is not wide enough, and beside a bullet a fence has no indentation of its own.
+              const start = context.parentType === 'doc' ? opening : indentationOf(opening) !== '' ? '    ' : isBeside ? opening.trimStart() : opening
+              // An empty item of an inner list is written as `&nbsp;`, and indented code would be more of that text.
+              const indents = !takesInCode(above?.type, above?.attrs) && !(isBeside && context.level > 1)
+              const code = codeAsMarkdown(textOf(node), language ?? '', start, indents)
+              // No blank line parts the blocks of an item, and right below its text indented code would be more of that.
+              return indentationOf(code) !== '' && /Item$/.test(context.parentType ?? '') && above?.content?.length ? `\n${code}` : code
             },
           })
         case 'paragraph':
@@ -209,9 +239,13 @@ const kit = starterKit.extend({
           })
         case 'listItem':
           return extension.extend({
-            // How Tiptap writes an empty item; without it, `- a` and an empty item below it would be a heading.
             parseMarkdown(token, helpers) {
-              return this.parent?.(token.text?.trim() === '&nbsp;' ? { ...token, tokens: [] } : token, helpers) ?? []
+              // How Tiptap writes an empty item; without it, `- a` and an empty item below it would be a heading.
+              if (token.text?.trim() === '&nbsp;') return this.parent?.({ ...token, tokens: [] }, helpers) ?? []
+              // Text right below the code of an item, without a blank line, is no paragraph to the parser.
+              const tokens = token.tokens ?? []
+              const isParted = tokens.slice(1).some(inner => inner.type === 'text')
+              return this.parent?.(isParted ? { ...token, tokens: tokens.map(inner => inner.type === 'text' ? { ...inner, type: 'paragraph' } : inner) } : token, helpers) ?? []
             },
             // The lines after a line break belong under the text, as Tiptap has them in a checklist. A line that
             // starts with the tag of a colour would leave the list otherwise.
@@ -219,8 +253,10 @@ const kit = starterKit.extend({
               const first = context.parentType === 'orderedList' ? (context.meta?.parentAttrs as { start?: number } | undefined)?.start ?? 1 : undefined
               const indent = ' '.repeat(first === undefined ? 2 : `${first + context.index}. `.length)
               const item = this.parent?.(node, { ...helpers, renderChildren: (...from) => helpers.renderChildren(...from).replaceAll('\n', `\n${indent}`) }, context) as string
+              // Code that an item starts with stands beside its bullet.
+              const short = item.replace(new RegExp(`^(\\S+) (?:&nbsp;)?\\n${indent}(?=\`\`\`|~~~)`), '$1 ')
               // The parser takes `- ` and `1. ` at the start of a list for text, but not `-` and `1.`.
-              return context.index === 0 ? item.replace(/^(\S+) (?=\n|$)/, '$1') : item
+              return context.index === 0 ? short.replace(/^(\S+) (?=\n|$)/, '$1') : short
             },
           })
         case 'link':
@@ -240,6 +276,10 @@ const kit = starterKit.extend({
     })
   },
 })
+
+/** Whether indented code would become a part of what is above it. */
+export const takesInCode = (type: string | undefined, attrs: Record<string, unknown> | undefined): boolean =>
+  /List$/.test(type ?? '') || (type === 'codeBlock' && indentationOf(attrs!.opening as string) !== '')
 
 /** An address as Markdown reads it back: `(https://a.b/x y)` and `(https://a.b/x\))` would end inside it. */
 const whole = (address: string | null): string | null =>
@@ -321,12 +361,21 @@ const Picture = Image.extend<PictureOptions>({
   },
 })
 
-/** What a note may contain, in an editor that can load the note's pictures. */
-export const extensionsWith = (pictures: PictureOptions['pictures']): AnyExtension[] =>
-  noteExtensions.map(extension => extension === Picture ? Picture.configure({ pictures }) : extension)
+/** What it takes to show and edit a note, besides what may be in it. */
+export interface EditorParts extends Pick<PictureOptions, 'pictures'>, CodeKeysOptions {
+  codeView: NodeViewRenderer
+}
+
+/** What a note may contain, in an open editor. */
+export const extensionsWith = ({ pictures, isLanguage, codeView }: EditorParts): AnyExtension[] => noteExtensions.map(extension =>
+  extension === kit ? kit.configure({ codeBlock: { nodeView: codeView } as object })
+    : extension === CodeKeys ? CodeKeys.configure({ isLanguage })
+    : extension === Picture ? Picture.configure({ pictures })
+    : extension)
 
 export const noteExtensions: AnyExtension[] = [
   kit,
+  CodeKeys,
   MarkdownSource,
   FootnoteReference,
   Highlight,
