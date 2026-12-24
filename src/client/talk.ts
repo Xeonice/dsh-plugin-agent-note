@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Store } from './library.ts'
-import { ByNote, movedTo } from './begun.ts'
+import { ByNote, type PlaceOf } from './begun.ts'
 import { isUnsent, isWithAgent, type Thread } from '../shared.ts'
 import { mentionOf, questionAbout, type Asked } from './message.ts'
 import type { Picture } from './picture.ts'
@@ -332,10 +332,10 @@ export class Talk {
     this.sends.put(sending.path, failure === undefined ? undefined : { isGoing: false, failure })
   }
 
-  /** Take along what is known for a note, or for those in a folder, that is elsewhere now. */
-  move(from: string, to: string): void {
-    for (const store of [this.chosen, this.followed, this.sends]) store.move(from, to)
-    for (const sending of this.#underway) sending.path = movedTo(sending.path, from, to)
+  /** Take along what is known for notes that are elsewhere now. */
+  move(placeOf: PlaceOf): void {
+    for (const store of [this.chosen, this.followed, this.sends]) store.move(placeOf)
+    for (const sending of this.#underway) sending.path = placeOf(sending.path)
   }
 
   /** Forget what is known for a note that is gone for good. */

@@ -5,10 +5,11 @@ import type { TextChange } from '../packages/md-editor/src/client/editor/changes
 import type { PlacedComment } from '../packages/md-editor/src/client/editor/comments.ts'
 import type { Anchor } from '../packages/md-editor/src/client/editor/passages.ts'
 import type { Picture } from '../src/client/picture.ts'
-import { ByNote, begun, drafts, dropBegun, enclosed, fieldOf, isBegun, keep, moveBegun, movedTo, moveKeys, movesIn, quoteOf, unwritten } from '../src/client/begun.ts'
+import { ByNote, begun, drafts, dropBegun, enclosed, fieldOf, isBegun, keep, movedTo, moveBegun, moveKeys, quoteOf, unwritten, whereIn, type PlaceOf } from '../src/client/begun.ts'
 import { NoteMargin, changesFor, listed } from '../src/client/margin.ts'
 import { MINE, type MarginChange, type MarginNow, type Message, type NoteRow, type Thread } from '../src/shared.ts'
 
+const going = (from: string, to: string): PlaceOf => path => movedTo(path, from, to)
 const passage: Anchor = { exact: 'x', prefix: '', suffix: '', at: 0 }
 const user: Message = { by: 'user', at: 0, text: 'a comment' }
 const thread = (id: string, more: Partial<Thread> = {}): Thread => ({ id, passage, messages: [user], ...more })
@@ -120,11 +121,11 @@ test('what the user has begun goes along with its note, and with the folder of i
   for (const name of [a, fieldOf(a, 'x', 'reply'), fieldOf(b, 'x'), c]) keep(name, name)
   drafts.set(a, {})
   const names = (): string[] => [...begun.keys()].map(name => name.replaceAll('\0', ' '))
-  moveKeys(begun, a, '/notes/a.md')
-  moveKeys(drafts, a, '/notes/a.md')
+  moveKeys(begun, going(a, '/notes/a.md'))
+  moveKeys(drafts, going(a, '/notes/a.md'))
   assert.deepEqual(names(), ['/notes/Work/b.md x add', '/notes/Work 2/a.md', '/notes/a.md', '/notes/a.md x reply'])
   assert.deepEqual([...drafts.keys()], ['/notes/a.md'])
-  moveKeys(begun, '/notes/Work', '/notes/Done')
+  moveKeys(begun, going('/notes/Work', '/notes/Done'))
   assert.deepEqual(names(), ['/notes/Work 2/a.md', '/notes/a.md', '/notes/a.md x reply', '/notes/Done/b.md x add'])
 })
 
@@ -134,7 +135,7 @@ test('what goes with the next message is kept for each note, and goes along with
   enclosed.change('/notes/Work/a.md', { quotes: [quote] })
   enclosed.change('/notes/Work/a.md', { without: ['c1'] })
   assert.deepEqual(enclosed.of('/notes/Work/a.md'), { quotes: [quote], pictures: [], without: ['c1'] })
-  enclosed.move('/notes/Work', '/notes/Done')
+  enclosed.move(going('/notes/Work', '/notes/Done'))
   assert.deepEqual([enclosed.of('/notes/Work/a.md').quotes, enclosed.of('/notes/Done/a.md').quotes], [[], [quote]])
   enclosed.put('/notes/Done/a.md', undefined)
   // React takes another object for a change, and would draw for ever.
@@ -156,16 +157,13 @@ test('of what goes with a message, only what was added after that is left', () =
 
 test('what the user has begun is found again wherever its note went, and forgotten with it', () => {
   const row = (path: string): NoteRow => ({ path, shelf: MINE, folder: '', title: '', snippet: '', updatedAt: 0, pinned: false })
-  const moved = [{ from: '/lib/a.md', to: '/lib/Work/a.md' }, { from: '/lib/Work', to: '/lib/Done' }, { from: '/lib/b.md', to: '/lib/c.md' }]
-  // Something else is at one of these places by now.
-  const moves = movesIn({ moved, notes: [row('/lib/b.md'), row('/lib/Done/a.md')] })
-  assert.deepEqual(moves, moved.slice(0, 2))
-  assert.deepEqual(['/lib/a.md', '/lib/Work/x.md', '/lib/b.md'].map(path => moves.reduce((path, { from, to }) => movedTo(path, from, to), path)), ['/lib/Done/a.md', '/lib/Done/x.md', '/lib/b.md'])
+  const moved = [{ from: '/lib/Work/left.md', to: '/lib/left.md' }, { from: '/lib/a.md', to: '/lib/Done/a.md' }, { from: '/lib/Work', to: '/lib/Done' }]
+  assert.deepEqual(['/lib/a.md', '/lib/Work/x.md', '/lib/Work/left.md', '/lib/b.md'].map(path => whereIn({ moved }, path)), ['/lib/Done/a.md', '/lib/Done/x.md', '/lib/left.md', '/lib/b.md'])
 
   keep('/lib/a.md', 'say')
   keep(fieldOf('/lib/a.md', 'c1', 'reply'), 'yes')
   drafts.set('/lib/a.md', {})
-  for (const { from, to } of moves) moveBegun(from, to)
+  moveBegun(path => whereIn({ moved }, path))
   assert.deepEqual([isBegun('/lib/a.md'), isBegun('/lib/Done/a.md'), begun.get('/lib/Done/a.md'), drafts.has('/lib/Done/a.md')], [false, true, 'say', true])
   unwritten.put('/lib/Done/a.md', row('/lib/Done/a.md'))
   dropBegun('/lib/Done/a.md')
@@ -175,11 +173,35 @@ test('what the user has begun is found again wherever its note went, and forgott
   dropBegun('/lib/new.md')
 })
 
+test('what is begun beside a note is not written over by what comes there with another one', () => {
+  const [from, to] = ['/lib/Work/a.md', '/lib/a.md']
+  const passages = [{ ...passage, exact: 'gone' }, { ...passage, exact: 'come' }]
+  const state = (path: string): unknown[] => [begun.get(path), begun.get(fieldOf(path, 'c1', 'reply')), drafts.get(path)?.passage?.exact, enclosed.of(path).quotes.length]
+  // The note that was there is gone, and the user has not decided about these words yet.
+  keep(to, 'about the one that is gone')
+  drafts.set(to, { passage: passages[0]! })
+  keep(from, 'about the one that comes')
+  keep(fieldOf(from, 'c1', 'reply'), 'yes')
+  drafts.set(from, { passage: passages[1]! })
+  enclosed.change(from, { quotes: [quoteOf(passage)] })
+  const placeOf = going(from, to)
+  moveBegun(placeOf)
+  assert.deepEqual([state(to), state(from)], [['about the one that is gone', undefined, 'gone', 0], ['about the one that comes', 'yes', 'come', 1]])
+  // It is not about its text alone.
+  keep(to, '')
+  moveBegun(placeOf)
+  assert.deepEqual([state(to), state(from)], [[undefined, undefined, 'gone', 0], ['about the one that comes', 'yes', 'come', 1]])
+  dropBegun(to)
+  moveBegun(placeOf)
+  assert.deepEqual([state(to), state(from)], [['about the one that comes', 'yes', 'come', 1], [undefined, undefined, undefined, 0]])
+  dropBegun(to)
+})
+
 test('a new note without text goes along with its folder', () => {
   const row = (path: string, folder: string): NoteRow => ({ path, shelf: MINE, folder, title: '', snippet: '', updatedAt: 0, pinned: false })
   for (const each of [row('/lib/1.md', ''), row('/lib/Work/2.md', 'Work'), row('/lib/Work/Plans/3.md', 'Work/Plans')]) unwritten.put(each.path, each)
-  moveBegun('/lib/Work', '/lib/Done')
-  moveBegun('/lib/Done/Plans', '/lib/Done/Ideas')
+  moveBegun(going('/lib/Work', '/lib/Done'))
+  moveBegun(going('/lib/Done/Plans', '/lib/Done/Ideas'))
   assert.deepEqual([...unwritten.getSnapshot()].map(([path, row]) => [path, row.path, row.folder]), [
     ['/lib/1.md', '/lib/1.md', ''], ['/lib/Done/2.md', '/lib/Done/2.md', 'Done'], ['/lib/Done/Ideas/3.md', '/lib/Done/Ideas/3.md', 'Done/Ideas'],
   ])
@@ -191,7 +213,7 @@ test('what is kept by note is there after a reload when it has a name, and nothi
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
   const kept = new ByNote<string[]>('kept')
   kept.put('/lib/Work/a.md', ['s'])
-  kept.move('/lib/Work', '/lib/Done')
+  kept.move(going('/lib/Work', '/lib/Done'))
   assert.deepEqual([...new ByNote<string[]>('kept').getSnapshot()], [['/lib/Done/a.md', ['s']]])
   kept.put('/lib/Done/a.md', undefined)
   for (const key of ['kept', 'broken', 'cut', undefined]) assert.equal(new ByNote(key).getSnapshot().size, 0)

@@ -2,9 +2,10 @@
 import { useContext, useId, useState } from 'react'
 import type { UserTextNodeProps, UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { titleIn } from './begun.ts'
 import { COMMENT } from './icons.tsx'
 import { readMessage, type Told } from './message.ts'
-import { titleIn, useMissing, type NoteNameInjected } from './NoteName.tsx'
+import { useMissing, type NoteNameInjected } from './NoteName.tsx'
 import { BesideNote } from './ToolCards.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {

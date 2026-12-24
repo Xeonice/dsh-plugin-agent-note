@@ -1,7 +1,7 @@
 /** What the user has begun beside notes, by note. Pages come and go while it is not finished, and notes go elsewhere. */
 import type { Anchor } from 'dsh-plugin-md-editor/client'
 import type { NoteList, NoteRow } from '../shared.ts'
-import { Store } from './library.ts'
+import { Store, type LibraryState } from './library.ts'
 import type { Picture } from './picture.ts'
 
 /** The comment the user is about to make: on a passage, or on the whole note. */
@@ -64,6 +64,9 @@ export interface Enclosed {
 
 const NOTHING: Enclosed = { quotes: [], pictures: [], without: [] }
 
+/** Where a note is by now that was at a path. */
+export type PlaceOf = (path: string) => string
+
 /** Something there is one of for each note at most, by path. */
 export class ByNote<T> extends Store<ReadonlyMap<string, T>> {
   readonly #key: string | undefined
@@ -90,10 +93,10 @@ export class ByNote<T> extends Store<ReadonlyMap<string, T>> {
     this.set(next)
   }
 
-  /** The note, or all in a folder, is elsewhere now. */
-  move(from: string, to: string): void {
+  /** Notes are elsewhere now. */
+  move(placeOf: PlaceOf): void {
     const next = new Map(this.getSnapshot())
-    if (moveKeys(next, from, to)) this.set(next)
+    if (moveKeys(next, placeOf)) this.set(next)
   }
 }
 
@@ -114,9 +117,9 @@ class Enclosures extends ByNote<Enclosed> {
 export const enclosed = new Enclosures()
 
 class NewNotes extends ByNote<NoteRow> {
-  override move(from: string, to: string): void {
+  override move(placeOf: PlaceOf): void {
     for (const row of [...this.getSnapshot().values()]) {
-      const path = movedTo(row.path, from, to)
+      const path = placeOf(row.path)
       if (path === row.path) continue
       this.put(row.path, undefined)
       this.put(path, { ...row, path, folder: folderAt(path, row) })
@@ -150,49 +153,62 @@ export function keep(name: string, text: string, unchanged = ''): void {
 /** Name of the field for a comment, for something else about it, or for a new one. */
 export const fieldOf = (path: string, id: string, kind = 'add'): string => [path, id, kind].join('\0')
 
-/** Whether a path, or a name that starts with one, is that of a note, or of something in a folder. */
-export const isOf = (name: string, path: string): boolean => name === path || name.startsWith(path) && /[\0/\\]/.test(name[path.length]!)
+/** The path a name starts with. */
+const pathIn = (name: string): string => name.split('\0', 1)[0]!
 
-/** The path of a note, or a name that starts with it, after the note or a folder it was in has gone from one place to another. */
-export function movedTo(name: string, from: string, to: string): string {
-  return isOf(name, from) ? to + name.slice(from.length) : name
+/** The path of a note after the note, or a folder it was in, has gone from one place to another. */
+export function movedTo(path: string, from: string, to: string): string {
+  return path === from || path.startsWith(from) && /[/\\]/.test(path[from.length]!) ? to + path.slice(from.length) : path
 }
 
 /**
- * Take along what is kept for a note, or for all in a folder, that is elsewhere now.
+ * Take along what is kept for notes that are elsewhere now, under names that start with their paths.
  * @returns whether there was any.
  */
-export function moveKeys<T>(kept: Map<string, T>, from: string, to: string): boolean {
-  const names = from === to ? [] : [...kept.keys()].filter(name => isOf(name, from))
-  for (const name of names) {
-    const value = kept.get(name)!
-    kept.delete(name)
-    kept.set(movedTo(name, from, to), value)
-  }
-  return names.length > 0
+export function moveKeys<T>(kept: Map<string, T>, placeOf: PlaceOf): boolean {
+  const going = [...kept].map(([name, value]) => ({ name, value, to: placeOf(pathIn(name)) + name.slice(pathIn(name).length) })).filter(({ name, to }) => name !== to)
+  for (const { name } of going) kept.delete(name)
+  for (const { to, value } of going) kept.set(to, value)
+  return going.length > 0
 }
 
 /** Whether there is something beside a note that the user would miss. */
 export function isBegun(path: string): boolean {
   const { quotes, pictures } = enclosed.of(path)
-  return quotes.length + pictures.length > 0 || [...begun.keys()].some(name => isOf(name, path))
+  return quotes.length + pictures.length > 0 || [...begun.keys()].some(name => pathIn(name) === path)
 }
 
-/** Take along all that is begun beside a note, or beside those in a folder, that is elsewhere now. */
-export function moveBegun(from: string, to: string): void {
-  moveKeys(begun, from, to)
-  moveKeys(drafts, from, to)
-  enclosed.move(from, to)
-  unwritten.move(from, to)
+/** Take along all that is begun beside notes that are elsewhere now. */
+export function moveBegun(placeOf: PlaceOf): void {
+  for (const path of new Set([...begun.keys(), ...drafts.keys(), ...enclosed.getSnapshot().keys()].map(pathIn))) {
+    const to = placeOf(path)
+    // What is begun there is not written over. This follows once the user is done with that.
+    if (to === path || isBegun(to) || drafts.has(to)) continue
+    const go = (other: string): string => other === path ? to : other
+    moveKeys(begun, go)
+    moveKeys(drafts, go)
+    enclosed.move(go)
+  }
+  unwritten.move(placeOf)
 }
 
 /** Forget what is begun beside a note that is gone for good. */
 export function dropBegun(path: string): void {
-  for (const kept of [begun, drafts]) for (const name of [...kept.keys()]) if (isOf(name, path)) kept.delete(name)
+  for (const kept of [begun, drafts]) for (const name of [...kept.keys()]) if (pathIn(name) === path) kept.delete(name)
   enclosed.put(path, undefined)
   unwritten.put(path, undefined)
 }
 
-/** The moves that took something from where there is no note any more, the first one first. */
-export const movesIn = ({ moved, notes }: Pick<NoteList, 'moved' | 'notes'>): NoteList['moved'] =>
-  moved.filter(({ from }) => !notes.some(({ path }) => isOf(path, from)))
+/** Where a note is by now that was at this path. */
+export const whereIn = ({ moved }: Pick<NoteList, 'moved'>, path: string): string => moved.reduce((path, { from, to }) => movedTo(path, from, to), path)
+
+/**
+ * Title of a note in what the page knows of the library. The path may be from before the note was moved, and the way an
+ * address has it: with other slashes than the Host's, and by a link to the library.
+ */
+export const titleIn = (path: string | undefined) => ({ list }: Pick<LibraryState, 'list'>): string | undefined => {
+  if (list === undefined || path === undefined) return undefined
+  const own = list.library.includes('\\') ? path.replaceAll('/', '\\') : path
+  const now = whereIn(list, movedTo(own, list.libraryLink, list.library))
+  return list.notes.find(row => row.path === now)?.title
+}

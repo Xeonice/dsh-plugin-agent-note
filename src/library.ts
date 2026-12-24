@@ -9,7 +9,7 @@ import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { constants, mkdirSync, realpathSync, type Dirent } from 'node:fs'
 import { copyFile, link, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, utimes } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, parse, relative, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError, FsVersion, type FsEditRequest, type FsTarget } from '@deepseek-ai/dsh-fs'
 import { dshPath } from '@deepseek-ai/dsh-home-paths'
@@ -68,7 +68,10 @@ interface State {
   readonly roots: readonly string[]
   /** Notes of agents that the user has opened. What agents change in the others is nothing the user could miss. */
   readonly opened: readonly string[]
-  /** Where notes and folders went lately, the last one last. A conversation names a note by the path it had then. */
+  /**
+   * Where what was at a path has gone, those that went last at the end. A conversation names a note by the path it had
+   * then. What is said of a folder goes for all that was in it, unless something is said of that itself.
+   */
   readonly moved: readonly Moved[]
 }
 
@@ -81,14 +84,21 @@ interface Settled {
 /** How many of them are remembered for a note, which is how many times the user can take changes back and undo that. */
 const MOST_SETTLED = 20
 
-/** How many moves are remembered. */
-const MOST_MOVED = 200
+/** For how many paths it is remembered where what was there has gone. */
+const MOST_MOVED = 1000
+
+/**
+ * Goes with the state of this form. Until 0.3.0 each move was put down as it was made, so that several of them could lead
+ * to where a note is. That version also drops this from the file when it writes to it.
+ */
+const FORM = 2
 
 type Summaries = Map<string, Summary & { readonly stamp: string }>
 
 export class NoteLibrary {
   /** Real path of the user's library. */
   readonly root: string
+  readonly #link = dshPath('data', PACKAGE, 'notes')
   readonly #ctx: Context
   readonly #stateFile = dshPath('state', PACKAGE, 'index.json')
   #stateWrites: Promise<unknown> = Promise.resolve()
@@ -106,9 +116,8 @@ export class NoteLibrary {
 
   constructor(ctx: Context) {
     this.#ctx = ctx
-    const root = dshPath('data', PACKAGE, 'notes')
-    mkdirSync(root, { recursive: true })
-    this.root = realpathSync.native(root)
+    mkdirSync(this.#link, { recursive: true })
+    this.root = realpathSync.native(this.#link)
     this.#mine = { id: MINE, title: '', dir: this.root }
     this.#shelves = [this.#mine]
   }
@@ -193,14 +202,18 @@ export class NoteLibrary {
       }))
     }))
     if (needle === '') this.#summaries = summaries
+    const notes = rows.flat().filter(row => row !== undefined)
     // A note that is gone from the rows because of one of them would seem to be nowhere.
     await Promise.allSettled(this.#moving)
+    // Another program may have put a note where one had gone from, or into a folder of the same name.
+    const moved = await withoutMovesFrom((await this.#state()).moved, notes.map(({ path }) => path))
     return {
       library: this.root,
+      libraryLink: this.#link,
       folders: folders.sort((a, b) => a.localeCompare(b)),
       workspaces: shelves.filter(shelf => shelf.id !== MINE).map(({ id, title }) => ({ root: id, title })),
-      notes: rows.flat().filter(row => row !== undefined),
-      moved: (await this.#state()).moved,
+      notes,
+      moved: moved.toSorted((a, b) => b.from.length - a.from.length),
     }
   }
 
@@ -243,6 +256,18 @@ export class NoteLibrary {
     }
   }
 
+  /** Where the note is by now that had this path, which may be one from long ago. */
+  async whereIs(path: string, workspaceRoot: string): Promise<string> {
+    const real = this.#ctx.fs.processPath(await this.#ctx.fs.resolve(path, { cwd: workspaceRoot }))
+    await Promise.allSettled(this.#moving)
+    const { moved } = await this.#state()
+    // On some disks the folder can have its name in another case since the note went from there, and so has the real path.
+    const written = movedTo(resolve(workspaceRoot, path), this.#link, this.root)
+    // Another one may be at the path since, written with a tool this plugin does not hear of.
+    for (const place of [real, followed(moved, written)]) if (await stat(place).catch(ignoreMissing) !== undefined) return place
+    return followed(moved, real)
+  }
+
   /** What a list calls a note. */
   async titleOf(path: string): Promise<string> {
     return (await this.#row(await this.#place(path), '', false, new Map()))?.title ?? ''
@@ -262,12 +287,12 @@ export class NoteLibrary {
     const { moved } = await this.#state()
     const note = await readMarkdown(this.#ctx.fs, await this.#ctx.fs.resolve(place.path))
     // One had gone from here before, so this is another, written with a tool this plugin does not hear of.
-    const isAnother = withoutMovesFrom(moved, place.path).length < moved.length
+    const isAnother = moved.some(({ from }) => isAt(place.path, from))
     const isOpened = place.shelf.id !== MINE && !place.trashed
-    if (isAnother || isOpened) await this.#update(state => ({
+    if (isAnother || isOpened) await this.#update(async state => ({
       ...state,
       opened: isOpened && !state.opened.includes(place.path) ? [...state.opened, place.path] : state.opened,
-      moved: isAnother ? withoutMovesFrom(state.moved, place.path) : state.moved,
+      moved: isAnother ? await withoutMovesFrom(state.moved, [place.path]) : state.moved,
     }))
     return note
   }
@@ -372,7 +397,7 @@ export class NoteLibrary {
       // What is left there is of another note, which had the same name.
       this.#settled.delete(path)
       await update(() => ({ threads: [] }))
-      return this.#update(state => ({ ...state, opened: state.opened.filter(item => item !== path), moved: withoutMovesFrom(state.moved, path) }))
+      return this.#update(async state => ({ ...state, opened: state.opened.filter(item => item !== path), moved: await withoutMovesFrom(state.moved, [path]) }))
     }
     if (this.contains(path) || (await this.#state()).opened.includes(path)) await update((margin) => {
       const kept = caughtUp(margin, before)
@@ -412,7 +437,7 @@ export class NoteLibrary {
         ? await fs.writeText(target, change, version === undefined ? { kind: 'createIfAbsent' } : { kind: 'replaceIfVersion', version: FsVersion(version) }, undefined, policy)
         : { ...await fs.editText(target, change, { version: FsVersion(version!) }, undefined, policy), operation: 'update' as const }
       try {
-        if (by === undefined && operation === 'create') await this.#update(state => ({ ...state, moved: withoutMovesFrom(state.moved, path) }))
+        if (by === undefined && operation === 'create') await this.#update(async state => ({ ...state, moved: await withoutMovesFrom(state.moved, [path]) }))
         if (by !== undefined && (before !== null || operation === 'create')) await this.changedByAgent(path, before ?? undefined, after, update)
         // The text without the agents' changes gets what the user has changed as well.
         else if (by === undefined && before !== null) await update((margin) => {
@@ -486,8 +511,9 @@ export class NoteLibrary {
       case 'restore': {
         const { shelf, parts, path } = await this.#trashed(change.path, by)
         const back = join(shelf.dir, ...parts)
-        await mkdir(dirname(back), { recursive: true })
-        return { path: await this.#move(path, back) }
+        // For one that is gone for good, no folder is made.
+        await stat(path)
+        return { path: await this.#move(path, await placeAt(back)) }
       }
       case 'purge': {
         /** By the directory of their shelf, as each time takes a look at all of its notes. */
@@ -505,7 +531,7 @@ export class NoteLibrary {
         const path = join(this.root, folderName(change.name))
         await mkdir(path).catch(refuseExisting)
         // It is not the one that had the name before, and what is new in it stays there.
-        await this.#update(state => ({ ...state, moved: withoutMovesFrom(state.moved, path) }))
+        await this.#update(async state => ({ ...state, moved: await withoutMovesFrom(state.moved, [path]) }))
         return {}
       }
       case 'renameFolder': {
@@ -518,15 +544,20 @@ export class NoteLibrary {
 
   async #renameFolder(from: string, name: string): Promise<{}> {
     const to = join(dirname(from), name)
+    if (to === from) return {}
     const [source, existing] = await Promise.all([stat(from), stat(to).catch(ignoreMissing)])
     // The same directory means that only the case of its name changes.
     if (existing !== undefined && existing.ino !== source.ino) throw folderExists()
     await rename(from, to)
-    await this.#update(state => ({
-      ...state,
-      pinned: state.pinned.map(path => partsBelow(from, path) === undefined ? path : join(to, relative(from, path))),
-      moved: withMove(state.moved, from, to),
-    }))
+    const notes = await notesBelow(to)
+    await this.#update(async (state) => {
+      const moved = state.moved.map(move => ({ ...move, to: movedTo(move.to, from, to) }))
+      return {
+        ...state,
+        pinned: state.pinned.map(path => movedTo(path, from, to)),
+        moved: withMove(await withoutMovesFrom(moved, [from, to, ...notes, ...notes.map(path => movedTo(path, to, from))]), from, to),
+      }
+    })
     return {}
   }
 
@@ -583,9 +614,7 @@ export class NoteLibrary {
     // Agents can put a link in the place of a trash, and notes must not leave their shelf through it.
     const dir = await realpath(join(shelf.dir, TRASH_DIR)).catch(ignoreMissing)
     if (dir !== undefined && partsBelow(shelf.dir, dir) === undefined) throw new Refusal(403, 'FORBIDDEN', `"${TRASH_DIR}" leads out of the notes directory`)
-    const to = join(shelf.dir, TRASH_DIR, ...parts)
-    await mkdir(dirname(to), { recursive: true })
-    return this.#move(path, to)
+    return this.#move(path, await placeAt(join(shelf.dir, TRASH_DIR, ...parts)))
   }
 
   /**
@@ -595,7 +624,13 @@ export class NoteLibrary {
   #move(from: string, to: string, settle?: (path: string, update: Update) => Promise<void>): Promise<string> {
     return this.#during(this.#margins.move(from, to, () => moveFile(from, to), async (path, update) => {
       const follow = (paths: readonly string[]): string[] => paths.flatMap(item => item !== from ? [item] : path.includes(`${sep}${TRASH_DIR}${sep}`) ? [] : [path])
-      await this.#update(state => ({ ...state, pinned: follow(state.pinned), opened: follow(state.opened), moved: withMove(state.moved, from, path) }))
+      await this.#update(async state => ({
+        ...state,
+        pinned: follow(state.pinned),
+        opened: follow(state.opened),
+        // There was no note at this path until now, so one that is said to be there is gone for good.
+        moved: await withoutMovesFrom(withMove(state.moved.filter(({ to }) => to !== path), from, path), [path]),
+      }))
       await settle?.(path, update)
     }))
   }
@@ -652,41 +687,68 @@ export class NoteLibrary {
   async #state(): Promise<State> {
     const text = await readFile(this.#stateFile, 'utf8').catch(ignoreMissing)
     try {
-      const { pinned, roots, opened, moved } = JSON.parse(text ?? '{}') as Partial<Record<keyof State, unknown>>
-      return { pinned: strings(pinned), roots: strings(roots), opened: strings(opened), moved: moves(moved) }
+      const { pinned, roots, opened, moved, form } = JSON.parse(text ?? '{}') as Partial<Record<keyof State | 'form', unknown>>
+      return { pinned: strings(pinned), roots: strings(roots), opened: strings(opened), moved: moves(moved, form) }
     } catch {
       return { pinned: [], roots: [], opened: [], moved: [] }
     }
   }
 
-  async #update(next: (state: State) => State): Promise<void> {
+  async #update(next: (state: State) => State | Promise<State>): Promise<void> {
     const write = this.#stateWrites.then(async () => {
       const state = await this.#state()
-      const changed = next(state)
+      const changed = await next(state)
       if (JSON.stringify(changed) === JSON.stringify(state)) return
-      await replaceFile(this.#stateFile, JSON.stringify(changed, null, 2))
+      await replaceFile(this.#stateFile, JSON.stringify({ ...changed, form: FORM }, null, 2))
     })
     this.#stateWrites = write.catch(() => {})
     await write
   }
 }
 
-/**
- * Something else is at these places now. What was there before is not looked for in the wrong place, nor what was in a
- * folder with the same name. What had come there from elsewhere is looked for where it went on to.
- */
-function withoutMovesFrom(moved: readonly Moved[], ...places: string[]): Moved[] {
-  const isOver = ({ from }: Moved): boolean => places.some(place => place === from || partsBelow(from, place) !== undefined)
-  return moved.flatMap((move, at) => isOver(move) ? [] : [{ from: move.from, to: followed(moved.slice(at + 1).filter(isOver), move.to) }])
+/** Whether a path is this one, or below it. */
+const isAt = (path: string, dir: string): boolean => path === dir || path.startsWith(dir + sep)
+
+/** The path after a note, or a folder it was in, has gone from one place to another. */
+const movedTo = (path: string, from: string, to: string): string => isAt(path, from) ? to + path.slice(from.length) : path
+
+/** Paths, and those of the folders they are in. */
+function withFolders(paths: readonly string[]): ReadonlySet<string> {
+  const all = new Set<string>()
+  for (const path of paths) for (let place = path; !all.has(place); place = dirname(place)) all.add(place)
+  return all
 }
 
-function withMove(moved: readonly Moved[], from: string, to: string): Moved[] {
-  return [...withoutMovesFrom(moved, from, to), { from, to }].slice(-MOST_MOVED)
-}
-
-/** Where a note is now that was at this path. */
+/** Where something is now that was at this path. */
 function followed(moved: readonly Moved[], path: string): string {
-  return moved.reduce((path, { from, to }) => path === from ? to : partsBelow(from, path) === undefined ? path : join(to, relative(from, path)), path)
+  const known = moved.filter(({ from }) => isAt(path, from))
+  // What is said of the note goes before what is said of its folder.
+  const { from, to } = known.reduce((a, b) => b.from.length > a.from.length ? b : a, { from: '', to: '' })
+  return from === '' ? path : movedTo(path, from, to)
+}
+
+/**
+ * Something else is at these places now, or was until now. What was there before is not looked for in the wrong place, nor
+ * what was in a folder with the same name: where that went is said of each note from then on.
+ */
+async function withoutMovesFrom(moved: readonly Moved[], places: readonly string[]): Promise<readonly Moved[]> {
+  const taken = withFolders(places)
+  const over = moved.filter(({ from }) => taken.has(from))
+  if (over.length === 0) return moved
+  const kept = moved.filter(({ from }) => !taken.has(from))
+  const known = new Set([...places, ...kept.map(({ from }) => from)])
+  const single = await Promise.all(over.map(async ({ from, to }) => (await notesBelow(to)).map(path => ({ from: movedTo(path, to, from), to: path }))))
+  // When there are too many, these go first.
+  return [...single.flat().filter(({ from }) => !known.has(from)), ...kept].slice(-MOST_MOVED)
+}
+
+/** Something went from one place to another, and with it all that had come there from elsewhere. */
+function withMove(moved: readonly Moved[], from: string, to: string): readonly Moved[] {
+  // What is said of a folder it came with does not go for it any more.
+  const before = moved.filter(({ to: folder }) => from.startsWith(folder + sep)).map(move => movedTo(from, move.to, move.from)).filter(path => followed(moved, path) === from)
+  const gone = new Set([...before, from])
+  const others = moved.map(move => ({ from: move.from, to: movedTo(move.to, from, to) })).filter(move => !gone.has(move.from) && move.from !== move.to)
+  return [...others, ...[...gone].map(path => ({ from: path, to }))].slice(-MOST_MOVED)
 }
 
 /** Keep what a note would say without the agents' changes, unless that is what it says. */
@@ -724,6 +786,18 @@ async function entriesBelow(dir: string): Promise<Dirent[]> {
     return await entriesBelow(join(dir, entry.name)).catch(ignoreMissing) ?? []
   }))
   return [...entries, ...below.flat()]
+}
+
+/** The notes in a folder of the user's library, and in those in it; none when it is gone. */
+async function notesBelow(dir: string): Promise<string[]> {
+  const entries = await entriesBelow(dir).catch(() => [])
+  return entries.filter(entry => entry.isFile() && entry.name.endsWith('.md') && !entry.name.startsWith('.')).map(({ parentPath, name }) => join(parentPath, name))
+}
+
+/** A path in a folder, which is made when it is not there. On some disks the one that is there can have its name in another case. */
+async function placeAt(path: string): Promise<string> {
+  await mkdir(dirname(path), { recursive: true })
+  return join(await realpath(dirname(path)), basename(path))
 }
 
 /** Path segments of `path` below `dir`, or undefined when it is not inside. */
@@ -869,6 +943,7 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
 }
 
-function moves(value: unknown): Moved[] {
-  return Array.isArray(value) ? value.filter((item): item is Moved => typeof item?.from === 'string' && typeof item.to === 'string') : []
+function moves(value: unknown, form: unknown): readonly Moved[] {
+  const moved = Array.isArray(value) ? value.filter((item): item is Moved => typeof item?.from === 'string' && typeof item.to === 'string') : []
+  return form === FORM ? moved : moved.reduce((moved, { from, to }) => withMove(moved, from, to), [] as readonly Moved[])
 }

@@ -3,7 +3,8 @@ import { useContext, useEffect } from 'react'
 import { ReferenceChip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UserTextNodeProps, UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { Library, LibraryState } from './library.ts'
+import { titleIn } from './begun.ts'
+import type { Library } from './library.ts'
 import { findMention } from './message.ts'
 import { BesideNote } from './ToolCards.tsx'
 
@@ -26,9 +27,6 @@ export const noteNames: UserTextRule<'agentNoteName'> = {
     return { id: 'agentNoteName', start, end: end + (gap?.length ?? 0), data: { path, ...gap === undefined ? {} : { gap } } }
   },
 }
-
-/** Title of a note in what the page knows of the library. */
-export const titleIn = (path: string | undefined) => ({ list }: LibraryState): string | undefined => list?.notes.find(row => row.path === path)?.title
 
 /** Read the library when a note is not in it: the page may not have done so yet, or not since the note is there. */
 export function useMissing(title: string | undefined, refresh: Library['refresh']): void {

@@ -69,6 +69,10 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
     else drafts.set(path, draft)
     setShownDraft(draft)
   }
+  // One from before this view was there can have gone to the new path ahead of it. One that is begun in another view of the
+  // same note meanwhile stays with that.
+  const [earlier] = useState(() => [...drafts.values()])
+  useEffect(() => { setShownDraft(shown => shown ?? earlier.find(draft => draft === drafts.get(path))) }, [earlier, path])
   const { quotes, without } = useSyncExternalStore(enclosed.subscribe, () => enclosed.of(path))
   /** Where the user writes to an agent. */
   const field = useRef<HTMLTextAreaElement>(null)
@@ -241,7 +245,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
               {actions}
             </header>
           )}
-          notice={readOnly ? <>{t('note.readOnly')}<Button variant="outline" size="sm" onClick={onRestore}>{t('note.restore')}</Button></>
+          notice={readOnly ? phase === 'missing' ? undefined : <>{t('note.readOnly')}<Button variant="outline" size="sm" onClick={onRestore}>{t('note.restore')}</Button></>
             : source === undefined ? undefined
             : <span className="agent-note-source">{t('note.source')}<button type="button" disabled={talking === undefined} onClick={() => { open(source.session) }}>{source.title}</button></span>}
           t={t}

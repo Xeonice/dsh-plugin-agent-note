@@ -8,12 +8,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { OpenDocuments, addStyles, copy, saveOnLeave } from 'dsh-plugin-md-editor/client'
 import css from './style.css'
-import { parseNoteAddress } from './address.ts'
+import { parseNoteAddress, type NoteAddress } from './address.ts'
 import { noteApi, notePictures, openNoteIo } from './io.ts'
 import { Library, SelectionStore, viewFor } from './library.ts'
 import { en, zh, type NoteKey } from './locales.ts'
 import { NotesPage, type NotesPageInjected } from './NotesPage.tsx'
-import { NoteTab, type NoteTabInjected } from './NoteTab.tsx'
+import { NoteTab, NoteTabTitle, type NoteTabInjected, type NoteTabTitleInjected } from './NoteTab.tsx'
 import { registerTalk } from './talk-slots.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -32,9 +32,12 @@ export const inject = ['mdEditor', 'slots', 'locale', 'resources', 'sidebarRight
 export function apply(ctx: Context): void {
   const library = new Library(noteApi)
   const documents = new OpenDocuments(path => openNoteIo(path, library.refresh))
+  const noteAt = (address: string): NoteAddress | undefined => parseNoteAddress(address, library.getSnapshot().list)
   /** Set while the notes page is part of this dsh. */
   let openPage: ((path: string) => void) | undefined
 
+  // Which files are notes of the user's is known for sure once the Host has said where these are.
+  void library.refresh()
   ctx.effect(() => addStyles(ID, css), 'agent-note: styles')
   ctx.effect(() => saveOnLeave(documents), 'agent-note: save on leave')
   // The editor speaks through the same `t`, so it can say "note" where it would say "file".
@@ -50,8 +53,8 @@ export function apply(ctx: Context): void {
     id: ID,
     kind: 'agent-note',
     patterns: ['*.md'],
-    canOpen: address => parseNoteAddress(address) !== undefined,
-    title: address => parseNoteAddress(address)?.name ?? '',
+    canOpen: address => noteAt(address) !== undefined,
+    title: address => noteAt(address)?.name ?? '',
   }), 'agent-note: tab type')
 
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
@@ -60,13 +63,21 @@ export function apply(ctx: Context): void {
     locale: NS,
     inject: (): NoteTabInjected => ({
       documents,
+      library,
+      noteAt,
       picturesOf: notePictures,
       locate: noteApi.locate,
       margins: noteApi,
       openPage: () => openPage,
-      hooks: { talk },
+      hooks: { library, talk },
     }),
   }, NoteTab))
+  ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab.title',
+    key: ID,
+    locale: NS,
+    inject: (): NoteTabTitleInjected => ({ noteAt, refresh: library.refresh, hooks: { library } }),
+  }, NoteTabTitle))
 
   // A dsh without the main layout still gets the tab.
   ctx.inject(['layout'], (ctx) => {

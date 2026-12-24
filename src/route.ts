@@ -43,7 +43,7 @@ export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: 
         const scope = await ctx.workspaceFiles.scopeOf(session as SessionId)
         if (scope === undefined) throw new Refusal(404, 'NO_SESSION', `no session "${session}"`)
         await library.remember(scope.workspaceRoot)
-        return { path: ctx.fs.processPath(await ctx.fs.resolve(path, { cwd: scope.workspaceRoot })) }
+        return { path: await library.whereIs(path, scope.workspaceRoot) }
       }
       default: throw new Refusal(404, 'NO_ENDPOINT', `nothing at "${endpoint}"`)
     }

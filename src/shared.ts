@@ -51,11 +51,17 @@ export interface NoteRow {
 export interface NoteList {
   /** Absolute path of the user's library; new notes are created below it. */
   readonly library: string
+  /** The same as dsh has it, which may lead there through a link. */
+  readonly libraryLink: string
   readonly folders: readonly string[]
   /** Workspaces whose agents keep notes. */
   readonly workspaces: readonly { readonly root: string; readonly title: string }[]
   readonly notes: readonly NoteRow[]
-  /** Notes and folders that were moved lately, whoever did that, the first one first. A page finds the note it shows again by them. */
+  /**
+   * Notes and folders that were moved lately, whoever did that, and where each of them is by now. A page finds the note it
+   * shows again by them. What is in a folder comes before the folder, as more is known of it, and where there is a note
+   * now, none of them starts.
+   */
   readonly moved: readonly Moved[]
 }
 

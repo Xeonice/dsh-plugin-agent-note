@@ -9,7 +9,7 @@ import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Glyph, Message, failureText, useDocument, type OpenDocuments, type Pictures } from 'dsh-plugin-md-editor/client'
 import { MINE, newNotePath, type NoteChange, type NoteList, type NoteRow } from '../shared.ts'
-import { dropBegun, isBegun, moveBegun, movedTo, movesIn, unwritten } from './begun.ts'
+import { dropBegun, isBegun, unwritten, whereIn } from './begun.ts'
 import { FolderList } from './FolderList.tsx'
 import {
   AGENTS, TRASH, folderOf, folderView, groupByDate, inView, isInTrash, isMine, viewFor, type Library, type NoteGroup, type Selection, type SelectionStore,
@@ -17,6 +17,7 @@ import {
 } from './library.ts'
 import type { NoteApi } from './io.ts'
 import { ListPane, type Crossing } from './ListPane.tsx'
+import { useMoves } from './moves.ts'
 import { NoteView } from './NoteView.tsx'
 import type { TalkSource } from './talk.ts'
 import { talkingOnPage } from './talking.tsx'
@@ -52,18 +53,19 @@ export function NotesPage({ documents, picturesOf, library, select, margins, loc
   const [menu, setMenu] = useState<{ readonly row: NoteRow; readonly x: number; readonly y: number; readonly inHeader?: boolean }>()
   const [question, setQuestion] = useState<Question>()
   const [toast, setToast] = useState<{ readonly text: string; readonly undo?: () => void; readonly failed?: boolean; readonly id: number }>()
-  const document = useDocument(documents, path)
+  const isFresh = useMoves(list, talk, { documents, library, margins })
+  // What the user has begun can still be with the path the note had before, and only the list knows about that. A note the
+  // user comes for is not shown before that is with it.
+  const isSought = isAsked === true && !isFresh && error === undefined
+  // Nothing else reads the list for as long as the Host is not heard from.
+  useEffect(() => { if (isSought) void library.refresh() }, [isSought, library])
+  const document = useDocument(documents, isSought ? undefined : path)
   // The document stays the same when its file goes somewhere else, and so does all that shows it.
   const pictures = useMemo(() => {
     if (document === undefined || path === undefined) return undefined
     let last = path
     return picturesOf(() => last = documents.pathOf(document) ?? last)
   }, [document, documents, picturesOf])
-
-  useEffect(() => margins.follow(() => {
-    // The list says where files have gone, and those that are open are looked for there.
-    void library.refresh().then(() => { documents.syncAll() })
-  }), [documents, library, margins])
 
   /** What is shown by the time a change is done. */
   const now = useRef({ view, path })
@@ -73,11 +75,8 @@ export function NotesPage({ documents, picturesOf, library, select, margins, loc
   const isTight = useIsNarrower(page, ALL_THREE)
 
   const searching = query.trim() !== ''
-  /** The list may be one from when the user was here last. Where something was taken from by then, there may be another note now. */
-  const known = useRef(list)
-  const isFresh = list !== known.current
   /** Where the open note is by now. Agents move notes as well, and so does another page. */
-  const here = useMemo(() => path === undefined || list === undefined || !isFresh ? path : movesIn(list).reduce((path, { from, to }) => movedTo(path, from, to), path), [isFresh, list, path])
+  const here = useMemo(() => path === undefined || list === undefined || !isFresh ? path : whereIn(list, path), [isFresh, list, path])
   // A new note is one as long as the user is there, or has begun something beside it or said something about it.
   const notes = useMemo(() => {
     const listed = list?.notes ?? []
@@ -87,19 +86,11 @@ export function NotesPage({ documents, picturesOf, library, select, margins, loc
     // Right after the page has loaded, nothing is known yet of what was said about them.
     if (talk !== undefined) for (const row of news.values()) if (!notes.includes(row)) unwritten.put(row.path, undefined)
   }, [news, notes, talk])
-  /** Take along what the user has begun in notes that are elsewhere now, and beside them. */
-  const follow = (from: string, to: string): void => {
-    moveBegun(from, to)
-    talk?.move(from, to)
-    // What is typed into a note that somebody else deletes is not for the trash.
-    if (!isInTrash(from) && !isInTrash(to)) documents.move(path => movedTo(path, from, to))
-  }
-  /** Forget it with the notes. */
+  /** Forget what the user has begun beside a note with it. */
   const forget = (path: string): void => {
     dropBegun(path)
     talk?.drop(path)
   }
-  useLayoutEffect(() => { if (list !== undefined && isFresh) for (const { from, to } of movesIn(list)) follow(from, to) }, [list])
 
   const shown = searching ? (found ?? []).filter(row => (row.deletedAt !== undefined) === (view === TRASH)) : notes.filter(row => inView(row, view))
   const current = notes.find(row => row.path === path)
@@ -114,11 +105,12 @@ export function NotesPage({ documents, picturesOf, library, select, margins, loc
   // The open list can go away behind the page: a folder renamed on disk, a workspace that was deleted.
   const isListed = list === undefined || [MINE, AGENTS, TRASH, ...list.folders.map(folderView), ...list.workspaces.map(({ root }) => root)].includes(view)
   useEffect(() => {
-    if (isListed) return
+    // What was in it is looked for once the list has been read, as the user may have been somewhere else until now.
+    if (isListed || !isFresh) return
     // The user goes on in a note that is not there any more, or not yet. What they have typed is nowhere else.
     const stays = isElsewhere || isNews || document?.dirty === true
     select({ view: isMine(view) ? MINE : AGENTS, ...!stays && { path: undefined } })
-  }, [document, isElsewhere, isListed, isNews, select, view])
+  }, [document, isElsewhere, isFresh, isListed, isNews, select, view])
 
   // Something is always open beside the list, as long as there is anything to open.
   const first = ordered[0]?.path
@@ -400,7 +392,7 @@ export function NotesPage({ documents, picturesOf, library, select, margins, loc
         {searching ? found === undefined ? '' : t('list.noResults', { query: query.trim() }) : t(isMine(view) || view === TRASH ? 'list.empty' : 'view.agentsHint')}
       </ListPane>
       <div className="agent-notes-note" ref={beside}>
-        {document === undefined || pictures === undefined ? <Message>{path === undefined && t('note.none')}</Message> : (
+        {document === undefined || pictures === undefined ? <Message>{path === undefined ? t('note.none') : isSought && t('file.loading')}</Message> : (
           <NoteView
             key={document.id}
             path={path!}

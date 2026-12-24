@@ -350,7 +350,7 @@ test('what goes on over a note is known by its path, also after it was moved', (
   const { chosen, followed, sends } = talk
   chosen.choose('/lib/Work/a.md', undefined, { session: 's' })
   talk.follow('/lib/Work/a.md', 's')
-  talk.move('/lib/Work', '/lib/Done')
+  talk.move(path => path.replace('/lib/Work/', '/lib/Done/'))
   assert.deepEqual([chosen.targetOf('/lib/Work/a.md', undefined), chosen.targetOf('/lib/Done/a.md', undefined), followed.of('/lib/Done/a.md')], [undefined, { session: 's' }, ['s']])
   sends.put('/a.md', { isGoing: true })
   assert.deepEqual([sends.of('/a.md'), sends.of('/b.md')], [{ isGoing: true }, undefined])
@@ -395,7 +395,7 @@ test('a message on its way knows where its note has gone, and nothing else is se
   const { talk } = dsh([])
   const sending = talk.begin('/lib/Work/a.md')!
   assert.equal(talk.begin('/lib/Work/a.md'), undefined)
-  talk.move('/lib/Work', '/lib/Done')
+  talk.move(path => path.replace('/lib/Work/', '/lib/Done/'))
   assert.deepEqual([sending.path, talk.begin('/lib/Done/a.md'), talk.isAbout('/lib/Done/a.md'), talk.isAbout('/lib/Work/a.md')], ['/lib/Done/a.md', undefined, true, false])
   talk.finish(sending, 'no answer')
   assert.deepEqual([...talk.sends.getSnapshot()], [['/lib/Done/a.md', { isGoing: false, failure: 'no answer' }]])

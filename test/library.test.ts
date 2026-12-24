@@ -1,9 +1,10 @@
 /** Note management through the page API, over real HTTP and real files. */
 import assert from 'node:assert/strict'
-import { chmod, mkdir, readFile, readdir, stat, symlink, utimes, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { chmod, mkdir, readFile, readdir, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, relative } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { whereIn } from '../src/client/begun.ts'
 import { NoteLibrary } from '../src/library.ts'
 import { MINE, type NoteChange, type NoteList } from '../src/shared.ts'
 import { setup } from './host.ts'
@@ -294,15 +295,16 @@ test('a page is told where notes went, whoever moved them', async () => {
   await session('s').manage('move', { path, folder: 'Work' })
   assert.deepEqual(await moves(), ['a.md > Work/a.md'])
   await change({ kind: 'renameFolder', folder: 'Work', name: 'Done' })
-  assert.deepEqual(await moves(), ['a.md > Work/a.md', 'Work > Done'])
+  assert.deepEqual(await moves(), ['a.md > Done/a.md', 'Work > Done'])
+  // What has left the folder is not with the others in it any more. It comes first, as a page goes through them in this order.
   const { path: trashed } = await change({ kind: 'trash', path: join(library, 'Done/a.md') })
-  assert.deepEqual((await moves()).at(-1), 'Done/a.md > .trash/Done/a.md')
+  assert.deepEqual(await moves(), ['Work/a.md > .trash/Done/a.md', 'Done/a.md > .trash/Done/a.md', 'a.md > .trash/Done/a.md', 'Work > Done'])
   // It is back, so nobody has to look for it any more.
   await change({ kind: 'restore', path: trashed! })
-  assert.deepEqual(await moves(), ['a.md > Work/a.md', 'Work > Done', '.trash/Done/a.md > Done/a.md'])
+  assert.deepEqual(await moves(), ['.trash/Done/a.md > Done/a.md', 'Work/a.md > Done/a.md', 'a.md > Done/a.md', 'Work > Done'])
   // Another folder of that name is there now, and new notes in it do not go after the first one.
   await change({ kind: 'createFolder', name: 'Work' })
-  assert.deepEqual(await moves(), ['a.md > Done/a.md', '.trash/Done/a.md > Done/a.md'])
+  assert.deepEqual(await moves(), ['.trash/Done/a.md > Done/a.md', 'Work/a.md > Done/a.md', 'a.md > Done/a.md'])
   await change({ kind: 'renameFolder', folder: 'Work', name: 'Old' })
   // A folder is there again as well once a note is back in it.
   const path2 = await note('Done/b.md', '# B')
@@ -310,6 +312,233 @@ test('a page is told where notes went, whoever moved them', async () => {
   await change({ kind: 'renameFolder', folder: 'Done', name: 'Later' })
   await change({ kind: 'restore', path: other! })
   assert.deepEqual((await moves()).filter(move => move.startsWith('Done >')), [])
+})
+
+test('an address from long ago leads to where the note is now', async () => {
+  const { change, ok, note, session, library, root } = await pages()
+  await session('a').write('plan', '# Plan')
+  const at = async (path: string): Promise<string | undefined> => (await ok('GET', `/locate?session=a&path=${encodeURIComponent(path)}`)).path
+  const path = await note('a.md', '# A')
+  assert.equal(await at(path), path)
+  await change({ kind: 'createFolder', name: 'Work' })
+  await change({ kind: 'move', path, folder: 'Work' })
+  await change({ kind: 'renameFolder', folder: 'Work', name: 'Done' })
+  assert.equal(await at(path), join(library, 'Done/a.md'))
+  assert.equal(await at(join(library, 'Work/a.md')), join(library, 'Done/a.md'))
+  const { path: trashed } = await change({ kind: 'trash', path: join(library, 'Done/a.md') })
+  assert.equal(await at(path), trashed)
+  await change({ kind: 'restore', path: trashed! })
+  assert.equal(await at(path), join(library, 'Done/a.md'))
+  // Another one is there now, whoever has written it.
+  await writeFile(path, '# Another')
+  assert.equal(await at(path), path)
+  // An agent's note can go into the library, also when it is named from the root of the workspace.
+  const { path: kept } = await change({ kind: 'move', path: join(root, '.dsh/notes/plan.md'), folder: '' })
+  assert.equal(await at('.dsh/notes/plan.md'), kept)
+  assert.equal(await at('.dsh/notes/never.md'), join(root, '.dsh/notes/never.md'))
+})
+
+test('an address in a folder that was renamed still leads to the note once another folder has the name', async () => {
+  // It is back because the user makes one, because a note that was in it is restored, or because an agent makes one.
+  for (const again of ['made', 'restored', 'by an agent'] as const) {
+    const { change, ok, note, session, library } = await pages()
+    const at = async (path: string): Promise<string> => relative(library, (await ok('GET', `/locate?session=a&path=${encodeURIComponent(join(library, path))}`)).path!)
+    await session('a').write('plan', '# Plan')
+    await change({ kind: 'createFolder', name: 'Work' })
+    await note('Work/a.md', '# A')
+    await note('Work/b.md', '# B')
+    const { path: trashed } = await change({ kind: 'trash', path: join(library, 'Work/a.md') })
+    await change({ kind: 'renameFolder', folder: 'Work', name: 'Projects' })
+    assert.equal(await at('Work/b.md'), 'Projects/b.md', again)
+    if (again === 'made') await change({ kind: 'createFolder', name: 'Work' })
+    if (again === 'restored') await change({ kind: 'restore', path: trashed! })
+    if (again === 'by an agent') await session('a').manage('create_folder', { name: 'Work' })
+    assert.equal(await at('Work/b.md'), 'Projects/b.md', again)
+    // What is new in there is what an address to it means.
+    await session('a').manage('move', { path: await note('b.md', '# Another'), folder: 'Work' })
+    assert.equal(await at('Work/b.md'), 'Work/b.md', again)
+    // The first one can go on from where it is.
+    await change({ kind: 'renameFolder', folder: 'Projects', name: 'Archive' })
+    assert.deepEqual([await at('Projects/b.md'), await at('Work/b.md')], ['Archive/b.md', 'Work/b.md'], again)
+  }
+})
+
+test('an address leads to a note that has left its folder, whatever becomes of the folder', async () => {
+  for (const kind of ['move', 'trash'] as const) for (const again of ['made', 'renamed back'] as const) {
+    const { change, ok, session, library, root } = await pages()
+    const at = async (): Promise<string> => relative(library, (await ok('GET', '/locate?session=a&path=.dsh/notes/plan.md')).path!)
+    await session('a').write('plan', '# Plan')
+    for (const name of ['Work', 'Other']) await change({ kind: 'createFolder', name })
+    const { path } = await change({ kind: 'move', path: join(root, '.dsh/notes/plan.md'), folder: 'Work' })
+    await change(kind === 'move' ? { kind, path: path!, folder: 'Other' } : { kind, path: path! })
+    const there = kind === 'move' ? 'Other/plan.md' : '.trash/Work/plan.md'
+    await change({ kind: 'renameFolder', folder: 'Work', name: 'Old' })
+    assert.equal(await at(), there)
+    await change(again === 'made' ? { kind: 'createFolder', name: 'Work' } : { kind: 'renameFolder', folder: 'Old', name: 'Work' })
+    assert.equal(await at(), there, `${kind}, ${again}`)
+  }
+})
+
+test('an address leads to a note whose folder another program has given a name for a while', async () => {
+  for (const name of ['Projects', 'work']) {
+    const { change, ok, session, library, root } = await pages()
+    const at = async (): Promise<string> => relative(library, (await ok('GET', '/locate?session=a&path=.dsh/notes/plan.md')).path!)
+    await session('a').write('plan', '# Plan')
+    await change({ kind: 'createFolder', name: 'Work' })
+    await change({ kind: 'move', path: join(root, '.dsh/notes/plan.md'), folder: 'Work' })
+    await rename(join(library, 'Work'), join(library, name))
+    await change({ kind: 'renameFolder', folder: name, name: 'Work' })
+    assert.equal(await at(), 'Work/plan.md', name)
+  }
+})
+
+test('to rename a folder with many notes takes no longer, and no address is forgotten for it', async () => {
+  const { change, list, ok, note, library } = await pages()
+  const at = async (path: string): Promise<string> => relative(library, (await ok('GET', `/locate?session=a&path=${encodeURIComponent(join(library, path))}`)).path!)
+  await change({ kind: 'trash', path: await note('x.md', '# X') })
+  await change({ kind: 'createFolder', name: '0' })
+  await Promise.all(Array.from({ length: 300 }, (_, index) => writeFile(join(library, '0', `${index}.md`), `# ${index}`)))
+  const start = performance.now()
+  for (const index of [0, 1, 2, 3, 4]) await change({ kind: 'renameFolder', folder: `${index}`, name: `${index + 1}` })
+  // One entry for each name the folder has had, and none for the notes in it. With those, each time took seconds.
+  assert.equal((await list()).moved.length, 6)
+  assert.ok(performance.now() - start < 3000)
+  assert.deepEqual([await at('x.md'), await at('0/7.md'), await at('3/299.md')], ['.trash/x.md', '5/7.md', '5/299.md'])
+  // Other folders get the name, and it is said of each note where it is.
+  await change({ kind: 'createFolder', name: '0' })
+  assert.deepEqual([await at('x.md'), await at('0/7.md'), await at('3/299.md')], ['.trash/x.md', '5/7.md', '5/299.md'])
+})
+
+test('an address leads to its note also when the folder has its name in another case', async (t) => {
+  const { change, ok, list, note, library } = await pages()
+  await change({ kind: 'createFolder', name: 'work' })
+  // To other disks these are two folders.
+  if (await stat(join(library, 'WORK')).catch(() => undefined) === undefined) return t.skip('this disk tells them apart')
+  const at = async (path: string): Promise<string> => relative(library, (await ok('GET', `/locate?session=a&path=${encodeURIComponent(join(library, path))}`)).path!)
+  await change({ kind: 'createFolder', name: 'Other' })
+  const [a, b] = [await note('work/a.md', '# A'), await note('work/b.md', '# B'), await note('work/c.md', '# C')]
+  await change({ kind: 'trash', path: a! })
+  await change({ kind: 'move', path: b!, folder: 'Other' })
+  await change({ kind: 'renameFolder', folder: 'work', name: 'Work' })
+  assert.deepEqual([await at('work/a.md'), await at('work/b.md'), await at('work/c.md')], ['.trash/work/a.md', 'Other/b.md', 'Work/c.md'])
+  // What a change answers is what the list says, although the trash has the folder by its first name.
+  const listed = async (path: string | undefined): Promise<boolean> => (await list()).notes.some(note => note.path === path)
+  const { path: trashed } = await change({ kind: 'trash', path: join(library, 'Work/c.md') })
+  assert.ok(await listed(trashed), trashed)
+  const { path: back } = await change({ kind: 'restore', path: trashed! })
+  assert.ok(await listed(back), back)
+  assert.equal(await at('work/c.md'), 'Work/c.md')
+})
+
+test('an address does not lead to another note that has come to where its own one is gone for good', async () => {
+  for (const gone of ['purged', 'deleted by another program'] as const) {
+    const { change, ok, note, session, library, root } = await pages()
+    const at = async (): Promise<string> => relative(library, (await ok('GET', '/locate?session=a&path=.dsh/notes/plan.md')).path!)
+    const plan = join(root, '.dsh/notes/plan.md')
+    await session('a').write('plan', '# First')
+    const { path } = await change({ kind: 'move', path: plan, folder: '' })
+    assert.equal(await at(), 'plan.md')
+    if (gone === 'purged') await change({ kind: 'purge', paths: [(await change({ kind: 'trash', path: path! })).path!] })
+    else await rm(path!)
+    // One of the same name goes there, as agents of several projects have them.
+    await change({ kind: 'createFolder', name: 'Work' })
+    await note('Work/plan.md', '# Second')
+    const { path: second } = await change({ kind: 'move', path: join(library, 'Work/plan.md'), folder: '' })
+    assert.equal(second, path, gone)
+    await assert.rejects(stat(join(library, await at())), gone)
+    const { path: trashed } = await change({ kind: 'trash', path: second! })
+    await assert.rejects(stat(join(library, await at())), gone)
+    await change({ kind: 'restore', path: trashed! })
+    await assert.rejects(stat(join(library, await at())), gone)
+  }
+})
+
+test('a folder another program has made does not get in the way of older addresses', async () => {
+  const { change, list, ok, note, library } = await pages()
+  const at = async (path: string): Promise<string> => relative(library, (await ok('GET', `/locate?session=a&path=${encodeURIComponent(join(library, path))}`)).path!)
+  const inList = async (path: string): Promise<string> => relative(library, whereIn(await list(), join(library, path)))
+  // In a folder: the one in it had another name, which is used again, before the outer one gets another name.
+  await mkdir(join(library, 'Work/Sub'), { recursive: true })
+  await note('Work/Sub/m.md', '# M')
+  await change({ kind: 'renameFolder', folder: 'Work/Sub', name: 'Sub2' })
+  await mkdir(join(library, 'Work/Sub'))
+  await writeFile(join(library, 'Work/Sub/n.md'), '# N')
+  assert.deepEqual([await at('Work/Sub/m.md'), await inList('Work/Sub/m.md'), await at('Work/Sub/n.md')], ['Work/Sub2/m.md', 'Work/Sub2/m.md', 'Work/Sub/n.md'])
+  await change({ kind: 'renameFolder', folder: 'Work', name: 'Old' })
+  assert.deepEqual([await at('Work/Sub/m.md'), await inList('Work/Sub/m.md'), await at('Work/Sub/n.md')], ['Old/Sub2/m.md', 'Old/Sub2/m.md', 'Old/Sub/n.md'])
+  // Into it: a note goes to a folder in one that has the first name of the folder it comes from.
+  await note('Old/a.md', '# A')
+  await note('Old/b.md', '# B')
+  await mkdir(join(library, 'Work/2026'), { recursive: true })
+  await change({ kind: 'move', path: join(library, 'Old/a.md'), folder: 'Work/2026' })
+  assert.deepEqual([await at('Work/a.md'), await at('Old/a.md'), await at('Work/b.md')], ['Work/2026/a.md', 'Work/2026/a.md', 'Old/b.md'])
+  // Beside it: a page knows as well where the others of the folder are.
+  await change({ kind: 'renameFolder', folder: 'Old', name: 'Older' })
+  await mkdir(join(library, 'Old'))
+  await writeFile(join(library, 'Old/new.md'), '# New')
+  assert.deepEqual([await at('Old/b.md'), await inList('Old/b.md'), await inList('Old/new.md')], ['Older/b.md', 'Older/b.md', 'Old/new.md'])
+})
+
+test('what 0.3.0 has put down of moves is understood', async () => {
+  const { change, list, ok, library, ctx } = await pages()
+  const path = (name: string): string => join(library, name)
+  const at = async (name: string): Promise<string> => relative(library, (await ok('GET', `/locate?session=a&path=${encodeURIComponent(path(name))}`)).path!)
+  for (const name of ['Done/a.md', 'Pro/b.md', 'Done/c.md']) {
+    await mkdir(dirname(path(name)), { recursive: true })
+    await writeFile(path(name), `# ${name}`)
+  }
+  const state = join(process.env.DSH_HOME!, 'state/dsh-plugin-agent-note/index.json')
+  await mkdir(dirname(state), { recursive: true })
+  // Each move as it was made, the first one first: into a folder that was renamed then, and out of it after that.
+  const moved = [['a.md', 'Work/a.md'], ['Work', 'Done'], ['Done/b.md', 'Pro/b.md']].map(([from, to]) => ({ from: path(from!), to: path(to!) }))
+  const old = { pinned: [], roots: [], opened: [], moved }
+  await writeFile(state, JSON.stringify(old))
+  const places = async (): Promise<string[]> => Promise.all(['a.md', 'Work/a.md', 'Work/b.md', 'Done/b.md', 'Work/c.md'].map(at))
+  assert.deepEqual(await places(), ['Done/a.md', 'Done/a.md', 'Pro/b.md', 'Pro/b.md', 'Done/c.md'])
+  assert.deepEqual((await new NoteLibrary(ctx).list()).moved, (await list()).moved)
+  // From the next change on it has the new form, unless that version writes to it once more, which drops the mark.
+  await change({ kind: 'move', path: path('Done/c.md'), folder: '' })
+  assert.deepEqual(await places(), ['Done/a.md', 'Done/a.md', 'Pro/b.md', 'Pro/b.md', 'c.md'])
+  const { form, ...now } = JSON.parse(await readFile(state, 'utf8')) as typeof old & { form: unknown }
+  assert.ok(form)
+  await rename(path('Done'), path('Later'))
+  await writeFile(state, JSON.stringify({ ...now, moved: [...now.moved, { from: path('Done'), to: path('Later') }] }))
+  assert.deepEqual(await places(), ['Later/a.md', 'Later/a.md', 'Pro/b.md', 'Pro/b.md', 'c.md'])
+})
+
+test('a note that is gone for good is not brought back, and neither is its folder', async () => {
+  const { call, change, list, note, library } = await pages()
+  await change({ kind: 'createFolder', name: 'Work' })
+  const { path } = await change({ kind: 'trash', path: await note('Work/a.md', '# A') })
+  await change({ kind: 'deleteFolder', folder: 'Work' })
+  await change({ kind: 'purge', paths: [path!] })
+  assert.notEqual((await call('POST', '/change', { kind: 'restore', path })).status, 200)
+  assert.deepEqual((await list()).folders, [])
+  await assert.rejects(stat(join(library, 'Work')))
+})
+
+test('a page is told where the library is, and by which path dsh has it', async () => {
+  const { base, ctx } = await pages()
+  const [home, link] = [join(base, 'elsewhere'), join(base, 'link')]
+  await mkdir(home)
+  await symlink(home, link)
+  process.env.DSH_HOME = link
+  const { library, libraryLink } = await new NoteLibrary(ctx).list()
+  assert.deepEqual([library, libraryLink], [home, link].map(home => join(home, 'data/dsh-plugin-agent-note/notes')))
+})
+
+test('an address by a link to the library leads to a note that has left its folder', async () => {
+  const { base, ctx, root } = await pages()
+  await mkdir(join(base, 'elsewhere'))
+  await symlink(join(base, 'elsewhere'), join(base, 'link'))
+  process.env.DSH_HOME = join(base, 'link')
+  const library = new NoteLibrary(ctx)
+  const { libraryLink } = await library.list()
+  await library.change({ kind: 'createFolder', name: 'Work' })
+  await writeFile(join(library.root, 'Work/a.md'), '# A')
+  const { path } = await library.change({ kind: 'move', path: join(library.root, 'Work/a.md'), folder: '' })
+  await library.change({ kind: 'deleteFolder', folder: 'Work' })
+  assert.equal(await library.whereIs(join(libraryLink, 'Work/a.md'), root), path)
 })
 
 test('where a note went is known after dsh was started again, and as soon as it is gone from where it was', async () => {
