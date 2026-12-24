@@ -1,8 +1,9 @@
 /**
  * The message box over a note. It is one line to write to an agent in, with what the user has picked for it from the
- * note. Above that it says what the agent is doing, or what it has answered, and all of the conversation on demand.
+ * note. Above that it says what the agent is doing, or what it has answered, and all of the conversation once something
+ * is sent, or on demand.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import {
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconPlusOutlineRegular, IconQuoteOutlineRegular,
   IconRightUpOutlineRegular, IconStopFillRegular,
@@ -15,8 +16,9 @@ import { useWaiting, type ConversationOver } from './Conversation.tsx'
 import { COMMENT, SEND } from './icons.tsx'
 import type { Translate } from './locales.ts'
 import { lastOf, outboundFor } from './message.ts'
+import { Grip, Movable } from './Movable.tsx'
 import { PICTURES, addressOf, pictureOf } from './picture.ts'
-import { isThere, isWithoutTools, rootOf, targetFor, workspaceFor, type Talk, type Target } from './talk.ts'
+import { isThere, isWithoutTools, rootOf, targetFor, waitingIn, workspaceFor, type Talk, type Target } from './talk.ts'
 import { talkFailure } from './talk-failure.ts'
 import { TargetMenu } from './TargetMenu.tsx'
 
@@ -68,6 +70,10 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
   const { quotes, pictures, without } = useSyncExternalStore(enclosed.subscribe, () => enclosed.of(path))
   const [text, setText] = useState(() => begun.get(path) ?? '')
   const [isWanted, setIsWanted] = useState(false)
+  /** Whether the user has closed the box since they have pressed send. */
+  const isClosed = useRef(false)
+  /** What was sent last, until the user has closed the box over it, or turned to another conversation. */
+  const [latest, setLatest] = useState<{ readonly to: string }>()
   /** The user wants to send something before they have answered the agent. */
   const [isEarly, setIsEarly] = useState(false)
   /** What did not work out besides sending. That goes on without it. */
@@ -100,7 +106,8 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
 
   useEffect(() => { talk.chosen.settle(path, last) }, [last, path, talk])
   // Another one that is only chosen has nothing to do with the note before it is sent something.
-  const isAtWork = isRunning && session !== undefined && about.includes(session)
+  // While it is being sent something, that decides how it is shown.
+  const isAtWork = isRunning && !isSending && session !== undefined && about.includes(session)
   useEffect(() => { if (isAtWork) talk.follow(path, session) }, [isAtWork, path, session, talk])
   // Beside a note without a file there is no place to keep that in yet.
   const news = hasFile && !isSending && session !== undefined && session !== last && talk.chosen.isSent(path, session) ? session : undefined
@@ -108,21 +115,6 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
   useEffect(() => { setIsEarly(false) }, [waiting])
   // What was sent is no longer there to write on, also when the page has shown another note meanwhile.
   useEffect(() => { if (!isSending) setText(begun.get(path) ?? '') }, [isSending, path])
-
-  // The last lines of the note can be scrolled up to where they are not behind the box.
-  useLayoutEffect(() => {
-    const { current } = box
-    const note = current?.parentElement
-    if (current === null || !note) return
-    const look = (): void => { note.style.setProperty('--agent-note-box', `${current.offsetHeight}px`) }
-    const observer = new ResizeObserver(look)
-    observer.observe(current)
-    look()
-    return () => {
-      observer.disconnect()
-      note.style.removeProperty('--agent-note-box')
-    }
-  }, [])
 
   const focus = (): void => { field.current?.focus() }
   const say = (text: string): void => {
@@ -136,6 +128,7 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
   }
   const pick = (next: Target): void => {
     talk.chosen.choose(path, last, next)
+    setLatest(undefined)
     calm()
     focus()
   }
@@ -145,6 +138,8 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
   }
   const close = (): void => {
     setIsWanted(false)
+    setLatest(undefined)
+    isClosed.current = true
     // The user has seen what it said.
     if (session !== undefined && !isRunning) talk.unfollow(path, session)
     focus()
@@ -184,6 +179,9 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
     }
     const note = talk.begin(path)
     if (note === undefined) return
+    isClosed.current = false
+    // It is not open without a conversation, and does not open by itself as soon as there is one.
+    if (session === undefined) setIsWanted(false)
     setProblem(undefined)
     let failure: string | undefined
     try {
@@ -207,6 +205,9 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
       enclosed.sent(note.path, { quotes, pictures })
       talk.chosen.sentTo(note.path, last, sent)
       talk.follow(note.path, sent)
+      setLatest({ to: sent })
+      // A question that is there by now can have a field, which would take the focus from what the user is writing.
+      if (!isClosed.current && waitingIn(talk.pending.getSnapshot().get(sent)) === undefined) setIsWanted(true)
       await onSent(sent, lastOf(going), () => note.path)
     } catch (cause: unknown) {
       failure = talkFailure(cause, t)
@@ -261,8 +262,7 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
   const stops = isBusy && !isSending && text.trim() === '' && pictures.length === 0
   const failure = problem ?? (state?.isGoing === false ? state.failure : undefined)
   return (
-    <>
-      <i className="agent-note-fade" />
+    <Movable box={box}>
       <section
         ref={box}
         className="agent-note-box"
@@ -288,7 +288,7 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
             <button type="button" className="md-editor-icon" title={t('box.close')} aria-label={t('box.close')} onClick={close}><IconChevronDownOutlineRegular size={16} /></button>
           </header>
         )}
-        {(isOpen || isFollowed) && conversation({ path, session, isOpen, onOpen: () => { setIsWanted(true); focus() }, onPage: () => { onOpen(session) }, onDismiss: () => { dismiss(session) } })}
+        {(isOpen || isFollowed) && conversation({ path, session, isOpen, latest: latest?.to === session ? latest : undefined, onOpen: () => { setIsWanted(true); focus() }, onPage: () => { onOpen(session) }, onDismiss: () => { dismiss(session) } })}
         {failure !== undefined && <p role="alert">{failure}</p>}
         {isEarly && waiting !== undefined && <p role="status">{t('box.tooEarly')}</p>}
         {isInVain && (
@@ -366,8 +366,9 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
             if (files.length > 0) add(files)
           }}
         />
+        <Grip box={box} t={t} />
       </section>
-    </>
+    </Movable>
   )
 }
 

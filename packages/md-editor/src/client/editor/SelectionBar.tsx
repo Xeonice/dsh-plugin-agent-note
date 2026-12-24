@@ -63,15 +63,19 @@ export function SelectionBar({ editor, actions, label }: { editor: Editor; actio
     const { from, to } = selectedIn(editor.state.selection)
     const [start, end] = [editor.view.coordsAtPos(from), editor.view.coordsAtPos(to, -1)]
     const [frame, room, size] = [element.offsetParent!.getBoundingClientRect(), scroller.getBoundingClientRect(), element.getBoundingClientRect()]
-    const bottom = room.bottom - coveredIn(scroller)
+    const covered = coveredIn(scroller)
+    const bottom = room.bottom - covered.bottom
     // Above the first line, or below the last one where there is no room for that.
     const above = start.top - size.height - GAP
-    const top = above >= room.top ? above : Math.max(room.top, Math.min(end.bottom + GAP, bottom - size.height - EDGE))
+    const top = above >= room.top + covered.top ? above : Math.max(room.top, Math.min(end.bottom + GAP, bottom - size.height - EDGE))
     const left = Math.min(start.left, room.right - size.width - EDGE)
     element.style.top = `${top - frame.top}px`
     element.style.left = `${Math.max(EDGE, left - frame.left)}px`
+    // What is laid over the text need not be as wide as that.
+    const isSeen = ({ left, top, bottom }: typeof start): boolean => scroller.contains(document.elementFromPoint(left, (top + bottom) / 2))
     // Of a selection that has been scrolled away there is nothing to do it to.
-    element.style.visibility = end.bottom < room.top || start.top > bottom ? 'hidden' : ''
+    const isAway = end.bottom < room.top + covered.top || start.top > bottom
+    element.style.visibility = isAway && !(isSeen(start) && isSeen(end)) ? 'hidden' : ''
   }, [editor, shown])
 
   if (shown === 0) return null

@@ -1,5 +1,5 @@
 /** The conversation in the message box over a note: one line of it, or all that dsh shows of it. */
-import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -20,6 +20,8 @@ interface Shown {
   readonly path: string
   /** All of it, and not only what was said last. */
   readonly isOpen: boolean
+  /** Another one for each message the user sends there. What comes of it is what they want to see. */
+  readonly latest: object | undefined
   readonly onOpen: () => void
   /** Show it where dsh shows conversations. */
   readonly onPage: () => void
@@ -70,7 +72,7 @@ export function HeldConversation(props: HeldProps) {
   return <Held key={props.session} {...props} />
 }
 
-function Held({ session, talk, renderSlot, SessionProvider, t, path, isOpen, onOpen, onPage, onDismiss }: HeldProps) {
+function Held({ session, talk, renderSlot, SessionProvider, t, path, isOpen, latest, onOpen, onPage, onDismiss }: HeldProps) {
   const waiting = useWaiting(talk, session)
   const [held, setHeld] = useState<SessionReference>()
   const [failure, setFailure] = useState<unknown>()
@@ -92,7 +94,7 @@ function Held({ session, talk, renderSlot, SessionProvider, t, path, isOpen, onO
   if (held === undefined) return undefined
   return (
     <SessionProvider session={held}>
-      {renderSlot('agent-note.conversation', { path, isOpen, onOpen, onPage, onDismiss, waiting })}
+      {renderSlot('agent-note.conversation', { path, isOpen, latest, onOpen, onPage, onDismiss, waiting })}
     </SessionProvider>
   )
 }
@@ -123,8 +125,18 @@ const BESIDE = [
 ].join()
 
 /** What dsh shows of a conversation, which it leaves to its host to find out how far that has come. The box has the message field. */
-function Whole({ useSession, renderFactorySlot, path, waiting, onPage, t }: ConversationProps) {
+function Whole({ useSession, renderFactorySlot, path, latest, waiting, onPage, t }: ConversationProps) {
   const isSettling = useSession(({ openState, running, promptAttempted }) => openState === 'loading' && !running && !promptAttempted)
+  const isThere = useSession(({ openState }) => openState === 'open')
+  const talk = useRef<HTMLDivElement>(null)
+  // dsh goes back to where the user was reading before.
+  useEffect(() => {
+    const scroller = talk.current?.querySelector('[data-conversation-scroll]')
+    if (latest === undefined || !isThere || !scroller) return
+    scroller.scrollTop = scroller.scrollHeight
+    // dsh goes on from there with what comes, once it knows. By the time the browser says so, there may be more already.
+    scroller.dispatchEvent(new Event('scroll'))
+  }, [isThere, latest])
   const divert = (event: MouseEvent): void => {
     const { target } = event
     if (!(target instanceof Element)) return
@@ -140,7 +152,7 @@ function Whole({ useSession, renderFactorySlot, path, waiting, onPage, t }: Conv
   return (
     <BesideNote value={path}>
       {waiting === 'there' && <button type="button" className="agent-note-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
-      <div className="agent-note-talk" onClickCapture={divert}>
+      <div ref={talk} className="agent-note-talk" onClickCapture={divert}>
         {renderFactorySlot('conversation.content', {
           variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
         }, { slots: { views: ChatView } })}

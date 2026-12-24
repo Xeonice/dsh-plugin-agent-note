@@ -58,7 +58,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     if (isOurs && event.dataTransfer?.types.includes('Files') === true) event.stopPropagation()
     return false
   }
-  const covered = (): number => coveredIn(editor.view.dom.parentElement!)
+  const covered = (): ReturnType<typeof coveredIn> => coveredIn(editor.view.dom.parentElement!)
   const choosePictures = pictures.add && ((): void => { chooser.current?.click() })
   const editor: Editor = useEditor({
     extensions: [
@@ -79,8 +79,8 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     editorProps: {
       attributes: { 'aria-label': t('editor.label') },
       // The line with the caret stays in view.
-      scrollThreshold: { top: 0, right: 0, left: 0, get bottom() { return covered() } },
-      scrollMargin: { top: 5, right: 5, left: 5, get bottom() { return Math.max(5, covered()) } },
+      scrollThreshold: { right: 0, left: 0, get top() { return covered().top }, get bottom() { return covered().bottom } },
+      scrollMargin: { right: 5, left: 5, get top() { return covered().top + 5 }, get bottom() { return Math.max(5, covered().bottom) } },
       // Pasted text is Markdown here. Shift-paste keeps it as it is.
       clipboardTextParser: (pasted, context, plain, view) => context.node(-1)?.type.spec.tableRole !== undefined ? inOneCell(pasted, view.state.schema)
         : plain ? undefined as unknown as Slice

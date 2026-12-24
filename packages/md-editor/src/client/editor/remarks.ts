@@ -137,13 +137,19 @@ export class Remarks {
     // Of a comment on text that is not there any more, the change that took it away is what can be seen.
     const change = id === undefined ? undefined : this.#removed.get(id) ?? id
     activateChange(editor, changes.some(({ id }) => id === change) ? change : undefined)
+    if (isShown && id !== undefined) this.elementOf(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
+  /** What is drawn at the place of a comment or of a change. */
+  elementOf(id: string): Element | undefined {
+    const { placed, changes } = this.#state
     const place = [...placed, ...changes].find(item => item.id === id)
-    if (!isShown || place === undefined || !('from' in place)) return
-    // What is drawn there. Between two blocks, the document itself only knows what they are both in.
-    const drawn = editor.view.dom.querySelector(`[data-comments~="${CSS.escape(place.id)}"], [data-change="${change}"]`)
-    const { node } = editor.view.domAtPos(place.from, 1)
-    const element = drawn ?? (node instanceof Element ? node : node.parentElement)
-    element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (this.#editor === undefined || place === undefined || !('from' in place)) return undefined
+    const { view } = this.#editor
+    const drawn = view.dom.querySelector(`[data-comments~="${CSS.escape(id)}"], [data-change="${CSS.escape(this.#removed.get(id) ?? id)}"]`)
+    // Between two blocks, the document itself only knows what they are both in.
+    const { node } = view.domAtPos(place.from, 1)
+    return drawn ?? (node instanceof Element ? node : node.parentElement) ?? undefined
   }
 
   /** The user has clicked into the text. */

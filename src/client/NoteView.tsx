@@ -12,7 +12,9 @@ import type { NoteApi } from './io.ts'
 import type { Translate } from './locales.ts'
 import { NewsBadge } from './ListPane.tsx'
 import { NoteMargin } from './margin.ts'
+import { clearOf } from './Movable.tsx'
 import type { OverNote } from './NoteBox.tsx'
+import { place } from './place.ts'
 import { SidePane, type Side } from './SidePane.tsx'
 import { TalkError, askersOf, type Talk } from './talk.ts'
 import { openFailure, talkFailure } from './talk-failure.ts'
@@ -112,6 +114,9 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
     }
     show(side)
   }
+
+  /** Bring something in the text into view. */
+  const point = (id: string): void => { clearOf(field.current?.closest('.agent-note-box'), remarks.elementOf(id), () => { remarks.activate(id, true) }) }
 
   const threads = margin?.threads
   const isBeside = side !== undefined
@@ -216,9 +221,10 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   }
   const source = margin?.source
   const isOpen = side !== undefined && !readOnly && margin !== undefined
+  const hasBox = !readOnly && talking !== undefined && 'box' in talking
   return (
     <div className="agent-note-view" data-side={isOpen ? side : undefined}>
-      <div className="agent-note-text">
+      <div className="agent-note-text" data-under={hasBox && place.getSnapshot().y === 1 || undefined}>
         <DocumentView
           document={document}
           pictures={pictures}
@@ -250,7 +256,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
             : <span className="agent-note-source">{t('note.source')}<button type="button" disabled={talking === undefined} onClick={() => { open(source.session) }}>{source.title}</button></span>}
           t={t}
         />
-        {!readOnly && phase === 'ready' && margin !== undefined && talking !== undefined && 'box' in talking && talking.box({
+        {hasBox && phase === 'ready' && margin !== undefined && talking.box({
           ...sending, hasFile, field,
           session: margin.session,
           askers: askersOf(margin.threads),
@@ -258,7 +264,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
           onSession: (session) => { store.change({ kind: 'link', session }).catch(() => {}) },
           onOpen: open,
           onComments: () => { onSide('comments') },
-          onPoint: (id) => { remarks.activate(id, true) },
+          onPoint: point,
         })}
       </div>
       {isOpen && (
@@ -274,7 +280,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
           draft={draft}
           onDraft={setDraft}
           onChange={change}
-          onPoint={(id) => { remarks.activate(id, true) }}
+          onPoint={point}
           onRevert={revert}
           onAccept={() => { void accept() }}
           foot={(
