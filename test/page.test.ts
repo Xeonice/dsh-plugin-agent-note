@@ -1,7 +1,7 @@
 /** What the notes page works out for itself: which list a note is in, in which order, and what a row says. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AGENTS, Library, SelectionStore, TRASH, folderOf, folderView, groupByDate, inView, newNotePath, shortDate } from '../src/client/library.ts'
+import { AGENTS, Library, SelectionStore, TRASH, folderOf, folderView, groupByDate, inView, shortDate, viewFor } from '../src/client/library.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { zh as editor } from '../packages/md-editor/src/client/locales.ts'
 import { MINE, type NoteList, type NoteRow } from '../src/shared.ts'
@@ -42,6 +42,18 @@ test('each note is in the views that should show it', () => {
   assert.deepEqual([MINE, folderView('A/B'), AGENTS, '/ws', TRASH].map(folderOf), ['', 'A/B', '', '', ''])
 })
 
+test('a note is opened where it is, without leaving a list that has it', () => {
+  const [mine, filed, agents, deleted] = ['/data/notes/a.md', '/data/notes/Work/b.md', '/w/.dsh/notes/c.md', '/data/notes/.trash/d.md']
+  const list = { notes: [row({ path: mine }), row({ path: filed, folder: 'Work' }), row({ path: agents, shelf: '/w' }), row({ path: deleted, deletedAt: 1 })] } as unknown as NoteList
+  const from = (view: string, known?: NoteList): string[] => [mine, filed, agents, deleted].map(path => viewFor(path, view, known))
+  assert.deepEqual(from(AGENTS, list), [MINE, MINE, AGENTS, TRASH])
+  assert.deepEqual(from(folderView('Work'), list), [MINE, folderView('Work'), AGENTS, TRASH])
+  assert.deepEqual(from('/w', list), [MINE, MINE, '/w', TRASH])
+  assert.deepEqual(from(TRASH, list), [MINE, MINE, AGENTS, TRASH])
+  // Before the first answer of the Host, and for notes that are newer than it.
+  assert.deepEqual(from(AGENTS), [MINE, MINE, AGENTS, TRASH])
+})
+
 test('the page remembers where the user left their own notes', () => {
   const storage = (): object => {
     const stored = new Map<string, string>()
@@ -63,11 +75,13 @@ test('the page remembers where the user left their own notes', () => {
   assert.deepEqual(new SelectionStore().getSnapshot(), { view: MINE, step: 'list', foldersHidden: true })
 })
 
-test('a new note is named by its date, inside the folder', () => {
-  const now = new Date(2026, 0, 2, 3, 4, 5, 6)
-  assert.equal(newNotePath('/lib', '', now), '/lib/20260102-030405006.md')
-  assert.equal(newNotePath('/lib', 'A/B', now), '/lib/A/B/20260102-030405006.md')
-  assert.equal(newNotePath('C:\\lib', 'A', now), 'C:\\lib\\A\\20260102-030405006.md')
+test('a note the user came for is looked for until it is found, or another one is opened', () => {
+  const { select, getSnapshot } = new SelectionStore()
+  select({ view: MINE, path: '/a.md', isAsked: true, step: 'note' })
+  select({ side: 'comments' })
+  assert.equal(getSnapshot().isAsked, true)
+  select({ view: TRASH, path: '/.trash/a.md' })
+  assert.equal(getSnapshot().isAsked, undefined)
 })
 
 test('a row shows text, not Markdown', () => {
@@ -92,7 +106,7 @@ test('a row shows text, not Markdown', () => {
 test('the list is read again when something changes during a read', async () => {
   const answers: ((list: NoteList) => void)[] = []
   const library = new Library({ list: () => new Promise((resolve) => { answers.push(resolve) }), change: async () => ({}) })
-  const answer = (title: string): void => { answers.shift()?.({ library: '/lib', folders: [], workspaces: [], notes: [row({ title })] }) }
+  const answer = (title: string): void => { answers.shift()?.({ library: '/lib', folders: [], workspaces: [], moved: [], notes: [row({ title })] }) }
   const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve) })
   void library.refresh()
   await settle()

@@ -1,11 +1,13 @@
 /** What the notes page shows: the list as the Host last reported it, and what the user selected in it. */
 import { MINE, type NoteChange, type NoteList, type NoteRow } from '../shared.ts'
 import type { NoteApi } from './io.ts'
+import { isKeptByAgents } from './note-call.ts'
+import type { Side } from './SidePane.tsx'
 
 const SEARCH_DELAY_MS = 150
 
 /** A value components can subscribe to. */
-class Store<T> {
+export class Store<T> {
   #value: T
   readonly #listeners = new Set<() => void>()
 
@@ -98,15 +100,29 @@ export function inView(row: Pick<NoteRow, 'shelf' | 'folder' | 'deletedAt'>, vie
   return view === row.shelf || (row.shelf === MINE ? view === folderView(row.folder) : view === AGENTS)
 }
 
+export const isInTrash = (path: string): boolean => /[\\/]\.trash[\\/]/.test(path)
+
+/** Where to open a note: in the view that is open if that has it, and else in the one that does. Notes that are new may not be on the list yet. */
+export function viewFor(path: string, view: View, list: NoteList | undefined): View {
+  const row = list?.notes.find(row => row.path === path)
+  if (row !== undefined && inView(row, view)) return view
+  if (row === undefined ? isInTrash(path) : row.deletedAt !== undefined) return TRASH
+  return (row === undefined ? isKeptByAgents(path) : row.shelf !== MINE) ? AGENTS : MINE
+}
+
 export interface Selection {
   readonly view: View
   readonly path?: string | undefined
+  /** Whether the user came here for this note, and it has not been found yet. Nothing else is shown in its place then. */
+  readonly isAsked?: boolean | undefined
   /** Which half a page too narrow for both of them shows. */
   readonly step: 'list' | 'note'
   /** Whether a page with room for both shows only the note. */
   readonly listHidden?: boolean
   /** Whether the title stands for the folders above the notes. */
   readonly foldersHidden?: boolean
+  /** What is shown beside the note, whichever it is. */
+  readonly side?: Side | undefined
   /** Where the user left their own notes for another list. */
   readonly left?: Pick<Selection, 'view' | 'path'>
 }
@@ -121,9 +137,10 @@ export class SelectionStore extends Store<Selection> {
   }
 
   readonly select = (change: Partial<Selection>): void => {
-    const { view, path } = this.getSnapshot()
+    const { isAsked, ...now } = this.getSnapshot()
+    const { view, path } = now
     const leaves = isMine(view) && change.view !== undefined && !isMine(change.view)
-    this.set({ ...this.getSnapshot(), ...leaves && { left: { view, path } }, ...change })
+    this.set({ ...now, ...isAsked === true && !('path' in change) && { isAsked }, ...leaves && { left: { view, path } }, ...change })
     sessionStorage.setItem(SelectionStore.#KEY, JSON.stringify(this.getSnapshot()))
     if (change.foldersHidden !== undefined) localStorage.setItem(SelectionStore.#FOLDERS_KEY, change.foldersHidden ? 'hidden' : 'shown')
   }
@@ -178,13 +195,4 @@ export function shortDate(date: number, now: Date, locale: string): string {
     : day.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' }
     : { year: 'numeric', month: 'numeric', day: 'numeric' }
   return new Intl.DateTimeFormat(locale, parts).format(day)
-}
-
-/** Path of a new note. Its name only has to be free; people see its first line. */
-export function newNotePath(library: string, folder: string, now: Date): string {
-  const slash = library.includes('\\') ? '\\' : '/'
-  const digits = (value: number, length = 2): string => String(value).padStart(length, '0')
-  const date = `${now.getFullYear()}${digits(now.getMonth() + 1)}${digits(now.getDate())}`
-  const time = `${digits(now.getHours())}${digits(now.getMinutes())}${digits(now.getSeconds())}${digits(now.getMilliseconds(), 3)}`
-  return [library, ...folder === '' ? [] : folder.split('/'), `${date}-${time}.md`].join(slash)
 }

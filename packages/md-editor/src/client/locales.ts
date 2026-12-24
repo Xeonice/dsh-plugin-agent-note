@@ -23,6 +23,7 @@ export const zh = {
   'conflict.theirs': '放弃我的，载入磁盘版本',
 
   'editor.label': '文件正文',
+  'selection.label': '对选中的文字',
   'editor.title': '标题',
   'editor.hint': '输入 / 插入标题、清单、表格等',
   'editor.tools': '格式',
@@ -109,6 +110,7 @@ export const en: Record<EditorKey, string> = {
   'conflict.theirs': 'Discard mine, load from disk',
 
   'editor.label': 'File text',
+  'selection.label': 'Selected text',
   'editor.title': 'Title',
   'editor.hint': 'Type / for headings, lists, tables and more',
   'editor.tools': 'Formatting',

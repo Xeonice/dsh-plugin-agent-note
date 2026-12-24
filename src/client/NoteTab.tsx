@@ -7,19 +7,28 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { Message, useDocument, type OpenDocuments, type Pictures } from 'dsh-plugin-md-editor/client'
 import { parseNoteAddress } from './address.ts'
+import type { NoteApi } from './io.ts'
 import { NoteView } from './NoteView.tsx'
+import type { Side } from './SidePane.tsx'
+import type { TalkSource } from './talk.ts'
+import { talkingBeside } from './talking.tsx'
 
 export interface NoteTabInjected {
   documents: OpenDocuments
-  picturesOf: (path: string) => Pictures
+  picturesOf: (path: () => string) => Pictures
   locate: (sessionId: string, path: string) => Promise<string>
+  margins: Pick<NoteApi, 'margin' | 'changeMargin' | 'follow'>
   /** Show a note in the notes page; undefined where dsh has no room for one. */
   openPage: () => ((path: string) => void) | undefined
+  readonly hooks: { readonly talk: TalkSource }
 }
+
+/** What was shown beside each note when the user last saw its tab. */
+const sides = new Map<string, Side | undefined>()
 
 type NoteTabProps = PropsRuntime<'sidebar.right.pane.tab'> & InjectFace<NoteTabInjected> & PropsLocale<'agentNote'>
 
-export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate, openPage, t }: NoteTabProps) {
+export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate, margins, openPage, useTalk, t }: NoteTabProps) {
   const address = useTabInfo().tab.navigation.address
   const note = useMemo(() => parseNoteAddress(address), [address])
   const [located, setLocated] = useState<{ readonly address: string; readonly path?: string; readonly error?: string }>()
@@ -36,7 +45,12 @@ export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate
   const answer = located?.address === address ? located : undefined
   const path = answer?.path
   const document = useDocument(documents, path)
-  const pictures = useMemo(() => path === undefined ? undefined : picturesOf(path), [path, picturesOf])
+  const pictures = useMemo(() => path === undefined ? undefined : picturesOf(() => path), [path, picturesOf])
+
+  const [side, setSide] = useState(() => sides.get(address))
+  useEffect(() => { sides.set(address, side) }, [address, side])
+  const talk = useTalk(state => state)
+  const talking = useMemo(() => note === undefined || talk === undefined ? undefined : talkingBeside(talk, note.sessionId, t), [note, talk, t])
 
   // The Host watches the file for every viewer of this address; its version says when to look again.
   // Of a file it can no longer read it keeps the last version, which says nothing.
@@ -57,8 +71,13 @@ export function NoteTab({ useTabInfo, useResource, documents, picturesOf, locate
   return (
     <NoteView
       key={path}
+      path={path}
       document={document}
       pictures={pictures}
+      margins={margins}
+      side={side}
+      onSide={setSide}
+      talking={talking}
       actions={open && (
         <button type="button" className="md-editor-icon" title={t('note.openPage')} aria-label={t('note.openPage')} onClick={() => { open(path) }}>
           <IconRightUpOutlineRegular size={16} />

@@ -1,10 +1,10 @@
-/** The HTTP API of the pages: list notes, read and save one, its pictures, change where notes are, and hear about changes. */
+/** The HTTP API of the pages: list notes, read and save one, its pictures and comments, change where notes are, and hear about changes. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Refusal, readBody, readBytes, readSave, serveApi, type Call } from '../packages/md-editor/src/http.ts'
 import type { NoteChanges } from './changes.ts'
 import type { NoteLibrary } from './library.ts'
-import { API, MAX_IMAGE_BYTES, type NoteChange } from './shared.ts'
+import { API, MAX_IMAGE_BYTES, type MarginChange, type NoteChange } from './shared.ts'
 
 export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: NoteChanges): void {
   serveApi(ctx, 'agent-note', API, async (call) => {
@@ -21,8 +21,10 @@ export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: 
       case 'GET /note': return library.read(path)
       case 'PUT /note': {
         const { text, version } = await readSave(request)
-        return { version: await library.write(path, text, version) }
+        return { version: (await library.write(path, text, version)).version }
       }
+      case 'GET /margin': return library.margin(path)
+      case 'POST /margin': return library.changeMargin(path, await readBody(request) as MarginChange)
       case 'GET /image': {
         const { data, type } = await library.image(path, query.get('address') ?? '')
         response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })

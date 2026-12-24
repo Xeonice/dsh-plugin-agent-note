@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isNoteName, noteNameOf, notePath, reviewId, reviewedNote } from '../src/shared.ts'
+import { isNoteName, isTrashPath, newNotePath, noteNameOf, notePath } from '../src/shared.ts'
 
 test('note names are one safe path segment', () => {
   for (const name of ['plan', 'deploy-plan_v1.2', '发布计划', '2026-12-22', 'a'.repeat(80)]) {
@@ -11,19 +11,24 @@ test('note names are one safe path segment', () => {
   }
 })
 
-test('paths and review ids round-trip to the same note', () => {
+test('a path leads to the note it was made for', () => {
   for (const name of ['plan', 'deploy-plan_v1.2', '发布计划']) {
     assert.equal(noteNameOf(notePath(name)), name)
     assert.equal(noteNameOf(`/work/space/${notePath(name)}`), name)
-    assert.equal(reviewedNote(reviewId(name)), name)
   }
 })
 
-test('other files and other questions are not claimed', () => {
+test('other files are not claimed', () => {
   for (const path of ['README.md', 'notes/plan.md', '.dsh/notes/plan.txt', '.dsh/notes/sub/plan.md', 'x.dsh/notes/plan.md', '.dsh/notes/.hidden.md']) {
     assert.equal(noteNameOf(path), undefined, path)
   }
-  for (const id of ['', 'plan', 'agent-note-review:', 'agent-note-review:../a', 'other:agent-note-review:plan']) {
-    assert.equal(reviewedNote(id), undefined, id)
-  }
+  for (const path of ['.dsh/notes/.trash/plan.md', '/work/.dsh/notes/.trash']) assert.equal(isTrashPath(path), true, path)
+  for (const path of ['.dsh/notes/plan.md', '.trash/plan.md', 'x.dsh/notes/.trash/plan.md', '.dsh/notes/.trashed.md']) assert.equal(isTrashPath(path), false, path)
+})
+
+test('a new note is named by its date, inside the folder', () => {
+  const now = new Date(2026, 0, 2, 3, 4, 5, 6)
+  assert.equal(newNotePath('/lib', '', now), '/lib/20260102-030405006.md')
+  assert.equal(newNotePath('/lib', 'A/B', now), '/lib/A/B/20260102-030405006.md')
+  assert.equal(newNotePath('C:\\lib', 'A', now), 'C:\\lib\\A\\20260102-030405006.md')
 })

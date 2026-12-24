@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Agent Note",
-    "description": "A notes page with your own Markdown notes and a shelf the agents keep themselves; edit and confirm their drafts beside the conversation."
+    "description": "A notes page with your own Markdown notes and a shelf the agents keep themselves. Comment on a note, send that to an agent, then review what it changed and take back what you don't want."
   }
 }

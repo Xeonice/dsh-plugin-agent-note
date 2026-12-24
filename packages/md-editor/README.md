@@ -70,7 +70,7 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 
 这不会替你装上编辑器。要么像笔记插件那样把它一起带上：写进自己的 `dependencies`，并在自己的 [`cordis.patch.yml`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/cordis.patch.yml) 里加上 `id: md-editor`、`name: dsh-plugin-md-editor` 这一项；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
 
-读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。笔记插件的 [`src/client/`](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/src/client) 就是例子。
+读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。想在正文里显示批注、标出别人改了哪里、在选中文字旁边加按钮，把一个 `Remarks` 交给 `DocumentView`：它只负责画和定位，批注和改动之前的正文存在哪里由你决定。笔记插件的 [`src/client/`](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/src/client) 就是例子。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -79,6 +79,7 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 | `src/client/FileView.tsx` | 接进 dsh 的文件标签页 |
 | `src/client/document.ts` | 自动保存和冲突 |
 | `src/client/editor/` | 编辑器、`/` 菜单和颜色，Markdown 的读入和写回 |
+| `src/client/editor/remarks.ts` | 批注和改动：`comments.ts`、`passages.ts` 让批注跟着它那段文字走，`changes.ts` 比较并退回 |
 
 ## 许可
 

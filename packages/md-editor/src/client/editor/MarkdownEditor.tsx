@@ -11,31 +11,37 @@ import type { Translate } from '../locales.ts'
 import { pasteBlock, pasteCode } from './code.ts'
 import { codeView } from './CodeBlock.tsx'
 import { codeColors } from './coloring.ts'
+import { coveredIn } from './covered.ts'
 import { Grammars, LANGUAGES } from './Grammars.tsx'
 import { canOpen, openAddress } from './links.ts'
 import { MarkdownDoc } from './markdown.ts'
 import { dropPlace, pastedPictures, placePictures, waitingPictures, type Pictures } from './pictures.ts'
+import { remarksIn, type Remarks } from './remarks.ts'
 import { extensionsWith } from './schema.ts'
+import { SelectionBar } from './SelectionBar.tsx'
 import { showBlocks } from './show.ts'
 import { slashMenu } from './SlashMenu.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { dispatchTheirs } from './undo.ts'
 
-export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pictures, scrollRef, onChange, onSave, t }: {
+export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pictures, remarks: given, scrollRef, onChange, onSave, t }: {
   /** What the document says now. Text this editor did not write itself is loaded into it. */
   text: string
   readOnly?: boolean
   autoFocus?: boolean
   /** Those of this document. An editor stays with the document it was made for. */
   pictures: Pictures
+  /** What there is to say about this document, from the start on: the editor keeps what it was made with. */
+  remarks?: Remarks | undefined
   /** Takes the element that scrolls. */
   scrollRef?: ((element: HTMLDivElement | null) => void) | undefined
   onChange: (text: string) => void
   onSave: () => void
   t: Translate
 }) {
-  /** The document this editor was loaded from, and the text its document stands for. */
-  const loaded = useRef<{ readonly editor: Editor; readonly markdown: MarkdownDoc; text: string }>(undefined)
+  /** The document that what is not edited is written like, others that its user can get back to, and the text it all stands for. */
+  const loaded = useRef<{ readonly editor: Editor; markdown: MarkdownDoc; others: readonly MarkdownDoc[]; text: string }>(undefined)
+  const [remarks] = useState(given)
   const chooser = useRef<HTMLInputElement>(null)
   const [failure, setFailure] = useState<{ readonly text: string; readonly id: number }>()
   const place = (files: readonly File[], at: number | 'selection'): void => {
@@ -52,6 +58,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     if (isOurs && event.dataTransfer?.types.includes('Files') === true) event.stopPropagation()
     return false
   }
+  const covered = (): number => coveredIn(editor.view.dom.parentElement!)
   const choosePictures = pictures.add && ((): void => { chooser.current?.click() })
   const editor: Editor = useEditor({
     extensions: [
@@ -63,6 +70,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
       waitingPictures(t('image.adding')),
       slashMenu({ onPicture: choosePictures, t }),
       codeColors(LANGUAGES),
+      ...remarks === undefined ? [] : remarksIn(remarks),
     ],
     editable: !readOnly,
     shouldRerenderOnTransaction: false,
@@ -70,6 +78,9 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     enablePasteRules: false,
     editorProps: {
       attributes: { 'aria-label': t('editor.label') },
+      // The line with the caret stays in view.
+      scrollThreshold: { top: 0, right: 0, left: 0, get bottom() { return covered() } },
+      scrollMargin: { top: 5, right: 5, left: 5, get bottom() { return Math.max(5, covered()) } },
       // Pasted text is Markdown here. Shift-paste keeps it as it is.
       clipboardTextParser: (pasted, context, plain, view) => context.node(-1)?.type.spec.tableRole !== undefined ? inOneCell(pasted, view.state.schema)
         : plain ? undefined as unknown as Slice
@@ -139,7 +150,12 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     },
     onUpdate: ({ editor }) => {
       if (loaded.current?.editor !== editor) return
-      const next = loaded.current.markdown.save(editor.state.doc)
+      const { doc } = editor.state
+      // Without what others changed, the text is what it was, to the letter. An undo of that brings theirs back in the same way.
+      const { markdown, others } = loaded.current
+      const source = [markdown, ...others, remarks?.original].find(source => source?.isIn(doc)) ?? markdown
+      if (source !== markdown) loaded.current = { ...loaded.current, markdown: source, others: [markdown, ...others.filter(other => other !== source)] }
+      const next = source.save(doc)
       if (next === loaded.current.text) return
       loaded.current.text = next
       onChange(next)
@@ -150,12 +166,16 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     if (loaded.current?.editor === editor && loaded.current.text === text) return
     const first = loaded.current?.editor !== editor
     const markdown = new MarkdownDoc(text, editor.schema)
-    loaded.current = { editor, markdown, text }
+    loaded.current = { editor, markdown, others: [], text }
     show(editor, markdown)
+    if (!first) remarks?.recompare()
     // Loading leaves the caret behind the text, and the toolbar shows the style at the caret.
     if (first) editor.commands.setTextSelection(0)
     if (first && autoFocus) editor.commands.focus()
-  }, [editor, text, autoFocus])
+  }, [editor, text, autoFocus, remarks])
+
+  // After the text is there to look for them in.
+  useEffect(() => remarks?.attach(editor), [editor, remarks])
 
   useEffect(() => { editor.setEditable(!readOnly, false) }, [editor, readOnly])
 
@@ -163,6 +183,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     <>
       {!readOnly && <Toolbar editor={editor} onPicture={choosePictures} t={t} />}
       <EditorContent className="md-editor-text" editor={editor} {...scrollRef && { innerRef: scrollRef }} />
+      {!readOnly && remarks !== undefined && remarks.actions.length > 0 && <SelectionBar editor={editor} actions={remarks.actions} label={t('selection.label')} />}
       <Grammars editor={editor} />
       <input
         ref={chooser}

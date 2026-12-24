@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { broughtAlong } from '../src/images.ts'
 import { MAX_IMAGE_BYTES, imageNameOf, type NoteChange, type NoteList } from '../src/shared.ts'
 import { setup } from './host.ts'
 
@@ -118,8 +119,11 @@ test('pictures stay for as long as a note shows them, and go with the last one',
   // The other note is in the trash, where it can still be restored from.
   const trashed = (await change({ kind: 'trash', path: b })).path!
   assert.equal((await images(library)).length, 1)
+  // What is left of a margin nobody could read may be the only other place that has it.
+  const damaged = join(library, '.c.md.damaged-1')
+  await writeFile(damaged, `![](${one.slice('../'.length)})`)
   await change({ kind: 'purge', paths: [trashed] })
-  assert.deepEqual(await images(library), [])
+  assert.equal((await images(library)).length, 1)
 })
 
 test('pictures an agent names in its own way are shown and kept, however their address is written', async () => {
@@ -201,6 +205,22 @@ test('moving a note that cannot be read as text leaves its bytes alone', async (
   const bytes = Buffer.concat([Buffer.from('![](.assets/a.png) '), Buffer.from([0xff, 0xfe, 0x00])])
   await writeFile(join(library, 'a.md'), bytes)
   assert.deepEqual(await readFile((await change({ kind: 'move', path: join(library, 'a.md'), folder: 'Work' })).path!), bytes)
+})
+
+test('what is typed into a note while it is moved shows the pictures where the note is now', async () => {
+  const { library, add, put, change } = await pages()
+  await change({ kind: 'createFolder', name: 'Work' })
+  const path = join(library, 'a.md')
+  const [one, two] = [await add(path, PNG), await add(path, JPEG)]
+  const before = `# A\n\n![one](${one})\n\n![two](${two} "Two")\n\n\`![one](${one})\`\n`
+  await put(path, before)
+  const now = await readFile((await change({ kind: 'move', path, folder: 'Work' })).path!, 'utf8')
+  assert.notEqual(now, before)
+  assert.equal(broughtAlong(`${before}\nMore: ![one](${one})\n`, before, now), `${now}\nMore: ![one](../${one})\n`)
+  // Taking one out is typing as well.
+  assert.equal(broughtAlong(`![two](${two})`, before, now), `![two](../${two})`)
+  assert.equal(broughtAlong(before, before, `${now}and more`), undefined)
+  assert.equal(broughtAlong(before, before, now.replace(`![one](../${one})`, 'one')), undefined)
 })
 
 test('an address is a picture of the shelf only when it names one file there', () => {

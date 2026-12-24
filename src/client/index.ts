@@ -1,4 +1,4 @@
-/** Browser half: the notes page, the note tab in the right sidebar, and the review panel in the composer. */
+/** Browser half: the notes page, and the note tab in the right sidebar. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -6,18 +6,15 @@ import { IconListPenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { OpenDocuments, addStyles, copy, saveOnLeave } from 'dsh-plugin-md-editor/client'
 import css from './style.css'
 import { parseNoteAddress } from './address.ts'
-import { noteApi, noteIo, notePictures } from './io.ts'
-import { AGENTS, Library, SelectionStore } from './library.ts'
+import { noteApi, notePictures, openNoteIo } from './io.ts'
+import { Library, SelectionStore, viewFor } from './library.ts'
 import { en, zh, type NoteKey } from './locales.ts'
 import { NotesPage, type NotesPageInjected } from './NotesPage.tsx'
 import { NoteTab, type NoteTabInjected } from './NoteTab.tsx'
-import { ReviewPanel, selectReview, type ReviewPanelInjected } from './ReviewPanel.tsx'
+import { registerTalk } from './talk-slots.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -30,10 +27,11 @@ const NS = 'agentNote'
 const PANEL = 'agent-notes' as MainPanelId
 
 // With the editor switched off, the Host half stops as well, and what is on this page would find nobody there.
-export const inject = ['mdEditor', 'slots', 'locale', 'resources', 'sidebarRight', 'sidebarRightTabs', 'uiConversation']
+export const inject = ['mdEditor', 'slots', 'locale', 'resources', 'sidebarRightTabs']
 
 export function apply(ctx: Context): void {
-  const documents = new OpenDocuments(noteIo)
+  const library = new Library(noteApi)
+  const documents = new OpenDocuments(path => openNoteIo(path, library.refresh))
   /** Set while the notes page is part of this dsh. */
   let openPage: ((path: string) => void) | undefined
 
@@ -41,6 +39,12 @@ export function apply(ctx: Context): void {
   ctx.effect(() => saveOnLeave(documents), 'agent-note: save on leave')
   // The editor speaks through the same `t`, so it can say "note" where it would say "file".
   ctx.effect(() => ctx.locale.register(NS, { zh: { ...copy.zh, ...zh }, en: { ...copy.en, ...en } }), 'agent-note: copy')
+
+  const talk = registerTalk(ctx, {
+    api: noteApi,
+    openNote: () => openPage,
+    library,
+  })
 
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: ID,
@@ -54,25 +58,18 @@ export function apply(ctx: Context): void {
     name: 'sidebar.right.pane.tab',
     key: ID,
     locale: NS,
-    inject: (): NoteTabInjected => ({ documents, picturesOf: notePictures, locate: noteApi.locate, openPage: () => openPage }),
+    inject: (): NoteTabInjected => ({
+      documents,
+      picturesOf: notePictures,
+      locate: noteApi.locate,
+      margins: noteApi,
+      openPage: () => openPage,
+      hooks: { talk },
+    }),
   }, NoteTab))
 
-  ctx.slots.inject('conversation.composer', () => ctx.slots.register({
-    name: 'conversation.composer',
-    // Ahead of the generic question card, which stays the fallback when this half is not loaded.
-    priority: -1,
-    locale: NS,
-    select: selectReview,
-    inject: (sessionId: SessionId): ReviewPanelInjected => ({
-      documents,
-      openNote: (path) => { ctx.sidebarRight.openResource(sessionFileAddress(sessionId, path)) },
-      hooks: { sidebarMounted: ctx.sidebarRight.mounted },
-    }),
-  }, ReviewPanel))
-
-  // A dsh without the main layout still gets the tab and the review panel.
+  // A dsh without the main layout still gets the tab.
   ctx.inject(['layout'], (ctx) => {
-    const library = new Library(noteApi)
     const selection = new SelectionStore()
     const t = ctx.locale.bind(NS)
 
@@ -85,9 +82,9 @@ export function apply(ctx: Context): void {
         picturesOf: notePictures,
         library,
         select: selection.select,
-        follow: noteApi.follow,
+        margins: noteApi,
         locale: () => ctx.locale.getSnapshot().active,
-        hooks: { library, selection },
+        hooks: { library, selection, talk },
       }),
     }, NotesPage))
 
@@ -102,7 +99,7 @@ export function apply(ctx: Context): void {
     // dsh forgets the open panel on reload. This runs after the panel is registered, as opening it requires.
     ctx.slots.inject('main', () => {
       openPage = (path) => {
-        selection.select({ view: AGENTS, path, step: 'note' })
+        selection.select({ view: viewFor(path, selection.getSnapshot().view, library.getSnapshot().list), path, isAsked: true, step: 'note' })
         ctx.layout.selectPanel(PANEL)
       }
       if (sessionStorage.getItem(PANEL) !== null) ctx.layout.selectPanel(PANEL)

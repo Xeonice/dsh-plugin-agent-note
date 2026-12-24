@@ -114,7 +114,7 @@ export function ListPane({ title, head, crossing, groups, selected, document, qu
               >
                 {row.path === selected && document !== undefined
                   ? <OpenText row={row} document={document} searching={query.trim() !== ''} place={placeOf(row)} date={shortDate(dateOf(row), now, locale)} t={t} />
-                  : <RowText title={row.title} snippet={row.snippet} place={placeOf(row)} date={shortDate(dateOf(row), now, locale)} t={t} />}
+                  : <RowText title={row.title} snippet={row.snippet} row={row} place={placeOf(row)} date={shortDate(dateOf(row), now, locale)} t={t} />}
               </button>
             ))}
           </section>
@@ -131,14 +131,27 @@ function OpenText({ row, document, searching, place, date, t }: {
   const { phase, text } = useSyncExternalStore(document.subscribe, document.getSnapshot)
   const summary = phase === 'ready' && !searching ? summaryOf(text) : row
   // An agent's note without text goes by its file name, which only the row has.
-  return <RowText title={summary.title || (text.trim() === '' ? row.title : '')} snippet={summary.snippet} place={place} date={date} t={t} />
+  return <RowText title={summary.title || (text.trim() === '' ? row.title : '')} snippet={summary.snippet} row={row} place={place} date={date} t={t} />
 }
 
-function RowText({ title, snippet, place, date, t }: { title: string; snippet: string; place: string | undefined; date: string; t: Translate }) {
+function RowText({ title, snippet, row, place, date, t }: {
+  title: string; snippet: string; row: NoteRow; place: string | undefined; date: string; t: Translate
+}) {
   return (
     <>
-      <span><strong>{title || t('list.untitled')}</strong><time>{date}</time></span>
+      <span>
+        <strong>{title || t('list.untitled')}</strong>
+        <NewsBadge waiting={row.waiting} changed={row.changed} t={t} />
+        <time>{date}</time>
+      </span>
       <span>{place !== undefined && <small><IconFolderCloseRegular size={12} />{place}</small>}<span>{snippet || t('list.noText')}</span></span>
     </>
   )
+}
+
+/** How much agents have left for the user to see to beside a note, or a dot when they have only changed it. */
+export function NewsBadge({ waiting = 0, changed = false, t }: { waiting: number | undefined; changed: boolean | undefined; t: Translate }) {
+  if (waiting === 0 && !changed) return null
+  const label = waiting === 0 ? t('list.changed') : t('list.waiting', { count: waiting })
+  return <b className="agent-notes-badge" role="img" title={label} aria-label={label}>{waiting === 0 ? null : waiting}</b>
 }

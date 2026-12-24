@@ -12,12 +12,13 @@ class Disk implements DocumentIo {
   beforeWrite: (() => Promise<void>) | undefined
   /** Awaited after each look at the file, to hold back what it saw or make it fail. */
   beforeRead: (() => Promise<void>) | undefined
-  #revision = 0
+  /** No two files say the same version, unless one has become the other. */
+  static #revision = 0
 
   constructor(text?: string) { if (text !== undefined) this.outside(text) }
 
   outside(text: string | undefined): void {
-    this.file = text === undefined ? undefined : { text, version: `v${++this.#revision}` }
+    this.file = text === undefined ? undefined : { text, version: `v${++Disk.#revision}` }
   }
 
   async read(): Promise<DocumentSnapshot | undefined> {
@@ -198,12 +199,12 @@ test('closing a note saves it, and keeps text that could not be saved', async ()
   await sleep(0)
   document.edit('mine')
   disk.outside('theirs')
-  documents.release('/notes/plan.md')
+  documents.release(document)
   await sleep(5)
   assert.equal(documents.retain('/notes/plan.md'), document)
   assert.equal(document.getSnapshot().text, 'mine')
   await document.keepMine()
-  documents.release('/notes/plan.md')
+  documents.release(document)
   await sleep(5)
   assert.notEqual(documents.retain('/notes/plan.md'), document)
   assert.equal(disk.file?.text, 'mine')
@@ -213,11 +214,11 @@ test('a new note gets a file with its first text, and leaves nothing behind with
   const disk = new Disk()
   const documents = new OpenDocuments(() => disk)
   documents.begin('/notes/new.md')
-  documents.retain('/notes/new.md')
+  const empty = documents.retain('/notes/new.md')
   await documents.flush('/notes/new.md')
   documents.syncAll()
   await sleep(0)
-  documents.release('/notes/new.md')
+  documents.release(empty)
   await sleep(0)
   assert.deepEqual([disk.file, disk.writes], [undefined, 0])
 
@@ -274,7 +275,7 @@ test('a closed note that could not be saved is let go once it is', async () => {
   await sleep(1)
   disk.beforeWrite = () => Promise.reject(new Error('offline'))
   document.edit('mine')
-  documents.release('n')
+  documents.release(document)
   await sleep(5)
   disk.beforeWrite = undefined
   documents.syncAll()
@@ -507,4 +508,166 @@ test('taking back what was typed shows what changed on disk meanwhile', async ()
   await sleep(1)
   assert.equal(document.getSnapshot().text, 'mine after all')
   await assert.rejects(document.flush(), ConflictError)
+})
+
+/** Files by path, for documents that go from one place to another. */
+function files(...paths: string[]) {
+  const disks = new Map(paths.map(path => [path, new Disk(`text of ${path}`)]))
+  const diskAt = (path: string): Disk => { if (!disks.has(path)) disks.set(path, new Disk()); return disks.get(path)! }
+  const documents = new OpenDocuments(diskAt)
+  return {
+    documents, diskAt,
+    /** What the Host does. The page hears of it later. */
+    rename: (from: string, to: string) => { diskAt(to).file = diskAt(from).file; diskAt(from).outside(undefined) },
+    /** What the page does once it has heard. */
+    follow: (from: string, to: string) => { documents.move(path => path === from ? to : path) },
+  }
+}
+
+test('a note that is moved while it is written in goes on where it is, with every word', async () => {
+  const { documents, diskAt, rename, follow } = files('a')
+  const document = documents.retain('a')
+  await sleep(0)
+  document.edit('typed before')
+  rename('a', 'Work/a')
+  document.edit('typed before, and after')
+  follow('a', 'Work/a')
+  // The page shows it by its old path a moment longer.
+  assert.equal(documents.pathOf(document), 'Work/a')
+  assert.equal(documents.retain('Work/a'), document)
+  documents.release(document)
+  await sleep(5)
+  assert.deepEqual([diskAt('Work/a').file?.text, diskAt('a').file, document.getSnapshot().save], ['typed before, and after', undefined, 'saved'])
+  document.edit('and more')
+  await documents.flush('Work/a')
+  assert.equal(diskAt('Work/a').file?.text, 'and more')
+  documents.release(document)
+  await sleep(5)
+  assert.equal(documents.at('Work/a'), undefined)
+})
+
+test('that a note is gone from where it was is no conflict once it is known where it went', async () => {
+  const { documents, diskAt, rename, follow } = files('a')
+  const document = documents.retain('a')
+  await sleep(0)
+  document.edit('mine')
+  rename('a', 'b')
+  await assert.rejects(documents.flush('a'), ConflictError)
+  document.edit('mine, and more')
+  follow('a', 'b')
+  await sleep(5)
+  assert.deepEqual([document.getSnapshot().save, diskAt('b').file?.text, diskAt('a').file], ['saved', 'mine, and more', undefined])
+})
+
+test('a save, or a look at the disk, that is on its way while the note is moved, says nothing about where it is now', async () => {
+  const { documents, diskAt, rename, follow } = files('a', 'c')
+  const [document, idle] = [documents.retain('a'), documents.retain('c')]
+  await sleep(0)
+  const gate = Promise.withResolvers<void>()
+  diskAt('a').beforeWrite = diskAt('c').beforeRead = () => gate.promise
+  document.edit('mine')
+  const saved = documents.flush('a')
+  rename('c', 'd')
+  const looked = idle.sync()
+  rename('a', 'b')
+  follow('a', 'b')
+  follow('c', 'd')
+  const seen: string[] = []
+  for (const each of [document, idle]) each.subscribe(() => { seen.push(each.getSnapshot().phase, each.getSnapshot().save) })
+  gate.resolve()
+  await Promise.all([saved, looked])
+  assert.deepEqual([diskAt('b').file?.text, document.getSnapshot().save, idle.getSnapshot().text], ['mine', 'saved', 'text of c'])
+  assert.deepEqual(seen.filter(each => each === 'missing' || each === 'conflict'), [])
+})
+
+test('what an agent has written into a note that also moved is for the user to decide', async () => {
+  const { documents, diskAt, rename, follow } = files('a')
+  const document = documents.retain('a')
+  await sleep(0)
+  document.edit('mine')
+  diskAt('a').outside('theirs')
+  rename('a', 'b')
+  follow('a', 'b')
+  await sleep(5)
+  assert.equal(document.getSnapshot().save, 'conflict')
+  await document.keepMine()
+  assert.equal(diskAt('b').file?.text, 'mine')
+})
+
+test('what the Host has to change in a file it moves is not a conflict', async () => {
+  const disk = new Disk('see x')
+  const document = await open(Object.assign(disk, { rebase: (typed: string, before: string, now: string) => now === before.replace('x', '../x') ? typed.replace('x', '../x') : undefined }))
+  document.edit('see x and more')
+  disk.outside('see ../x')
+  await document.flush()
+  assert.deepEqual([disk.file?.text, document.getSnapshot().text], ['see ../x and more', 'see ../x and more'])
+  document.edit('mine')
+  disk.outside('theirs')
+  await assert.rejects(document.flush(), ConflictError)
+})
+
+test('what the user keeps in a conflict has what the Host had to change in the file it has moved meanwhile', async () => {
+  const { documents, diskAt, rename, follow } = files('a')
+  const rebase = (typed: string, before: string, now: string): string | undefined => now === before.replace('(x', '(../x') ? typed.replace('(x', '(../x') : undefined
+  for (const name of ['a', 'b', 'c']) Object.assign(diskAt(name), { rebase })
+  const document = documents.retain('a')
+  await sleep(0)
+  document.edit('mine ![](x)')
+  diskAt('a').outside('theirs ![](x)')
+  await assert.rejects(document.flush(), ConflictError)
+  rename('a', 'b')
+  diskAt('b').outside('theirs ![](../x)')
+  follow('a', 'b')
+  await sleep(5)
+  assert.equal(document.getSnapshot().save, 'conflict')
+  await document.keepMine()
+  assert.deepEqual([diskAt('b').file?.text, document.getSnapshot().text, document.getSnapshot().save], ['mine ![](../x)', 'mine ![](../x)', 'saved'])
+  // The same while the file is looked at again for it.
+  document.edit('mine too ![](../x)')
+  diskAt('b').outside('theirs too ![](../x)')
+  await assert.rejects(document.flush(), ConflictError)
+  const gate = Promise.withResolvers<void>()
+  diskAt('b').beforeRead = () => gate.promise
+  rename('b', 'c')
+  const kept = document.keepMine()
+  follow('b', 'c')
+  gate.resolve()
+  await kept
+  assert.deepEqual([diskAt('c').file?.text, diskAt('b').file, document.getSnapshot().save], ['mine too ![](../x)', undefined, 'saved'])
+})
+
+test('a new note without a file goes along with its folder', async () => {
+  const { documents, diskAt, follow } = files()
+  documents.begin('Work/new')
+  const document = documents.retain('Work/new')
+  follow('Work/new', 'Done/new')
+  await sleep(5)
+  assert.deepEqual(document.getSnapshot(), { phase: 'ready', text: '', save: 'saved' })
+  document.edit('# First')
+  await documents.flush('Done/new')
+  assert.deepEqual([diskAt('Done/new').file?.text, diskAt('Work/new').file], ['# First', undefined])
+})
+
+test('a file that is open where another one goes stays the one that is open', async () => {
+  const { documents, follow } = files('a', 'b')
+  const [a, b] = [documents.retain('a'), documents.retain('b')]
+  follow('a', 'b')
+  assert.deepEqual([documents.at('a'), documents.at('b')], [a, b])
+})
+
+test('a file that is not where it was is not called gone when it is heard meanwhile that it has moved', async () => {
+  const { documents, diskAt, rename, follow } = files('a', 'c')
+  const [a, c] = [documents.retain('a'), documents.retain('c')]
+  await sleep(0)
+  const seen: string[] = []
+  for (const each of [a, c]) each.subscribe(() => { seen.push(each.getSnapshot().phase, each.getSnapshot().save) })
+  for (const [from, to] of [['a', 'b'], ['c', 'd']] as const) {
+    rename(from, to)
+    diskAt(from).beforeRead = async () => { follow(from, to) }
+  }
+  a.edit('mine')
+  await Promise.all([documents.flush('a'), c.sync()])
+  await sleep(5)
+  assert.deepEqual([diskAt('b').file?.text, a.getSnapshot().save, c.getSnapshot().text], ['mine', 'saved', 'text of c'])
+  assert.deepEqual(seen.filter(each => each === 'missing' || each === 'conflict'), [])
 })

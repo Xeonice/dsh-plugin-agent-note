@@ -1,6 +1,7 @@
 /** The Host API as the pages use it. */
 import { ApiError, HostApi, type DocumentIo, type Pictures } from 'dsh-plugin-md-editor/client'
-import { API, IMAGE_TYPES, MAX_IMAGE_BYTES, imageNameOf, type NoteChange, type NoteList } from '../shared.ts'
+import { broughtAlong } from '../images.ts'
+import { API, IMAGE_TYPES, MAX_IMAGE_BYTES, imageNameOf, type MarginChange, type MarginNow, type NoteChange, type NoteList } from '../shared.ts'
 
 const RETRY_MS = 5000
 
@@ -9,6 +10,10 @@ const api = new HostApi(API)
 export interface NoteApi {
   list(query: string): Promise<NoteList>
   change(change: NoteChange): Promise<{ readonly path?: string }>
+  /** What is beside a note: comments, and what it said before agents changed it. */
+  margin(path: string): Promise<MarginNow>
+  /** @returns the margin after that, and the id of a comment that was added. */
+  changeMargin(path: string, change: MarginChange): Promise<MarginNow & { readonly id?: string }>
   /** Path of the note a Session's file address names. */
   locate(sessionId: string, path: string): Promise<string>
   /**
@@ -21,6 +26,8 @@ export interface NoteApi {
 export const noteApi: NoteApi = {
   list: query => api.call('notes', { q: query }),
   change: change => api.call('change', {}, { method: 'POST', body: JSON.stringify(change) }),
+  margin: path => api.call('margin', { path }),
+  changeMargin: (path, change) => api.call('margin', { path }, { method: 'POST', body: JSON.stringify(change) }),
   locate: async (session, path) => (await api.call<{ path: string }>('locate', { session, path })).path,
   follow(changed) {
     const follower = (pictures: boolean): void => { changed(pictures) }
@@ -81,19 +88,33 @@ function connect(changed: (pictures: boolean) => void): () => void {
   }
 }
 
-export const noteIo = (path: string): DocumentIo => api.documentIo('note', { path })
+export const noteIo = (path: string): DocumentIo => ({ ...api.documentIo('note', { path }), rebase: broughtAlong })
 
-export function notePictures(path: string): Pictures {
+/** @param seek - find out where notes are. One that is not where it was may only have moved, and its document hears of that before it is said to be gone. */
+export function openNoteIo(path: string, seek: () => Promise<void>): DocumentIo {
+  const io = noteIo(path)
+  return {
+    ...io,
+    read: async () => {
+      const note = await io.read()
+      if (note === undefined) await seek()
+      return note
+    },
+  }
+}
+
+/** @param pathOf - where the note is by now, as it may go elsewhere while it is open. */
+export function notePictures(pathOf: () => string): Pictures {
   return {
     urlOf: address => /^https?:\/\//i.test(address) ? address
-      : imageNameOf(address) === undefined ? undefined : api.urlOf('image', { path, address, edition: String(edition) }).href,
+      : imageNameOf(address) === undefined ? undefined : api.urlOf('image', { path: pathOf(), address, edition: String(edition) }).href,
     // Others are not kept with the note, so nothing is heard about them.
     follow: (address, changed) => imageNameOf(address) === undefined ? () => {} : noteApi.follow((pictures) => { if (pictures) changed() }),
     accept: Object.values(IMAGE_TYPES).join(),
     async add(file) {
       if (!file.type.startsWith('image/')) throw new ApiError(415, 'NOT_AN_IMAGE', `"${file.name}" is not a picture`)
       if (file.size > MAX_IMAGE_BYTES) throw new ApiError(413, 'IMAGE_TOO_LARGE', `"${file.name}" is too large`)
-      return (await api.call<{ address: string }>('image', { path }, { method: 'POST', body: file })).address
+      return (await api.call<{ address: string }>('image', { path: pathOf() }, { method: 'POST', body: file })).address
     },
   }
 }

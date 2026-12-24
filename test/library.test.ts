@@ -1,11 +1,12 @@
 /** Note management through the page API, over real HTTP and real files. */
 import assert from 'node:assert/strict'
 import { chmod, mkdir, readFile, readdir, stat, symlink, utimes, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { NoteLibrary } from '../src/library.ts'
 import { MINE, type NoteChange, type NoteList } from '../src/shared.ts'
-import { code, setup } from './host.ts'
+import { setup } from './host.ts'
 
 async function pages() {
   const host = await setup()
@@ -158,18 +159,10 @@ test('nothing outside the notes can be named', async () => {
     assert.equal(await refuse({ kind: 'move', path: inside, folder }), 'NO_FOLDER', folder)
   }
   for (const folder of ['', '.', '..']) assert.equal(await refuse({ kind: 'deleteFolder', folder }), 'NO_FOLDER', folder)
-  for (const name of ['', '..', '.x', 'a/b', 'a\\b', ' a', undefined]) {
+  for (const name of ['', '..', '.x', 'a/b', 'a\\b', ' ', undefined]) {
     assert.equal(await refuse({ kind: 'createFolder', name }), 'BAD_FOLDER_NAME', name)
   }
   assert.equal(await readFile(secret, 'utf8'), 'secret')
-})
-
-test('agents\' file tools cannot change the user\'s notes', async () => {
-  const { note, session, target } = await pages()
-  const mine = await target(await note('a.md', 'mine'))
-  const agent = session('a')
-  await agent.read(mine)
-  for (const intent of [agent.writeIntent, agent.editIntent, agent.deleteIntent]) await assert.rejects(intent(mine), code('FS_PERMISSION_DENIED'))
 })
 
 test('only the owner gets in, and a tab address is resolved to the note', async () => {
@@ -222,6 +215,40 @@ test('a page hears about changes by the page API, by agents and by other program
   await reading
 })
 
+test('a list has every note, also while one of them is being saved', async () => {
+  const { list, note, ok } = await pages()
+  await ok('POST', '/change', { kind: 'createFolder', name: 'Work' })
+  const paths = await Promise.all(Array.from({ length: 10 }, (_, at) => note(`${at % 2 === 0 ? 'Work/' : ''}${at}.md`, 'text')))
+  let isDone = false
+  const saving = (async () => {
+    let { version } = await ok('GET', `/note?path=${encodeURIComponent(paths[0]!)}`)
+    for (let count = 0; count < 150; count += 1) ({ version } = await ok('PUT', `/note?path=${encodeURIComponent(paths[0]!)}`, { text: `text ${count}`, version }))
+    isDone = true
+  })()
+  while (!isDone) {
+    const { notes, folders } = await list()
+    assert.deepEqual([notes.length, folders], [10, ['Work']])
+  }
+  await saving
+})
+
+test('a note that is moved while it is saved is there once, with all that was written', async () => {
+  const { call, change, list, note, ok } = await pages()
+  await ok('POST', '/change', { kind: 'createFolder', name: 'Work' })
+  for (let round = 0; round < 40; round += 1) {
+    const path = await note(`${round}.md`, 'old')
+    const { version } = await ok('GET', `/note?path=${encodeURIComponent(path)}`)
+    const save = call('PUT', `/note?path=${encodeURIComponent(path)}`, { text: 'new', version })
+    if (round % 4 > 0) await sleep(round % 4)
+    const moved = (await change({ kind: 'move', path, folder: 'Work' })).path!
+    // A save that comes too late is refused, and the page keeps the text.
+    const { status } = await save
+    assert.deepEqual([status, await readFile(moved, 'utf8')], status === 200 ? [200, 'new'] : [status, 'old'])
+    await assert.rejects(stat(path))
+  }
+  assert.equal((await list()).notes.length, 40)
+})
+
 test('one unreadable project hides neither its other notes nor anyone else\'s', async () => {
   const { base, list, note, session, file, workspaces } = await pages()
   await note('a.md', 'mine')
@@ -254,7 +281,48 @@ test('an agent\'s new note does not take over the pin of the one it deleted', as
   const agent = session('a')
   const { path } = await agent.write('plan', 'one')
   await change({ kind: 'pin', path, pinned: true })
-  await agent.delete('plan')
+  await agent.manage('trash', { path })
   await agent.write('plan', 'two')
   assert.deepEqual((await list()).notes.filter(note => note.deletedAt === undefined).map(({ title, pinned }) => [title, pinned]), [['two', false]])
+})
+
+test('a page is told where notes went, whoever moved them', async () => {
+  const { change, list, note, library, session } = await pages()
+  const moves = async (): Promise<string[]> => (await list()).moved.map(({ from, to }) => [from, to].map(path => path.replace(`${library}/`, '')).join(' > '))
+  const path = await note('a.md', '# A')
+  await change({ kind: 'createFolder', name: 'Work' })
+  await session('s').manage('move', { path, folder: 'Work' })
+  assert.deepEqual(await moves(), ['a.md > Work/a.md'])
+  await change({ kind: 'renameFolder', folder: 'Work', name: 'Done' })
+  assert.deepEqual(await moves(), ['a.md > Work/a.md', 'Work > Done'])
+  const { path: trashed } = await change({ kind: 'trash', path: join(library, 'Done/a.md') })
+  assert.deepEqual((await moves()).at(-1), 'Done/a.md > .trash/Done/a.md')
+  // It is back, so nobody has to look for it any more.
+  await change({ kind: 'restore', path: trashed! })
+  assert.deepEqual(await moves(), ['a.md > Work/a.md', 'Work > Done', '.trash/Done/a.md > Done/a.md'])
+  // Another folder of that name is there now, and new notes in it do not go after the first one.
+  await change({ kind: 'createFolder', name: 'Work' })
+  assert.deepEqual(await moves(), ['a.md > Work/a.md', '.trash/Done/a.md > Done/a.md'])
+  await change({ kind: 'renameFolder', folder: 'Work', name: 'Old' })
+  // A folder is there again as well once a note is back in it.
+  const path2 = await note('Done/b.md', '# B')
+  const { path: other } = await change({ kind: 'trash', path: path2 })
+  await change({ kind: 'renameFolder', folder: 'Done', name: 'Later' })
+  await change({ kind: 'restore', path: other! })
+  assert.deepEqual((await moves()).filter(move => move.startsWith('Done >')), [])
+})
+
+test('where a note went is known after dsh was started again, and as soon as it is gone from where it was', async () => {
+  const { change, list, note, library, ctx } = await pages()
+  const paths = await Promise.all(Array.from({ length: 12 }, (_, index) => note(`${index}.md`, `# ${index}`)))
+  await change({ kind: 'createFolder', name: 'Work' })
+  let isDone = false
+  const moved = Promise.all(paths.map(path => change({ kind: 'move', path, folder: 'Work' }))).then(() => { isDone = true })
+  while (!isDone) {
+    const { notes, moved } = await list()
+    for (const path of paths) assert.ok([...notes.map(row => row.path), ...moved.map(({ from }) => from)].includes(path), path)
+  }
+  await moved
+  const { moved: known } = await new NoteLibrary(ctx).list()
+  assert.deepEqual(new Map(known.map(({ from, to }) => [from, to])), new Map(paths.map(path => [path, join(library, 'Work', basename(path))])))
 })

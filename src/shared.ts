@@ -1,4 +1,5 @@
 /** Rules both halves agree on: where notes live, what they may be called, and what crosses the API. */
+import type { Anchor } from '../packages/md-editor/src/client/editor/passages.ts'
 
 /** Agents keep their notes here, relative to the Session's workspace root. */
 export const NOTES_DIR = '.dsh/notes'
@@ -26,10 +27,6 @@ export const IMAGE_TYPES: Partial<Record<string, string>> = {
 /** Shelf of the user's own notes. Every other shelf is the root of the workspace whose agents keep the notes. */
 export const MINE = 'mine'
 
-/** Answer values of a review; the panel shows localized copy for them. */
-export const CONFIRM_LABEL = 'Confirm'
-export const REVISE_LABEL = 'Request changes'
-
 /** A note in a list. Its absolute path identifies it everywhere. */
 export interface NoteRow {
   readonly path: string
@@ -41,6 +38,12 @@ export interface NoteRow {
   /** Milliseconds since the epoch. */
   readonly updatedAt: number
   readonly pinned: boolean
+  /** How many of its threads wait for the user: an agent has answered, or asks something. */
+  readonly waiting?: number
+  /** How many wait for an agent. */
+  readonly unanswered?: number
+  /** Set when agents have changed it, and the user has not said yet that they have seen that. */
+  readonly changed?: true
   /** Set for a note in the trash. */
   readonly deletedAt?: number
 }
@@ -52,9 +55,17 @@ export interface NoteList {
   /** Workspaces whose agents keep notes. */
   readonly workspaces: readonly { readonly root: string; readonly title: string }[]
   readonly notes: readonly NoteRow[]
+  /** Notes and folders that were moved lately, whoever did that, the first one first. A page finds the note it shows again by them. */
+  readonly moved: readonly Moved[]
 }
 
-/** Everything a page can do to notes besides editing their text. */
+/** Absolute paths of a note, or of a folder with all in it. */
+export interface Moved {
+  readonly from: string
+  readonly to: string
+}
+
+/** Everything a page or an agent can do to notes besides editing their text. */
 export type NoteChange =
   /** Agents' notes can be moved into the user's library, but nothing moves the other way. */
   | { readonly kind: 'move'; readonly path: string; readonly folder: string }
@@ -68,12 +79,116 @@ export type NoteChange =
   /** Move the folder's notes to the trash and remove it. */
   | { readonly kind: 'deleteFolder'; readonly folder: string }
 
+/** What is kept beside a note, and is no part of its text. */
+export interface Margin {
+  readonly threads: readonly Thread[]
+  /** The text without what agents changed since the user last said they had seen it. Not set when they changed nothing. */
+  readonly before?: string
+  /** The conversation that was about this note last. */
+  readonly session?: string
+  /** The answer it was made of. */
+  readonly source?: { readonly session: string; readonly title: string }
+}
+
+/** A margin as the page gets it, with the version of the note it goes with. A note without a file has none. */
+export interface MarginNow extends Margin {
+  readonly version?: string
+}
+
+/** A comment on a note, and what was said about it since. */
+export interface Thread {
+  /** Short, as agents repeat it, and not used twice in a note. */
+  readonly id: string
+  /** Not set for a comment on the whole note. */
+  readonly passage?: Anchor
+  readonly messages: readonly Message[]
+  readonly resolved?: boolean
+  /** The conversation it was sent to last, with its first messages. The rest are still to be sent. */
+  readonly sent?: { readonly session: string; readonly messages: number }
+}
+
+export interface Message {
+  readonly by: 'user' | 'agent'
+  /** Milliseconds since the epoch. */
+  readonly at: number
+  readonly text: string
+  /** Of an agent: the conversation it answers from. */
+  readonly session?: string
+  /** Of an agent: it did what the comment asks, it did not and says why, or it needs the user to decide. */
+  readonly outcome?: Outcome
+  /** Answers to a question that the user can pick. */
+  readonly options?: readonly string[]
+}
+
+export const OUTCOMES = ['changed', 'declined', 'question'] as const
+export type Outcome = typeof OUTCOMES[number]
+
+/** What is kept beside the result of a tool, for conversations to show. */
+export interface OnRecord {
+  /** How many notes a list has. */
+  readonly total?: number
+  readonly path?: string
+  readonly title?: string
+  /** What there is to see in the note since. */
+  readonly did?: Deed
+  /** The path it had before, as the agent gave it. */
+  readonly from?: string
+  /** In how many places a passage was replaced, or how many notes went to the trash with their folder. */
+  readonly count?: number
+}
+
+/** `emptied`: a folder was deleted. Its name is the title then, and the path that of a note that was in it. */
+export const DEEDS = ['wrote', 'rewrote', 'edited', 'asked', 'moved', 'trashed', 'restored', 'emptied', ...OUTCOMES] as const
+export type Deed = typeof DEEDS[number]
+
+/** What the user can do to the margin of a note. */
+/** The last message of a thread that was sent. */
+export interface SentUpTo {
+  readonly id: string
+  /** When the user wrote it. */
+  readonly at: number
+  /** Which one it was then. */
+  readonly index: number
+}
+
+export type MarginChange =
+  | { readonly kind: 'add'; readonly text: string; readonly passage?: Anchor }
+  | { readonly kind: 'reply'; readonly id: string; readonly text: string }
+  /** Say something else instead of a message that has not been sent. */
+  | { readonly kind: 'edit'; readonly id: string; readonly text: string }
+  | { readonly kind: 'resolve'; readonly id: string; readonly resolved: boolean }
+  | { readonly kind: 'delete'; readonly id: string }
+  /** A conversation has got these threads, up to these messages. */
+  | { readonly kind: 'sent'; readonly session: string; readonly threads: readonly SentUpTo[] }
+  /** Where threads are, now that the text around them has changed. */
+  | { readonly kind: 'place'; readonly passages: Readonly<Record<string, Anchor>> }
+  /** The user has seen what agents changed, up to this version of the note. */
+  | { readonly kind: 'accept'; readonly version: string }
+  /** The conversation that is about the note now, or the answer it was made of. */
+  | { readonly kind: 'link'; readonly session?: string; readonly source?: { readonly session: string; readonly title: string } }
+
+/** Whether the user has said something in a thread that no conversation has got yet. */
+export function isUnsent({ messages, sent, resolved }: Thread): boolean {
+  return resolved !== true && messages.slice(sent?.messages ?? 0).some(({ by }) => by === 'user')
+}
+
+/** Whether the user waits for an agent in a thread, which may not have got it yet. */
+export function isUnanswered({ messages, resolved }: Thread): boolean {
+  return resolved !== true && messages.at(-1)?.by === 'user'
+}
+
+/** Whether it is the user's turn in a thread. */
+export function isWaiting({ messages, resolved }: Thread): boolean {
+  return resolved !== true && messages.at(-1)?.by === 'agent'
+}
+
 const NOTE_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 const FOLDER_NAME = /^[^./\\:\p{Cc}][^/\\:\p{Cc}]{0,79}$/u
 const NOTE_PATH = /(?:^|\/)\.dsh\/notes\/([^/]+)\.md$/
+const MARGIN_PATH = /(?:^|\/)\.dsh\/notes\/\.[^/]+\.md\.json$/
+const TRASH_PATH = /(?:^|\/)\.dsh\/notes\/\.trash(?:\/|$)/
 const IMAGE_ADDRESS = /^(?:\.{1,2}\/)*\.assets\/([^/]+)$/
 const IMAGE_NAME = /^[^./\\:\p{Cc}][^/\\:\p{Cc}]*\.(?:png|jpe?g|gif|webp)$/iu
-const REVIEW_ID_PREFIX = 'agent-note-review:'
 
 /** Whether a value names an agent's note: one path segment that cannot leave the notes directory. */
 export function isNoteName(value: unknown): value is string {
@@ -94,6 +209,16 @@ export function notePath(name: string): string {
 export function noteNameOf(path: string): string | undefined {
   const name = NOTE_PATH.exec(path)?.[1]
   return isNoteName(name) ? name : undefined
+}
+
+/** Whether a `/`-separated path is the margin of a note in a workspace. */
+export function isMarginPath(path: string): boolean {
+  return MARGIN_PATH.test(path)
+}
+
+/** Whether a `/`-separated path leads into the trash of a workspace's notes. */
+export function isTrashPath(path: string): boolean {
+  return TRASH_PATH.test(path)
 }
 
 /**
@@ -121,14 +246,11 @@ export function imageAddress(name: string, depth: number): string {
   return `${'../'.repeat(depth)}${IMAGES_DIR}/${written}`
 }
 
-/** Question id that marks a user question as the review of one note. */
-export function reviewId(name: string): string {
-  return `${REVIEW_ID_PREFIX}${name}`
-}
-
-/** Note named by a question id, or undefined when the question is not a note review. */
-export function reviewedNote(questionId: string): string | undefined {
-  if (!questionId.startsWith(REVIEW_ID_PREFIX)) return undefined
-  const name = questionId.slice(REVIEW_ID_PREFIX.length)
-  return isNoteName(name) ? name : undefined
+/** Path of a new note of the user's. Its name only has to be free; people see its first line. */
+export function newNotePath(library: string, folder: string, now: Date): string {
+  const slash = library.includes('\\') ? '\\' : '/'
+  const digits = (value: number, length = 2): string => String(value).padStart(length, '0')
+  const date = `${now.getFullYear()}${digits(now.getMonth() + 1)}${digits(now.getDate())}`
+  const time = `${digits(now.getHours())}${digits(now.getMinutes())}${digits(now.getSeconds())}${digits(now.getMilliseconds(), 3)}`
+  return [library, ...folder === '' ? [] : folder.split('/'), `${date}-${time}.md`].join(slash)
 }

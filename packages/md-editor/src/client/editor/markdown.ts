@@ -77,6 +77,12 @@ export class MarkdownDoc {
     return this.#saved.text
   }
 
+  /** Whether an edited {@link doc} says the same as it did at first. Empty lines at the end or between blocks are not in a file. */
+  isIn(doc: Node): boolean {
+    const [mine, now] = [this.doc, doc].map(doc => children(doc).filter(node => !isBlank(node)))
+    return mine!.length === now!.length && mine!.every((node, at) => node.eq(now![at]!))
+  }
+
   #write(doc: Node): string {
     const pieces = this.#pieces(doc)
     if (pieces.length === this.#blocks.length && pieces.every((piece, at) => piece.exact && piece.block === at)) return this.#text

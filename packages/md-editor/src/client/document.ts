@@ -21,6 +21,13 @@ export interface DocumentIo {
    * @returns the new version, or undefined when the disk no longer holds that version.
    */
   write(text: string, version: string | undefined): Promise<string | undefined>
+  /**
+   * Bring what is typed along to what the file says now, where the Host has changed it by itself and in nothing the user
+   * has a say in. Not set for a Host that never does.
+   * @param before - what the file said when that was typed.
+   * @returns undefined when somebody else has changed it as well.
+   */
+  rebase?(typed: string, before: string, now: string): string | undefined
 }
 
 export interface DocumentState {
@@ -38,7 +45,11 @@ export class ConflictError extends Error {
   constructor() { super('the file changed on disk while it was being edited') }
 }
 
+let count = 0
+
 export class OpenDocument {
+  /** Tells it from the others, also after its file has gone somewhere else. */
+  readonly id = count += 1
   #state: DocumentState = { phase: 'loading', text: '', save: 'saved' }
   /** What the disk held when this document last agreed with it; undefined once the file is gone. */
   #base: DocumentSnapshot | undefined
@@ -50,7 +61,7 @@ export class OpenDocument {
   #saving: Promise<void> | undefined
   #timer: ReturnType<typeof setTimeout> | undefined
   readonly #listeners = new Set<() => void>()
-  readonly #io: DocumentIo
+  #io: DocumentIo
   readonly #autosaveMs: number
   readonly #retryMs: number
 
@@ -87,8 +98,11 @@ export class OpenDocument {
 
   /** Read the file for the first time. */
   async load(): Promise<void> {
+    const io = this.#io
     try {
-      this.#adopt(await this.#io.read())
+      const disk = await io.read()
+      if (this.#io !== io) return this.load()
+      this.#adopt(disk)
     } catch (error: unknown) {
       this.#set({ phase: 'failed', text: '', save: 'saved', cause: error })
     }
@@ -154,19 +168,37 @@ export class OpenDocument {
     }
   }
 
+  /** The file is somewhere else now. This goes on there, with what is typed and not saved yet. */
+  async move(io: DocumentIo): Promise<void> {
+    this.#io = io
+    // Whatever is still said about the old place is out of date.
+    this.#answers += 1
+    // That the file was gone from there is no reason to ask the user anything.
+    if (this.#conflict !== undefined && this.#conflict.theirs === undefined) {
+      this.#conflict = undefined
+      this.#settle()
+    }
+    // The state already carries the outcome for the user.
+    await (this.dirty ? this.flush().catch(() => {}) : this.sync())
+  }
+
   /** Resolve a conflict in favour of the text on screen, over whatever the disk holds by now. */
   async keepMine(): Promise<void> {
     const conflict = this.#conflict
     if (conflict === undefined) return
     // An agent may have written again since. Without a look, this save would only run into that.
-    const theirs = await this.#io.read().catch(() => conflict.theirs)
+    const io = this.#io
+    const theirs = await io.read().catch(() => conflict.theirs)
     // Resolved while that read was on its way, by a second click or the other button. There may even be a new conflict,
     // which the user has not decided about.
     if (this.#conflict !== conflict) return
+    // It has moved meanwhile, and what was read is from where it was.
+    if (this.#io !== io) return this.keepMine()
     this.#answers += 1
     this.#conflict = undefined
     this.#base = theirs
-    this.#set({ phase: 'ready', text: this.#state.text, save: this.dirty ? 'dirty' : 'saved' })
+    // It may have moved since the conflict, too, and then the Host has changed something in it.
+    this.#settle(conflict.theirs && theirs && io.rebase?.(this.#state.text, conflict.theirs.text, theirs.text))
     await this.flush()
   }
 
@@ -180,23 +212,33 @@ export class OpenDocument {
   async #save(): Promise<void> {
     clearTimeout(this.#timer)
     const { text, stale } = this.#state
+    const io = this.#io
     this.#set({ phase: 'ready', text, save: 'saving', stale })
     try {
-      const version = await this.#io.write(text, this.#base?.version)
+      const version = await io.write(text, this.#base?.version)
       if (version !== undefined) {
         this.#agree({ text, version })
         return
       }
       this.#arrivals += 1
-      const disk = await this.#io.read().catch((error: unknown) => {
+      const disk = await io.read().catch((error: unknown) => {
         // Known to be out of date from here on, also once the user takes back what was typed.
         this.#set({ ...this.#state, stale: error })
         throw error
       })
-      // Same text under a new version is not a disagreement: adopt the version, and the flush loop retries.
-      if (disk !== undefined && (disk.text === this.#base?.text || disk.text === text)) {
-        this.#agree(disk)
+      // It has moved meanwhile. The flush loop goes round again, to where it is.
+      if (this.#io !== io) {
+        this.#settle()
         return
+      }
+      if (disk !== undefined) {
+        const typed = this.#state.text
+        // Same text under a new version is not a disagreement: adopt the version, and the flush loop retries.
+        const next = disk.text === this.#base?.text || disk.text === text ? typed : this.#base && io.rebase?.(typed, this.#base.text, disk.text)
+        if (next !== undefined) {
+          this.#agree(disk, next)
+          return
+        }
       }
       this.#conflict = { theirs: disk }
     } catch (error: unknown) {
@@ -211,10 +253,16 @@ export class OpenDocument {
   }
 
   /** The disk holds this now. Anything typed since is still unsaved; the flush loop goes round again for it. */
-  #agree(disk: DocumentSnapshot): void {
+  #agree(disk: DocumentSnapshot, text = this.#state.text): void {
     this.#answers += 1
     this.#base = disk
-    this.#set({ phase: 'ready', text: this.#state.text, save: this.dirty ? 'dirty' : 'saved' })
+    this.#settle(text)
+  }
+
+  /** Neither saving nor in a conflict. */
+  #settle(text = this.#state.text): void {
+    this.#state = { ...this.#state, text }
+    this.#set({ phase: 'ready', text, save: this.dirty ? 'dirty' : 'saved' })
   }
 
   /** Show what the disk holds instead of the text on screen. */
@@ -258,12 +306,35 @@ export class OpenDocuments {
     return entry.document
   }
 
-  /** Let go of a file. Text that cannot be saved stays here, so reopening the file shows it again. */
-  release(path: string): void {
-    const entry = this.#open.get(path)
+  /** Let go of a document, wherever its file is by now. Text that cannot be saved stays here, so reopening the file shows it again. */
+  release(document: OpenDocument): void {
+    const entry = [...this.#open.values()].find(entry => entry.document === document)
     if (entry === undefined) return
     entry.holders -= 1
-    void entry.document.flush().catch(() => {}).then(() => { this.#dropIdle(path, entry) })
+    void document.flush().catch(() => {}).then(() => { this.#dropIdle(entry) })
+  }
+
+  /** The document of a file that is open. */
+  at(path: string): OpenDocument | undefined { return this.#open.get(path)?.document }
+
+  /** Where the file of a document is, as long as that is open. */
+  pathOf(document: OpenDocument): string | undefined {
+    return [...this.#open].find(([, entry]) => entry.document === document)?.[0]
+  }
+
+  /**
+   * Files are somewhere else now. Those that are open go on there, with what is typed and not saved yet.
+   * @param placeOf - where a file is that was at a path.
+   */
+  move(placeOf: (path: string) => string): void {
+    for (const [path, entry] of [...this.#open]) {
+      const to = placeOf(path)
+      // One that was opened there already shows the same file.
+      if (to === path || this.#open.has(to)) continue
+      this.#open.delete(path)
+      this.#open.set(to, entry)
+      void entry.document.move(this.#ioFor(to)).then(() => { this.#dropIdle(entry) })
+    }
   }
 
   /** Save one file if it is open. */
@@ -278,11 +349,12 @@ export class OpenDocuments {
 
   /** Look at the disk again for every open file. */
   syncAll(): void {
-    for (const [path, entry] of this.#open) void entry.document.sync().then(() => { this.#dropIdle(path, entry) })
+    for (const entry of this.#open.values()) void entry.document.sync().then(() => { this.#dropIdle(entry) })
   }
 
-  #dropIdle(path: string, entry: Entry): void {
-    if (entry.holders === 0 && !entry.document.dirty && this.#open.get(path) === entry) this.#open.delete(path)
+  #dropIdle(entry: Entry): void {
+    if (entry.holders > 0 || entry.document.dirty) return
+    for (const [path, open] of this.#open) if (open === entry) this.#open.delete(path)
   }
 
   #entry(path: string): Entry {

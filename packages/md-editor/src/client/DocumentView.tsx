@@ -4,6 +4,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { OpenDocument, OpenDocuments } from './document.ts'
 import { MarkdownEditor } from './editor/MarkdownEditor.tsx'
 import type { Pictures } from './editor/pictures.ts'
+import type { Remarks } from './editor/remarks.ts'
 import { reasonText } from './failure.ts'
 import type { Translate } from './locales.ts'
 
@@ -12,15 +13,20 @@ export function useDocument(documents: OpenDocuments, path: string | undefined):
   const [open, setOpen] = useState<{ readonly path: string; readonly document: OpenDocument }>()
   useEffect(() => {
     if (path === undefined) return
-    setOpen({ path, document: documents.retain(path) })
-    return () => { documents.release(path) }
+    const document = documents.retain(path)
+    setOpen({ path, document })
+    return () => { documents.release(document) }
   }, [documents, path])
-  return open?.path === path ? open?.document : undefined
+  if (open === undefined || path === undefined) return undefined
+  // A file that has gone to this path from where it was is still the same document.
+  return open.path === path || documents.at(path) === open.document ? open.document : undefined
 }
 
-export function DocumentView({ document, pictures, readOnly = document.readOnly, autoFocus = false, header, notice, scrollRef, t }: {
+export function DocumentView({ document, pictures, remarks, readOnly = document.readOnly, autoFocus = false, header, notice, scrollRef, t }: {
   document: OpenDocument
   pictures: Pictures
+  /** Comments and changes to show in the text, and what to offer for selected text. */
+  remarks?: Remarks | undefined
   readOnly?: boolean
   autoFocus?: boolean
   header?: ReactNode
@@ -62,6 +68,7 @@ export function DocumentView({ document, pictures, readOnly = document.readOnly,
           readOnly={readOnly}
           autoFocus={autoFocus}
           pictures={pictures}
+          remarks={remarks}
           scrollRef={scrollRef}
           onChange={(text) => { document.edit(text) }}
           onSave={() => { saveNow(document) }}

@@ -1,0 +1,374 @@
+/** Comments on notes, the answers of agents, and what a note said before agents changed it. */
+import assert from 'node:assert/strict'
+import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { Passages } from '../packages/md-editor/src/client/editor/passages.ts'
+import { isUnsent, isWaiting, type Margin, type MarginChange, type MarginNow, type NoteList } from '../src/shared.ts'
+import { code, setup } from './host.ts'
+
+async function start() {
+  const host = await setup()
+  const library = join(host.base, 'home/data/dsh-plugin-agent-note/notes')
+  const fetched = async <T>(endpoint: string, query: Record<string, string> = {}, init?: { method: string; body: object }): Promise<T> => {
+    const response = await fetch(`${host.url}/${endpoint}?${new URLSearchParams(query)}`, init && { method: init.method, body: JSON.stringify(init.body) })
+    const body = await response.json() as T & { code?: string }
+    if (!response.ok) throw Object.assign(new Error(String(response.status)), { code: body.code })
+    return body
+  }
+  return {
+    ...host, library, fetched,
+    agent: host.session('a'),
+    mine: async (path: string, text: string): Promise<string> => {
+      await mkdir(dirname(join(library, path)), { recursive: true })
+      await writeFile(join(library, path), text)
+      return join(library, path)
+    },
+    open: (path: string) => fetched<{ text: string; version: string }>('note', { path }),
+    margin: (path: string) => fetched<MarginNow>('margin', { path }),
+    change: (path: string, body: MarginChange | object) => fetched<Margin & { id?: string }>('margin', { path }, { method: 'POST', body }),
+    /** What the page does when the user has typed. */
+    type: async (path: string, text: string) => {
+      const { version } = await fetched<{ version: string }>('note', { path })
+      return fetched<{ version: string }>('note', { path }, { method: 'PUT', body: { text, version } })
+    },
+    row: async (path: string) => (await fetched<NoteList>('notes')).notes.find(row => row.path === path),
+  }
+}
+
+/** A margin without the version of its note. */
+const plain = ({ version: _, ...margin }: MarginNow): Margin => margin
+
+const passage = { exact: '30 分钟', prefix: '观察 ', suffix: '，', heading: '步骤', at: 0.5 }
+
+test('a comment goes to an agent, which answers it, and the user closes it', async () => {
+  const { agent, change, margin, mine, row } = await start()
+  const path = await mine('plan.md', '# 计划\n\n观察 30 分钟，再发。\n')
+  const { id, threads } = await change(path, { kind: 'add', passage, text: '  太短  ' })
+  assert.equal(threads[0]!.messages[0]!.text, '太短')
+  assert.ok(isUnsent(threads[0]!))
+  const edited = (await change(path, { kind: 'edit', id, text: '太短，改成两小时' })).threads[0]!.messages[0]!
+  assert.deepEqual((await row(path))?.unanswered, 1)
+
+  const sent = await change(path, { kind: 'sent', session: 's1', threads: [{ id, at: edited.at, index: 0 }] })
+  assert.deepEqual([sent.session, isUnsent(sent.threads[0]!)], ['s1', false])
+  await assert.rejects(change(path, { kind: 'edit', id, text: 'x' }), code('ALREADY_SENT'))
+
+  const { comments, left } = await agent.comment('list', path)
+  assert.equal(left, 1)
+  assert.deepEqual(comments, [{ id, passage: '30 分钟', heading: '步骤', turn: 'agent', messages: [{ by: 'user', text: '太短，改成两小时' }] }])
+  assert.deepEqual(await agent.comment('reply', path, { id, outcome: 'question', text: '两小时还是一天？', options: ['两小时', '一天'] }), { path, title: '计划', left: 0 })
+  assert.ok(isWaiting((await margin(path)).threads[0]!))
+  assert.deepEqual([(await row(path))?.waiting, (await row(path))?.unanswered], [1, undefined])
+
+  const answered = await change(path, { kind: 'reply', id, text: '一天' })
+  assert.deepEqual([isUnsent(answered.threads[0]!), answered.threads[0]!.messages.at(-1)!.text], [true, '一天'])
+  assert.equal((await agent.comment('list', path)).comments![0]!.messages.length, 3)
+  await agent.comment('reply', path, { id, outcome: 'changed', text: '改成了一天' })
+  assert.equal(isUnsent((await margin(path)).threads[0]!), false)
+  await change(path, { kind: 'resolve', id, resolved: true })
+  assert.deepEqual(await agent.comment('list', path), { path, title: '计划', comments: [], left: 0 })
+  await assert.rejects(agent.comment('reply', path, { id, outcome: 'changed', text: 'x' }), code('RESOLVED'))
+  await change(path, { kind: 'reply', id, text: '还是不对' })
+  assert.equal((await agent.comment('list', path)).left, 1)
+  assert.equal(await readFile(path, 'utf8'), '# 计划\n\n观察 30 分钟，再发。\n')
+})
+
+test('what the user adds while an agent works is still to be sent, and comes behind the answer', async () => {
+  const { agent, change, margin, mine, session } = await start()
+  const path = await mine('plan.md', 'text')
+  const said = async (): Promise<unknown[]> => {
+    const [thread] = (await margin(path)).threads
+    return [thread!.messages.map(({ text }) => text), isUnsent(thread!)]
+  }
+  const { id, threads: [first] } = await change(path, { kind: 'add', text: 'too long' })
+  await change(path, { kind: 'sent', session: 's', threads: [{ id, at: first!.messages[0]!.at, index: 0 }] })
+  await agent.comment('list', path)
+  await change(path, { kind: 'reply', id, text: 'and mention the canary' })
+  assert.equal((await agent.comment('reply', path, { id, outcome: 'changed', text: 'shorter now' })).left, 1)
+  assert.deepEqual(await said(), [['too long', 'shorter now', 'and mention the canary'], true])
+  // Now it reads the rest as well, though nobody has sent it. Another conversation knows nothing of that.
+  await agent.comment('list', path)
+  await session('b').comment('reply', path, { id, outcome: 'question', text: 'which one?' })
+  assert.deepEqual(await said(), [['too long', 'shorter now', 'which one?', 'and mention the canary'], true])
+  assert.equal((await agent.comment('reply', path, { id, outcome: 'changed', text: 'mentioned' })).left, 0)
+  assert.deepEqual(await said(), [['too long', 'shorter now', 'which one?', 'and mention the canary', 'mentioned'], false])
+  // What it has read is not what the user says by now.
+  await change(path, { kind: 'reply', id, text: 'fine' })
+  await agent.comment('list', path)
+  await change(path, { kind: 'edit', id, text: 'not fine' })
+  await agent.comment('reply', path, { id, outcome: 'changed', text: 'good' })
+  assert.deepEqual((await said())[1], true)
+})
+
+test('what makes no sense is refused', async () => {
+  const { agent, change, library, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  const { id } = await change(path, { kind: 'add', text: 'why?' })
+  await assert.rejects(change(path, { kind: 'add', text: ' ' }), code('EMPTY_COMMENT'))
+  await assert.rejects(change(path, { kind: 'add', text: 'x', passage: { exact: 1 } }), code('BAD_REQUEST'))
+  await assert.rejects(change(path, { kind: 'reply', id: 'none', text: 'x' }), code('NO_COMMENT'))
+  await assert.rejects(change(path, { kind: 'explode' }), code('BAD_REQUEST'))
+  await assert.rejects(change(join(library, 'missing.md'), { kind: 'add', text: 'x' }), code('ENOENT'))
+  await assert.rejects(change(join(library, '..', 'plan.md'), { kind: 'add', text: 'x' }), code('NOT_A_NOTE'))
+  await assert.rejects(agent.comment('reply', path, { id, text: 'x' }), /reply takes path, id, outcome, text, and if needed options/)
+  await assert.rejects(agent.comment('list', path, { id }), /list takes path/)
+  await assert.rejects(agent.comment('reply', path, { id, outcome: 'question', text: 'x', options: ['1', '2', '3', '4', '5'] }), code('BAD_OPTIONS'))
+})
+
+test('an agent asks about its own notes only, and not too much', async () => {
+  const { agent, fetched, margin, mine, policy } = await start()
+  const { path } = await agent.write('plan', '# Plan\n\nWatch it for **30 minutes** on the canary, then go.\n')
+  const { id } = await agent.comment('ask', path, { text: 'Is that enough?', passage: 'for **30 minutes** on', options: ['Yes', 'A day'] })
+  const [thread] = (await margin(path)).threads
+  assert.deepEqual([thread!.id, thread!.passage?.exact, thread!.messages[0]!.outcome, thread!.messages[0]!.options], [id, 'for 30 minutes on', 'question', ['Yes', 'A day']])
+  assert.equal(isUnsent(thread!), false)
+  // It is the thread that says who has asked. Which conversation the note is with, only the user changes.
+  assert.deepEqual([thread!.sent?.session, (await margin(path)).session], ['a', undefined])
+  await assert.rejects(agent.comment('ask', path, { text: 'x', passage: 'an hour' }), code('NO_PASSAGE'))
+  await assert.rejects(agent.comment('ask', await mine('a.md', 'text'), { text: 'x' }), code('NOT_YOURS'))
+  for (let count = 1; count < 5; count += 1) await agent.comment('ask', path, { text: `question ${count}` })
+  await assert.rejects(agent.comment('ask', path, { text: 'one more' }), code('TOO_MANY_QUESTIONS'))
+  policy.mode = 'read-only'
+  await assert.rejects(agent.comment('ask', path, { text: 'x' }), code('FS_SANDBOX_DENIED'))
+  assert.equal((await agent.comment('list', path)).comments!.length, 5)
+  assert.equal((await fetched<NoteList>('notes')).notes.find(row => row.path === path)?.waiting, 5)
+})
+
+test('comments go where their note goes', async () => {
+  const { agent, change, fetched, library, margin, mine } = await start()
+  const moved = async (body: object): Promise<string> => (await fetched<{ path: string }>('change', {}, { method: 'POST', body })).path
+  await mkdir(join(library, 'Work'))
+  let path = await mine('plan.md', 'text')
+  await change(path, { kind: 'add', text: 'why?' })
+  const said = async (): Promise<string | undefined> => (await margin(path)).threads[0]?.messages[0]!.text
+  path = await moved({ kind: 'move', path, folder: 'Work' })
+  assert.equal(await said(), 'why?')
+  await moved({ kind: 'renameFolder', folder: 'Work', name: 'Job' })
+  path = join(library, 'Job/plan.md')
+  assert.equal(await said(), 'why?')
+  path = await moved({ kind: 'trash', path })
+  assert.equal(await said(), 'why?')
+  await assert.rejects(change(path, { kind: 'add', text: 'x' }), code('IN_TRASH'))
+  // Another note by that name has nothing to do with it.
+  await mine('Job/plan.md', 'another')
+  assert.deepEqual(plain(await margin(join(library, 'Job/plan.md'))), { threads: [] })
+  path = await moved({ kind: 'restore', path })
+  assert.deepEqual([path, await said()], [join(library, 'Job/plan-2.md'), 'why?'])
+  await moved({ kind: 'deleteFolder', folder: 'Job' })
+  const [first, second] = ['plan.md', 'plan-2.md'].map(name => join(library, '.trash/Job', name))
+  await moved({ kind: 'purge', paths: [first, second] })
+  assert.deepEqual(await readdir(join(library, '.trash/Job')), [])
+
+  // An agent's note that is gone leaves nothing to the next one of its name.
+  const own = (await agent.write('plan', 'one')).path
+  await change(own, { kind: 'add', text: 'why?' })
+  await moved({ kind: 'move', path: own, folder: '' })
+  await agent.read(own)
+  assert.deepEqual(plain(await margin((await agent.write('plan', 'two')).path)), { threads: [] })
+})
+
+test('what agents change in the user\'s notes can be seen and taken back until the user has seen it', async () => {
+  const { agent, change, margin, mine, open, row, type } = await start()
+  const path = await mine('plan.md', '# Plan\n\nWatch it for a week.\n\nThen go.\n')
+  await agent.read(path)
+  assert.equal((await row(path))?.changed, undefined)
+  await agent.edit(path, 'a week', 'three days')
+  assert.equal((await row(path))?.changed, true)
+  assert.equal((await margin(path)).before, '# Plan\n\nWatch it for a week.\n\nThen go.\n')
+  await agent.edit(path, 'Then go.', 'Then go slowly.')
+  assert.equal((await margin(path)).before, '# Plan\n\nWatch it for a week.\n\nThen go.\n')
+
+  // What the user writes since is in both.
+  assert.equal((await margin(path)).version, (await open(path)).version)
+  await type(path, '# The plan\n\nWatch it for three days.\n\nThen go slowly.\n\nDone.\n')
+  assert.equal((await margin(path)).before, '# The plan\n\nWatch it for a week.\n\nThen go.\n\nDone.\n')
+  // One of the two is taken back.
+  await type(path, '# The plan\n\nWatch it for a week.\n\nThen go slowly.\n\nDone.\n')
+  assert.equal((await margin(path)).before, '# The plan\n\nWatch it for a week.\n\nThen go.\n\nDone.\n')
+
+  await assert.rejects(change(path, { kind: 'accept', version: 'older' }), code('NOT_LATEST'))
+  assert.equal((await change(path, { kind: 'accept', version: (await open(path)).version })).before, undefined)
+  assert.equal((await row(path))?.changed, undefined)
+  await assert.rejects(access(join(dirname(path), '.plan.md.json')))
+  // The rest is taken back as a whole.
+  await agent.read(path)
+  await agent.call('note_write', { path, content: 'all new' })
+  await type(path, '# The plan\n\nWatch it for a week.\n\nThen go slowly.\n\nDone.\n')
+  assert.deepEqual(plain(await margin(path)), { threads: [] })
+})
+
+test('what the user writes with another editor is the user\'s', async () => {
+  const { agent, margin, mine, type } = await start()
+  const path = await mine('plan.md', '# Plan\r\n\r\nWatch it for a week.\r\n')
+  await agent.read(path)
+  await agent.edit(path, 'a week', 'three days')
+  const before = async (): Promise<string | undefined> => {
+    const now = await margin(path)
+    assert.equal('after' in now, false)
+    return now.before
+  }
+  assert.equal(await before(), '# Plan\n\nWatch it for a week.\n')
+  await writeFile(path, '# Plan\n\nWatch it for three days.\n\nWritten elsewhere.\n')
+  assert.equal(await before(), '# Plan\n\nWatch it for a week.\n\nWritten elsewhere.\n')
+  // Whether the user goes on here, or the agent does.
+  await type(path, '# Plan\n\nWatch it for three days.\n\nWritten elsewhere.\n\nAnd here.\n')
+  assert.equal(await before(), '# Plan\n\nWatch it for a week.\n\nWritten elsewhere.\n\nAnd here.\n')
+  await writeFile(path, '# The plan\n\nWatch it for three days.\n\nWritten elsewhere.\n\nAnd here.\n')
+  await agent.read(path)
+  await agent.edit(path, 'three days', 'four days')
+  assert.equal(await before(), '# The plan\n\nWatch it for a week.\n\nWritten elsewhere.\n\nAnd here.\n')
+  // Taken back elsewhere, there is nothing left to see.
+  await writeFile(path, '# The plan\n\nWatch it for a week.\n\nWritten elsewhere.\n\nAnd here.\n')
+  assert.equal(await before(), undefined)
+})
+
+test('a passage comes back as the page has described it', async () => {
+  const { change, margin, mine } = await start()
+  const text = '观察 30 分钟，再放开。\n灰度百分之十，观察 30 分钟。\n观察 30 分钟，再放开。'
+  const path = await mine('plan.md', text)
+  const from = text.indexOf('30 分钟。')
+  const described = { ...new Passages(text).describe({ from, to: from + 5 }), heading: 'Steps', original: 'an hour', alike: 0.5 }
+  assert.ok(described.line)
+  await change(path, { kind: 'add', text: 'x', passage: described })
+  assert.deepEqual((await margin(path)).threads[0]!.passage, described)
+})
+
+test('what agents change in their own notes counts once the user has opened them', async () => {
+  const { agent, file, margin, open, session } = await start()
+  const path = (await agent.write('plan', 'one two')).path
+  await agent.edit(path, 'two', '2')
+  assert.equal((await margin(path)).before, undefined)
+  await open(path)
+  await agent.edit(path, '2', 'II')
+  assert.equal((await margin(path)).before, 'one 2')
+
+  // dsh's own tools do not go through the library.
+  const settled = async (expected: string | undefined): Promise<void> => {
+    for (let tries = 0; tries < 50 && (await margin(file('other'))).before !== expected; tries += 1) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.equal((await margin(file('other'))).before, expected)
+  }
+  await agent.builtIn('.dsh/notes/other.md', 'one\r\ntwo\r\n')
+  await agent.builtIn('.dsh/notes/other.md', { oldString: 'two', newString: '2' })
+  await settled(undefined)
+  await open(file('other'))
+  await agent.builtIn('.dsh/notes/other.md', { oldString: 'one', newString: '1' })
+  await settled('one\n2\n')
+  await agent.builtIn('.dsh/notes/other.md', 'one\n2\n')
+  await settled(undefined)
+  // A change that does not happen is none, and what the user writes later is not the agent's.
+  await assert.rejects(session('b').builtIn('.dsh/notes/other.md', { oldString: 'one', newString: '1' }))
+  await writeFile(file('other'), 'by the user')
+  await session('b').read(file('other'))
+  await settled(undefined)
+})
+
+test('the built-in file tools stay out of the margins', async () => {
+  const { agent, change, target } = await start()
+  const { path } = await agent.write('plan', 'text')
+  await change(path, { kind: 'add', text: 'why?' })
+  const beside = await target('.dsh/notes/.plan.md.json')
+  for (const intent of [agent.editIntent, agent.writeIntent, agent.deleteIntent]) await assert.rejects(intent(beside), /note_comment/)
+})
+
+test('a margin that was damaged is read as far as it makes sense', async () => {
+  const { change, margin, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  const beside = join(dirname(path), '.plan.md.json')
+  await writeFile(beside, '<<<<<<< HEAD')
+  assert.deepEqual(plain(await margin(path)), { threads: [] })
+  // It is kept when another one takes its place.
+  await change(path, { kind: 'add', text: 'x' })
+  const kept = (await readdir(dirname(path))).filter(name => name.includes('damaged'))
+  assert.equal(await readFile(join(dirname(path), kept[0]!), 'utf8'), '<<<<<<< HEAD')
+  const good = { id: 'a', messages: [{ by: 'user', at: 1, text: 'why?' }] }
+  await writeFile(beside, JSON.stringify({ threads: [1, null, {}, { id: 'b', messages: [{ by: 'x' }] }, good], before: 3, source: { session: 's' } }))
+  assert.deepEqual(plain(await margin(path)), { threads: [good] })
+  assert.equal((await change(path, { kind: 'add', text: 'and this' })).threads.length, 2)
+})
+
+test('comments made at the same time are all kept', async () => {
+  const { change, margin, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  await Promise.all(Array.from({ length: 20 }, (_, at) => change(path, { kind: 'add', text: `comment ${at}` })))
+  const { threads } = await margin(path)
+  assert.deepEqual([threads.length, new Set(threads.map(({ id }) => id)).size], [20, 20])
+})
+
+test('what the user says while their comments are sent is still to be sent', async () => {
+  const { agent, change, margin, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  const { id, threads: [thread] } = await change(path, { kind: 'add', text: 'two hours' })
+  const { at } = thread!.messages[0]!
+  const next = (): Promise<unknown> => new Promise(resolve => setTimeout(resolve, 2))
+  await next()
+  await change(path, { kind: 'edit', id, text: 'a day' })
+  const sent = await change(path, { kind: 'sent', session: 's', threads: [{ id, at, index: 0 }, { id: 'gone', at, index: 0 }] })
+  assert.deepEqual([sent.session, isUnsent(sent.threads[0]!)], ['s', true])
+  const { at: now } = sent.threads[0]!.messages[0]!
+  await next()
+  await change(path, { kind: 'reply', id, text: 'or two' })
+  assert.deepEqual((await change(path, { kind: 'sent', session: 's', threads: [{ id, at: now, index: 0 }] })).threads[0]!.sent, { session: 's', messages: 1 })
+  // An agent was quicker with its answer than the page with this.
+  await agent.comment('list', path)
+  await agent.comment('reply', path, { id, outcome: 'changed', text: 'done' })
+  await change(path, { kind: 'sent', session: 's', threads: [{ id, at: now, index: 0 }] })
+  assert.equal((await margin(path)).threads[0]!.sent!.messages, 3)
+})
+
+test('an answer that is quicker than the word that something was sent comes behind it', async () => {
+  const { agent, change, margin, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  const { id } = await change(path, { kind: 'add', text: 'two hours' })
+  await agent.comment('reply', path, { id, outcome: 'question', text: 'or a day?' })
+  await change(path, { kind: 'reply', id, text: 'a day' })
+  const { threads: [thread] } = await change(path, { kind: 'reply', id, text: 'at least' })
+  const texts = async (): Promise<string[]> => (await margin(path)).threads[0]!.messages.map(({ text }) => text)
+  const sent = { kind: 'sent' as const, session: 's', threads: [{ id, at: thread!.messages[3]!.at, index: 3 }] }
+  assert.deepEqual(await texts(), ['two hours', 'or a day?', 'a day', 'at least'])
+  await agent.comment('reply', path, { id, outcome: 'changed', text: 'done' })
+  await change(path, { kind: 'reply', id, text: 'thanks' })
+  await change(path, sent)
+  assert.deepEqual(await texts(), ['two hours', 'or a day?', 'a day', 'at least', 'done', 'thanks'])
+  assert.equal(isUnsent((await margin(path)).threads[0]!), true)
+  // Saying it again changes nothing.
+  await change(path, sent)
+  assert.deepEqual(await texts(), ['two hours', 'or a day?', 'a day', 'at least', 'done', 'thanks'])
+  assert.deepEqual((await margin(path)).threads[0]!.sent, { session: 's', messages: 5 })
+})
+
+test('an undo brings back that agents wrote it, along with what they wrote', async () => {
+  const { agent, change, margin, mine, open, type } = await start()
+  const [was, now] = ['Watch it for a week.\n\nThen go.\n', 'Watch it for three days.\n\nThen go slowly.\n']
+  const path = await mine('plan.md', was)
+  const before = async (): Promise<string | undefined> => (await margin(path)).before
+  await agent.read(path)
+  await agent.call('note_write', { path, content: now })
+  // One of them, and then the other.
+  const half = now.replace('three days', 'a week')
+  await type(path, half)
+  assert.equal(await before(), was)
+  await type(path, was)
+  assert.equal(await before(), undefined)
+  await type(path, half)
+  assert.equal(await before(), was)
+  await type(path, now)
+  assert.equal(await before(), was)
+  // And again, with something of the user's own in between.
+  await type(path, was)
+  await type(path, `${was}\nDone.\n`)
+  assert.equal(await before(), undefined)
+  await type(path, was)
+  await type(path, now)
+  assert.equal(await before(), was)
+  // What the user writes over it comes back in the same way.
+  await type(path, 'All mine.\n')
+  assert.equal(await before(), undefined)
+  await type(path, now)
+  assert.equal(await before(), was)
+  // Once they have seen it, it is theirs.
+  await change(path, { kind: 'accept', version: (await open(path)).version })
+  await type(path, was)
+  await type(path, now)
+  assert.equal(await before(), undefined)
+})

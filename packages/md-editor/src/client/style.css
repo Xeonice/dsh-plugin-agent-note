@@ -1,5 +1,5 @@
 /* The text of one file with what there is to say about it. Whoever shows it may put a header above. */
-.md-editor { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 14px; line-height: 22px; white-space: normal; }
+.md-editor { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 14px; line-height: 22px; white-space: normal; }
 .md-editor-status { display: inline-flex; box-sizing: border-box; min-width: 0; padding: 0 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
 .md-editor-status:not([data-save='failed']) { flex: none; }
 .md-editor-status > span { overflow: hidden; text-overflow: ellipsis; }
@@ -128,6 +128,30 @@
 
 /* The menu that `/` opens at the caret, outside the note. Rows look like those of dsh's own `/` menu. */
 .md-editor-slash { z-index: 1100; }
+/* Beside selected text. It says where by itself. */
+.md-editor-selection { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 4px; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); }
+.md-editor-selection button { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 28px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.md-editor-selection button > span { display: inline-flex; color: var(--dsw-alias-label-secondary); }
+@media (hover: hover) { .md-editor-selection button:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+
+/* Text that has comments, in the color of a marker pen. A highlight of the text itself stays visible below it. */
+.md-editor-comment { --md-editor-remark: #f0b429; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--md-editor-remark) 20%, transparent); box-shadow: 0 1.5px 0 var(--md-editor-remark); cursor: pointer; }
+.md-editor-comment[data-active] { background: color-mix(in srgb, var(--md-editor-remark) 42%, transparent); }
+/* No stronger than the color of what others have added, which may be the same text. */
+.md-editor-comment:where([data-done]:not([data-active])) { background: none; box-shadow: 0 1.5px 0 color-mix(in srgb, var(--md-editor-remark) 45%, transparent); }
+
+/* What others have changed. What they removed is only drawn, and takes no part in the text. */
+.md-editor-text { --md-editor-new: var(--dsw-alias-state-success-primary); --md-editor-gone: var(--dsw-alias-state-error-primary); }
+.md-editor-added { border-radius: 2px; background: color-mix(in srgb, var(--md-editor-new) 24%, transparent); }
+.md-editor-added.is-active { background: color-mix(in srgb, var(--md-editor-new) 42%, transparent); }
+.md-editor-added-block { border-radius: 3px; background: color-mix(in srgb, var(--md-editor-new) 13%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-editor-new) 13%, transparent); }
+.md-editor-added-block.is-active { background: color-mix(in srgb, var(--md-editor-new) 26%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-editor-new) 26%, transparent); }
+.md-editor-restyled { background: color-mix(in srgb, var(--md-editor-new) 9%, transparent); box-shadow: 0 1.5px 0 color-mix(in srgb, var(--md-editor-new) 55%, transparent); }
+.md-editor-restyled.is-active { background: color-mix(in srgb, var(--md-editor-new) 24%, transparent); }
+del.md-editor-removed, .md-editor-removed del { border-radius: 2px; background: color-mix(in srgb, var(--md-editor-gone) 16%, transparent); color: var(--dsw-alias-label-tertiary); text-decoration: line-through; cursor: default; user-select: none; }
+del.md-editor-removed.is-active, .md-editor-removed.is-active del { background: color-mix(in srgb, var(--md-editor-gone) 32%, transparent); }
+del.md-editor-removed.is-block { display: block; margin: 4px 0; padding: 0 3px; }
+
 .md-editor-slash-menu { box-sizing: border-box; display: flex; min-width: 220px; max-height: min(424px, 48vh); padding: 4px; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); }
 .md-editor-slash [role='listbox'] { flex: 1; overflow-y: auto; }
 .md-editor-slash button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px; border: 0; border-radius: var(--dsw-radius-md); background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; }
