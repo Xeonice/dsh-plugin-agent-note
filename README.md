@@ -125,7 +125,7 @@ pnpm build            # 改完要重启 dsh
 
 | 文件 | 内容 |
 | --- | --- |
-| `src/tools.ts` | 给 agent 的五个工具 |
+| `src/tools.ts`、`src/replies.ts` | 给 agent 的五个工具，和它们做完后回的话 |
 | `src/guard.ts` | 防覆盖，管住 dsh 自带的文件工具 |
 | `src/library.ts` | 笔记库：列表、文件夹、图片、移动、删除、恢复 |
 | `src/margin.ts`、`src/merge.ts`、`src/record.ts` | 批注和答复；记下 agent 改动之前的正文，并把你后来写的合进去 |

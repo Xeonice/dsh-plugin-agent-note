@@ -1,8 +1,10 @@
 /** The notes an agent has written, changed or answered in while it worked on one message, from what is on record of its calls. */
 import type { ChatNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { Deed } from '../shared.ts'
-import { isKeptByAgents, onRecord } from './note-call.ts'
+import { readReply } from '../replies.ts'
+import { OUTCOMES, type Deed, type Outcome } from '../shared.ts'
+import { summaryOf } from '../summary.ts'
+import { isKeptByAgents, isNoteTool, onRecord } from './note-call.ts'
 
 /** One thing done to a note. */
 export interface NoteDeed {
@@ -27,7 +29,7 @@ const KIND = 'agent-note-deed'
 
 /** The end of a call the agent has made itself, or in a program (`tool/ptc-dispatch`), as far as it matters here. */
 interface CallEnd {
-  readonly message?: { readonly source?: { readonly callId?: string } }
+  readonly message?: { readonly source?: { readonly callId?: string }; readonly content?: unknown; readonly isError?: boolean }
   readonly subCallId?: string
   readonly meta?: unknown
 }
@@ -54,17 +56,83 @@ function builtInDeeds(call: string, meta: unknown): NoteDeed[] {
   return [...new Set(paths)].map(path => ({ call, did: 'edited', path, title: '', count: paths.filter(item => item === path).length }))
 }
 
-export const noteDeeds: ConversationNodeDefinition<readonly NoteDeed[]> = {
+/** What an agent asks of one of the tools for notes. */
+interface Asked {
+  readonly tool: string
+  readonly input: { readonly [key: string]: unknown }
+}
+
+/**
+ * A call that was made for the agent by another program, as `dsh-agy-link` does. It is on record as a call of something
+ * else, which names the tool and what goes to it, and its result is what the tool replied and nothing more.
+ */
+function passedOn({ type, data }: { readonly type: string; readonly data: unknown }): Asked & { readonly call: string } | undefined {
+  if (type !== 'tool/call') return undefined
+  const { callId, name, arguments: written } = data as { readonly callId?: string; readonly name?: string; readonly arguments?: unknown }
+  // Most calls are about something else, and what they say can be long.
+  if (callId === undefined || name === undefined || isNoteTool(name) || typeof written !== 'string' || !written.includes('"note_')) return undefined
+  try {
+    const { tool, input } = JSON.parse(written) as { readonly tool?: unknown; readonly input?: unknown }
+    return typeof tool !== 'string' || !isNoteTool(tool) || typeof input !== 'object' || input === null ? undefined : { call: callId, tool, input: input as Asked['input'] }
+  } catch {
+    return undefined
+  }
+}
+
+/** The result of a call that has nothing on record but what was replied. */
+function replied({ type, data }: { readonly type: string; readonly data: unknown }): { readonly call: string; readonly text: string } | undefined {
+  if (type !== 'tool/result') return undefined
+  const { message, meta } = data as CallEnd
+  const [part, ...more] = message?.isError !== true && meta === undefined && Array.isArray(message?.content) ? message.content as { readonly type?: string; readonly text?: string }[] : []
+  const call = message?.source?.callId
+  return call === undefined || part?.type !== 'text' || part.text === undefined || more.length > 0 || readReply(part.text) === undefined ? undefined : { call, text: part.text }
+}
+
+/** What a call that was made for the agent did to a note. */
+function deedIn(call: string, { tool, input }: Asked, text: string): NoteDeed[] {
+  const reply = readReply(text)
+  const [given, title] = [input.path, typeof input.content === 'string' ? summaryOf(input.content).title : '']
+  const did = reply?.did !== 'answered' ? reply?.did : OUTCOMES.includes(input.outcome as Outcome) ? input.outcome as Outcome : undefined
+  const path = reply?.path ?? (typeof given === 'string' && isAbsolute(given) ? given : undefined)
+  if (reply === undefined || did === undefined || path === undefined || !BY_TOOL[tool]?.includes(did)) return []
+  return [{
+    call, did, path, title,
+    ...typeof given === 'string' && (did === 'moved' || did === 'trashed' || did === 'restored') ? { from: given } : {},
+    ...reply.count === undefined ? {} : { count: reply.count },
+  }]
+}
+
+const isAbsolute = (path: string): boolean => /^(?:[\\/]|[a-z]:)/i.test(path)
+
+const BY_TOOL: Partial<Record<string, readonly Deed[]>> = {
+  note_write: ['wrote', 'rewrote'], note_edit: ['edited'], note_manage: ['moved', 'trashed', 'restored'], note_comment: ['asked', ...OUTCOMES],
+}
+
+interface CallState {
+  /** Set for a call that was made for the agent. */
+  readonly asked?: Asked
+  readonly deeds: readonly NoteDeed[]
+}
+
+export const noteDeeds: ConversationNodeDefinition<CallState> = {
   kind: KIND,
   target: 'chat',
   match: (event) => {
-    const [deed] = deedsOf(event)
-    return deed === undefined ? null : { id: deed.call, role: 'start' }
+    const start = deedsOf(event)[0] ?? passedOn(event)
+    if (start !== undefined) return { id: start.call, role: 'start' }
+    const end = replied(event)
+    return end === undefined ? null : { id: end.call, role: 'update' }
   },
-  start: (_context, { event }) => deedsOf(event),
-  update: ({ state }) => state,
-  buildViewNode: ({ key, id, start, state }) => start === undefined || state === undefined ? null : {
-    key, kind: KIND, id, target: 'chat', anchorSeq: start.event.seq, location: start.location, visibility: 'hidden', data: state,
+  start: (_context, { event }) => {
+    const asked = passedOn(event)
+    return { ...asked === undefined ? {} : { asked }, deeds: deedsOf(event) }
+  },
+  update: ({ state }, { event }) => {
+    const end = replied(event)
+    return end === undefined || state.asked === undefined ? state : { ...state, deeds: deedIn(end.call, state.asked, end.text) }
+  },
+  buildViewNode: ({ key, id, start, state }) => start === undefined || state === undefined || state.deeds.length === 0 ? null : {
+    key, kind: KIND, id, target: 'chat', anchorSeq: start.event.seq, location: start.location, visibility: 'hidden', data: state.deeds,
   } satisfies ChatNode<typeof KIND>,
 }
 

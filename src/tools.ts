@@ -8,6 +8,7 @@ import { ToolArgsError, defineTool, type ToolExecution } from '@deepseek-ai/dsh-
 import { Refusal, readMarkdown } from '../packages/md-editor/src/http.ts'
 import type { LastSeen } from './guard.ts'
 import type { NoteAgent, NoteLibrary, Saved } from './library.ts'
+import { replies } from './replies.ts'
 import { MAX_IMAGE_BYTES, MINE, NOTES_DIR, OUTCOMES, isNoteName, isUnanswered, notePath, type Deed, type Message, type NoteRow, type OnRecord, type Outcome, type Thread } from './shared.ts'
 
 const LIST_LIMIT = 100
@@ -272,7 +273,7 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
           operation: { type: 'string', required: true, enum: ['create', 'update'] },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: `${value.operation === 'create' ? 'Created' : 'Updated'} note ${value.path}` }],
+      render: (_args, value) => [{ type: 'text', text: value.operation === 'create' ? replies.wrote(value.path) : replies.rewrote(value.path) }],
       presentationMeta: (_args, { path, title, operation }) => record({ path, title, did: operation === 'create' ? 'wrote' : 'rewrote' }),
     },
     async execute({ content, name, folder, path }, exec) {
@@ -322,7 +323,7 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
           count: { type: 'integer', required: true, description: 'In how many places it was replaced.' },
         },
       },
-      render: (_args, { path, count }) => [{ type: 'text', text: `Edited note ${path}${count === 1 ? '' : ` in ${count} places`}` }],
+      render: (_args, { path, count }) => [{ type: 'text', text: replies.edited(path, count) }],
       presentationMeta: (_args, { path, title, count }) => record({ path, title, did: 'edited', count }),
     },
     async execute(args, exec) {
@@ -605,9 +606,9 @@ function commentOf(thread: Thread): Comment {
 }
 
 function renderComments({ comments, id, left }: { readonly comments?: readonly Comment[]; readonly id?: string; readonly left?: number }): string {
-  if (id !== undefined) return `Left the question as comment ${id}. The user sees it beside the note.`
+  if (id !== undefined) return replies.asked(id)
   const rest = left === 0 ? 'No comment is waiting for your reply' : `${left} ${left === 1 ? 'comment is' : 'comments are'} waiting for your reply`
-  if (comments === undefined) return `Replied. ${rest}`
+  if (comments === undefined) return replies.answered(rest)
   return [rest, ...comments.map(({ id, passage, heading, turn, messages }) => [
     `\nComment ${id}${turn === 'user' ? ' (waiting for the user)' : ''}`,
     ...passage === undefined ? ['On the whole note'] : [`On${heading === undefined ? '' : ` "${heading}"`}: ${passage}`],
@@ -615,13 +616,13 @@ function renderComments({ comments, id, left }: { readonly comments?: readonly C
   ].join('\n'))].join('\n')
 }
 
-function renderChange(action: Action, { path, address, trashed }: { path?: string; address?: string; trashed?: number }): string {
+function renderChange(action: Action, { path = '', address, trashed }: { path?: string; address?: string; trashed?: number }): string {
   switch (action) {
     case 'pin': return 'Pinned the note'
     case 'unpin': return 'Unpinned the note'
-    case 'move': return `The note is at ${path} now. Read it there before changing it.`
-    case 'trash': return `Moved the note to the trash. To bring it back, restore ${path}`
-    case 'restore': return `Restored the note to ${path}`
+    case 'move': return replies.moved(path)
+    case 'trash': return replies.trashed(path)
+    case 'restore': return replies.restored(path)
     case 'create_folder': return 'Created the folder'
     case 'rename_folder': return 'Renamed the folder'
     case 'delete_folder': return `Deleted the folder and moved ${trashed} ${trashed === 1 ? 'note' : 'notes'} from it to the trash`

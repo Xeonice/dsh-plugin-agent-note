@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, readdir, realpath, rename, rm, stat, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { MAX_IMAGE_BYTES, MAX_NOTE_BYTES } from '../src/shared.ts'
+import { noteDeeds, type NoteDeed } from '../src/client/turn-notes.ts'
+import { MAX_IMAGE_BYTES, MAX_NOTE_BYTES, type OnRecord } from '../src/shared.ts'
 import { code, setup } from './host.ts'
 
 const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.from('one')])
@@ -509,9 +510,25 @@ test('a note the user moved away is gone for the agent', async () => {
   await assert.rejects(stat(file('plan')), code('ENOENT'))
 })
 
+/** What a conversation makes of a call that another program has made for the agent. */
+function readBridged(tool: string, input: object, text: string): readonly NoteDeed[] {
+  const { start, update } = noteDeeds as unknown as Record<'start' | 'update', (context: object, match: object) => { readonly deeds: readonly NoteDeed[] }>
+  const state = start({}, { event: { type: 'tool/call', data: { callId: 'c', name: 'agy_tool', arguments: JSON.stringify({ tool, input }) } } })
+  return update({ state }, { event: { type: 'tool/result', data: { message: { source: { callId: 'c' }, content: [{ type: 'text', text }] } } } }).deeds
+}
+
 test('a conversation learns which note a call was about, and what it did', async () => {
-  const { base, agent, file, onRecord } = await start()
-  const did = async (name: string, args: Record<string, unknown>): Promise<unknown> => onRecord(name, args, await agent.call(name, args))
+  const { base, agent, file, onRecord, shown } = await start()
+  const did = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+    const value = await agent.call(name, args)
+    const record = onRecord(name, args, value) as OnRecord
+    // Of an agent that comes through another program, only the reply is there to tell it by.
+    const deeds = readBridged(name, args, shown(name, args, value))
+    const { did, path, from, count = 1 } = record
+    if (did === undefined || did === 'emptied') assert.deepEqual(deeds, [])
+    else assert.deepEqual(deeds.map(({ did, path, from, count = 1 }) => ({ did, path, from, count })), [{ did, path, from, count }])
+    return record
+  }
   const path = file('plan')
   assert.deepEqual(await did('note_write', { name: 'plan', content: '# Plan\n\nStart' }), { path, title: 'Plan', did: 'wrote' })
   assert.deepEqual(await did('note_write', { path, content: '# Release\n\nStart' }), { path, title: 'Release', did: 'rewrote' })
