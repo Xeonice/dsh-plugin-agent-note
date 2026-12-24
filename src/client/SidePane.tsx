@@ -10,7 +10,7 @@ import type { Translate } from './locales.ts'
 
 export type Side = 'comments' | 'changes'
 
-export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, remarks, draft, onDraft, onChange, onPoint, onRevert, onAccept, foot, t }: {
+export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, remarks, ignored, draft, onDraft, onChange, onPoint, onRevert, onAccept, foot, t }: {
   path: string
   /** The note has no file, and gets none before it has text. */
   isEmpty: boolean
@@ -20,6 +20,8 @@ export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, rem
   onSide: (side: Side | undefined) => void
   margin: MarginNow
   remarks: RemarksState
+  /** The comments that an agent has got and left without an answer. */
+  ignored: readonly string[]
   draft: Draft | undefined
   onDraft: (draft: Draft | undefined) => void
   onChange: (change: MarginChange) => Promise<boolean>
@@ -27,7 +29,7 @@ export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, rem
   /** Take these changes back, or all of them. */
   onRevert: (ids?: readonly string[]) => void
   onAccept: () => void
-  /** What there is to do with the comments that no conversation has got. */
+  /** What there is to do with the comments that no conversation has got, or none has answered. */
   foot: ReactNode
   t: Translate
 }) {
@@ -64,7 +66,7 @@ export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, rem
           <IconCloseOutlineRegular size={16} />
         </button>
       </header>
-      {side === 'comments' && <CommentList path={path} isEmpty={isEmpty} threads={threads} remarks={remarks} draft={draft} onDraft={onDraft} onChange={onChange} onPoint={onPoint} onRevert={onRevert} t={t} />}
+      {side === 'comments' && <CommentList path={path} isEmpty={isEmpty} threads={threads} remarks={remarks} ignored={ignored} draft={draft} onDraft={onDraft} onChange={onChange} onPoint={onPoint} onRevert={onRevert} t={t} />}
       {side === 'changes' && <ChangeList remarks={remarks} onPoint={onPoint} onRevert={onRevert} t={t} />}
       {(changes.length > 0 || isRewritten) && <ChangeBar count={changes.length} onRevert={() => { onRevert() }} onAccept={onAccept} t={t} />}
       {side === 'comments' && foot}

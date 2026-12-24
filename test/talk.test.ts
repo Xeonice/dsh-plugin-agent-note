@@ -5,10 +5,10 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { mentionOf } from '../src/client/message.ts'
 import { noteCall } from '../src/client/note-call.ts'
-import { Talk, TalkError, askersOf, conversationsOf, isThere, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
+import { Talk, TalkError, askersOf, conversationsOf, ignoredIn, isThere, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
 import type { Thread } from '../src/shared.ts'
 
-interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; refuses?: { code: string; message: string; details?: unknown } }
+interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; refuses?: { code: string; message: string; details?: unknown } }
 
 /** As much of dsh as conversations with notes need, with the rules it has for them. */
 function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string }[] = [{ id: 'w', path: '/w' }]) {
@@ -19,7 +19,7 @@ function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string
   const requests = new Set<string>()
   const sessions = {
     list: {
-      getSnapshot: () => ({ phase, ids: rows.map(({ id }) => id), byId: Object.fromEntries(rows.map(row => [row.id, { displayTitle: `about ${row.id}`, blank: false, running: false, updatedAt: 0, cwd: workspaces.find(({ id }) => id === (row.workspace ?? 'w'))?.path, ...row }])) }) as unknown as SessionListState,
+      getSnapshot: () => ({ phase, ids: rows.map(({ id }) => id), byId: Object.fromEntries(rows.map(row => [row.id, { displayTitle: `about ${row.id}`, blank: false, running: false, updatedAt: 0, cwd: workspaces.find(({ id }) => id === (row.workspace ?? 'w'))?.path, ...row }])), projectionsBySession: Object.fromEntries(rows.map(({ id, children, parked }) => [id, { values: { ...children && { subagentCatalog: children.map(id => ({ id })) }, ...parked !== undefined && { inbox: { 'next-step': [{ source: { kind: parked } }], 'next-turn': [] } } } }])) }) as unknown as SessionListState,
       subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     },
     create: async ({ workspaceId }: { workspaceId: string }) => {
@@ -132,6 +132,22 @@ test('an answer goes to the conversation that has asked, before others that have
   assert.deepEqual(askersOf([asked('1', 'old', 1, 'yes'), asked('2', 'new', 5), asked('3', 'old', 7)]), ['old', 'new'])
   // What the user has begun by themselves says nothing about where the next message goes, and what they have closed waits for nothing.
   assert.deepEqual(askersOf([said('1', 's'), said('2'), asked('3', 'a', 1, 'yes', true)]), ['a'])
+})
+
+test('comments are left without an answer once their conversation has come to rest', () => {
+  const { talk } = dsh([
+    { id: 'rests' }, { id: 'works', running: true }, { id: 'child', running: true, origin: 'subagent' }, { id: 'done', origin: 'subagent' },
+    { id: 'waits', children: ['done', 'child'] }, { id: 'goes on', children: ['done'], parked: 'system' }, { id: 'stopped', parked: 'user' },
+  ])
+  const thread = (id: string, session: string | undefined, more: Partial<Thread> = {}): Thread => ({ id, messages: [{ by: 'user', at: 1, text: 'x' }], ...session !== undefined && { sent: { session, messages: 1 } }, ...more })
+  const answered: Partial<Thread> = { messages: [{ by: 'user', at: 1, text: 'x' }, { by: 'agent', at: 2, text: 'y', session: 'rests', outcome: 'changed' }], sent: { session: 'rests', messages: 2 } }
+  assert.deepEqual(ignoredIn([
+    thread('left', 'rests'), thread('at work', 'works'), thread('gone', 'deleted'), thread('not sent', undefined),
+    // Its agent goes on when another one is done, or it has not got there yet and goes along with the next message.
+    thread('given to another', 'waits'), thread('nobody left', 'goes on'), thread('parked', 'stopped'),
+    thread('answered', 'rests', answered), thread('closed', 'rests', { resolved: true }),
+    thread('more to send', 'rests', { messages: [{ by: 'user', at: 1, text: 'x' }, { by: 'user', at: 2, text: 'y' }] }),
+  ], talk.sessions.getSnapshot()), ['left', 'gone', 'nobody left'])
 })
 
 test('the workspace of an agent\'s note is in its path', () => {

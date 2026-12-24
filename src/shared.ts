@@ -103,8 +103,11 @@ export interface Thread {
   readonly passage?: Anchor
   readonly messages: readonly Message[]
   readonly resolved?: boolean
-  /** The conversation it was sent to last, with its first messages. The rest are still to be sent. */
-  readonly sent?: { readonly session: string; readonly messages: number }
+  /**
+   * The conversation it was sent to last, with its first messages. The rest are still to be sent.
+   * `again`: nobody has answered what the user said last in them, and it is to be sent once more.
+   */
+  readonly sent?: { readonly session: string; readonly messages: number; readonly again?: boolean }
 }
 
 export interface Message {
@@ -160,6 +163,8 @@ export type MarginChange =
   | { readonly kind: 'delete'; readonly id: string }
   /** A conversation has got these threads, up to these messages. */
   | { readonly kind: 'sent'; readonly session: string; readonly threads: readonly SentUpTo[] }
+  /** What the user said last in these threads is to be sent once more, as nobody has answered it. */
+  | { readonly kind: 'again'; readonly ids: readonly string[] }
   /** Where threads are, now that the text around them has changed. */
   | { readonly kind: 'place'; readonly passages: Readonly<Record<string, Anchor>> }
   /** The user has seen what agents changed, up to this version of the note. */
@@ -167,14 +172,29 @@ export type MarginChange =
   /** The conversation that is about the note now, or the answer it was made of. */
   | { readonly kind: 'link'; readonly session?: string; readonly source?: { readonly session: string; readonly title: string } }
 
-/** Whether the user has said something in a thread that no conversation has got yet. */
-export function isUnsent({ messages, sent, resolved }: Thread): boolean {
-  return resolved !== true && messages.slice(sent?.messages ?? 0).some(({ by }) => by === 'user')
+/** Whether the user has said something in a thread that is still to be sent. */
+export function isUnsent(thread: Thread): boolean {
+  return thread.resolved !== true && thread.messages.slice(sentUpTo(thread)).some(({ by }) => by === 'user')
+}
+
+/** Whether a conversation has got the last message of a thread, though it may be sent once more. */
+export function isGot({ messages, sent }: Thread): boolean {
+  return messages.length <= (sent?.messages ?? 0)
+}
+
+/** How many messages of a thread come before what is to be sent. */
+export function sentUpTo({ messages, sent }: Thread): number {
+  return sent?.again === true ? messages.findLastIndex(({ by }) => by === 'agent') + 1 : sent?.messages ?? 0
 }
 
 /** Whether the user waits for an agent in a thread, which may not have got it yet. */
 export function isUnanswered({ messages, resolved }: Thread): boolean {
   return resolved !== true && messages.at(-1)?.by === 'user'
+}
+
+/** Whether a conversation has got all the user said in a thread, and has not answered yet. */
+export function isWithAgent(thread: Thread): boolean {
+  return isUnanswered(thread) && !isUnsent(thread)
 }
 
 /** Whether it is the user's turn in a thread. */

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Glyph, type Anchor, type RemarksState } from 'dsh-plugin-md-editor/client'
-import { isUnsent, type MarginChange, type Message, type Thread } from '../shared.ts'
+import { isGot, isUnsent, type MarginChange, type Message, type Thread } from '../shared.ts'
 import { begun, fieldOf, keep, type Draft } from './begun.ts'
 import type { Translate } from './locales.ts'
 import { changesFor, listed, type Placed } from './margin.ts'
@@ -12,12 +12,14 @@ export const DRAFT = 'draft'
 
 export const UNDO = <Glyph draw="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
 
-export function CommentList({ path, isEmpty, threads, remarks, draft, onDraft, onChange, onPoint, onRevert, t }: {
+export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, onDraft, onChange, onPoint, onRevert, t }: {
   path: string
   /** The note has no file, and gets none before it has text. */
   isEmpty: boolean
   threads: readonly Thread[]
   remarks: RemarksState
+  /** Those that an agent has got and left without an answer. */
+  ignored: readonly string[]
   draft: Draft | undefined
   onDraft: (draft: Draft | undefined) => void
   /** @returns whether it was done. */
@@ -38,6 +40,7 @@ export function CommentList({ path, isEmpty, threads, remarks, draft, onDraft, o
       placed={placed}
       active={remarks.active === placed.thread.id}
       changes={changesFor(placed, remarks).map(({ id }) => id)}
+      isIgnored={ignored.includes(placed.thread.id)}
       onChange={onChange}
       onPoint={() => { onPoint(placed.thread.id) }}
       onRevert={onRevert}
@@ -84,12 +87,13 @@ export function CommentList({ path, isEmpty, threads, remarks, draft, onDraft, o
   )
 }
 
-function CommentCard({ path, placed: { thread }, active, changes, onChange, onPoint, onRevert, t }: {
+function CommentCard({ path, placed: { thread }, active, changes, isIgnored, onChange, onPoint, onRevert, t }: {
   path: string
   placed: Placed
   active: boolean
   /** The changes in the text it is about. */
   changes: readonly string[]
+  isIgnored: boolean
   onChange: (change: MarginChange) => Promise<boolean>
   onPoint: () => void
   onRevert: (ids: readonly string[]) => void
@@ -101,6 +105,8 @@ function CommentCard({ path, placed: { thread }, active, changes, onChange, onPo
   // It was clicked in the text.
   useEffect(() => { if (active) card.current?.scrollIntoView({ block: 'nearest' }) }, [active])
   const unsent = isUnsent(thread)
+  /** No conversation has got the last word yet, so that it can still be another one. */
+  const isNew = unsent && !isGot(thread)
   const last = messages.length - 1
   const { by, outcome } = messages[last]!
   const isOpen = resolved !== true
@@ -109,7 +115,7 @@ function CommentCard({ path, placed: { thread }, active, changes, onChange, onPo
   /** The question the last word is about: still open, or answered with something that has not been sent. */
   const asked = messages.findLastIndex(({ by }) => by === 'agent')
   const question = asked >= last - 1 && asked !== -1 && (asked === last || unsent) ? messages[asked] : undefined
-  const say = async (text: string): Promise<void> => { await onChange({ kind: unsent && by === 'user' ? 'edit' : 'reply', id, text }) }
+  const say = async (text: string): Promise<void> => { await onChange({ kind: isNew && by === 'user' ? 'edit' : 'reply', id, text }) }
   const done = async (text: string | undefined): Promise<boolean> => {
     if (text !== undefined && !await onChange({ kind: writing === 'edit' ? 'edit' : 'reply', id, text })) return false
     setWriting(undefined)
@@ -149,12 +155,12 @@ function CommentCard({ path, placed: { thread }, active, changes, onChange, onPo
         <footer>
           {!isOpen ? <Action label={t('comment.reopen')} onClick={() => { resolve(false) }} />
             : by === 'agent' ? <>{options}<Action label={t('comment.replyMore')} onClick={() => { setWriting('reply') }} /></>
-            : <small>{t(unsent ? 'comment.unsent' : 'comment.waiting')}</small>}
+            : <small>{t(isNew ? 'comment.unsent' : unsent ? 'comment.again' : isIgnored ? 'comment.ignored' : 'comment.waiting')}</small>}
           <span>
-            {isOpen && by === 'user' && (unsent
+            {isOpen && by === 'user' && (isNew
               ? <Action icon={<IconEditOutlineRegular size={14} />} title={t('comment.edit')} onClick={() => { setWriting('edit') }} />
               : <Action label={t('comment.replyMore')} onClick={() => { setWriting('reply') }} />)}
-            {isOpen && !unsent && <Action icon={<IconCheckOutlineRegular size={14} />} title={t('comment.resolve')} onClick={() => { resolve(true) }} />}
+            {isOpen && !isNew && <Action icon={<IconCheckOutlineRegular size={14} />} title={t('comment.resolve')} onClick={() => { resolve(true) }} />}
             <Action icon={<IconTrashOutlineRegular size={14} />} title={t('comment.delete')} onClick={() => { void onChange({ kind: 'delete', id }) }} />
           </span>
         </footer>

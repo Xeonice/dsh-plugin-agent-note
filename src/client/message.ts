@@ -20,7 +20,7 @@
  *
  * The last line is there for comments only. A sentence alone stands right behind the name of the note.
  */
-import type { SentUpTo, Thread } from '../shared.ts'
+import { sentUpTo, type SentUpTo, type Thread } from '../shared.ts'
 import { cut } from '../summary.ts'
 import { enTalk, zhTalk, type TalkTranslate } from './talk-locales.ts'
 
@@ -80,14 +80,14 @@ export function lastOf(threads: readonly Thread[]): SentUpTo[] {
   return threads.map(({ id, messages }) => ({ id, at: messages.at(-1)!.at, index: messages.length - 1 }))
 }
 
-/** What the user has said in a thread that no conversation has got. */
-function unsentOf({ messages, sent }: Thread): string {
-  return messages.slice(sent?.messages ?? 0).filter(({ by }) => by === 'user').map(({ text }) => text.trim()).join('\n\n')
+/** What the user has said in a thread that is still to be sent. */
+function unsentOf(thread: Thread): string {
+  return thread.messages.slice(sentUpTo(thread)).filter(({ by }) => by === 'user').map(({ text }) => text.trim()).join('\n\n')
 }
 
 function commentText(thread: Thread, t: TalkTranslate): string {
-  const { id, passage, messages, sent } = thread
-  const earlier = messages.slice(0, sent?.messages ?? 0).slice(-MAX_EARLIER).map(({ by, text, options }) => {
+  const { id, passage, messages } = thread
+  const earlier = messages.slice(0, sentUpTo(thread)).slice(-MAX_EARLIER).map(({ by, text, options }) => {
     const choices = options === undefined ? '' : t('send.options', { options: options.join(' / ') })
     return `- ${t(by === 'user' ? 'send.user' : 'send.agent', { text: inert(`${short(oneLine(text), MAX_EARLIER_TEXT)}${choices}`) })}`
   })

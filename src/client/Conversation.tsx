@@ -7,7 +7,7 @@ import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, P
 import { lastWords } from './last-words.ts'
 import type { Translate } from './locales.ts'
 import { noteCall } from './note-call.ts'
-import { waitingIn, type Talk, type Waiting } from './talk.ts'
+import { isFromUser, waitingIn, type Talk, type Waiting } from './talk.ts'
 import { talkFailure } from './talk-failure.ts'
 import { BesideNote, nameIn } from './ToolCards.tsx'
 
@@ -169,8 +169,6 @@ function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onD
     </div>
   )
 }
-
-const isFromUser = (message: unknown): boolean => (message as { readonly source?: { readonly kind?: unknown } } | null)?.source?.kind === 'user'
 
 function textOf(chat: Parameters<typeof lastWords>[0], isRunning: boolean, isUnread: boolean, { titleOf, reasonOf }: ConversationInjected, t: Translate): string {
   const { text, call, end, failure } = lastWords(chat, isRunning)

@@ -4,7 +4,7 @@ import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { Passages } from '../packages/md-editor/src/client/editor/passages.ts'
-import { isUnsent, isWaiting, type Margin, type MarginChange, type MarginNow, type NoteList } from '../src/shared.ts'
+import { isUnsent, isWaiting, type Margin, type MarginChange, type MarginNow, type NoteList, type Thread } from '../src/shared.ts'
 import { code, setup } from './host.ts'
 
 async function start() {
@@ -314,6 +314,61 @@ test('what the user says while their comments are sent is still to be sent', asy
   await agent.comment('reply', path, { id, outcome: 'changed', text: 'done' })
   await change(path, { kind: 'sent', session: 's', threads: [{ id, at: now, index: 0 }] })
   assert.equal((await margin(path)).threads[0]!.sent!.messages, 3)
+})
+
+test('what an agent has left without an answer can be sent once more', async () => {
+  const { agent, change, margin, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  const thread = async (id: string | undefined): Promise<Thread> => (await margin(path)).threads.find(thread => thread.id === id)!
+  const send = async (id: string | undefined, session: string): Promise<unknown> => {
+    const { messages } = await thread(id)
+    return change(path, { kind: 'sent', session, threads: [{ id, at: messages.at(-1)!.at, index: messages.length - 1 }] })
+  }
+  const { id: first } = await change(path, { kind: 'add', text: 'two hours' })
+  const { id: asked } = await change(path, { kind: 'add', text: 'who watches it' })
+  await send(first, 's')
+  await send(asked, 's')
+  await agent.comment('reply', path, { id: asked, outcome: 'question', text: 'you or me?' })
+  // What has an answer stays as it is, and so does what nobody knows.
+  const again = async (): Promise<boolean[]> => (await change(path, { kind: 'again', ids: [first, asked, 'gone'] })).threads.map(isUnsent)
+  assert.deepEqual(await again(), [true, false])
+  // The conversation may still answer what it has got, so that stays.
+  await assert.rejects(change(path, { kind: 'edit', id: first, text: 'a day' }), code('ALREADY_SENT'))
+  await send(first, 't')
+  assert.deepEqual([(await thread(first)).sent, isUnsent(await thread(first))], [{ session: 't', messages: 1 }, false])
+
+  await change(path, { kind: 'resolve', id: first, resolved: true })
+  assert.deepEqual(await again(), [false, false])
+  await assert.rejects(change(path, { kind: 'again' }), code('BAD_REQUEST'))
+})
+
+test('an agent that answers after all has answered what was to be sent again', async () => {
+  const { agent, change, margin, mine } = await start()
+  const path = await mine('plan.md', 'text')
+  const { id } = await change(path, { kind: 'add', text: 'two hours' })
+  const said = async (): Promise<string[]> => (await margin(path)).threads[0]!.messages.map(({ text }) => text)
+  const send = async (): Promise<unknown> => {
+    const { messages } = (await margin(path)).threads[0]!
+    return change(path, { kind: 'sent', session: 's', threads: [{ id, at: messages.at(-1)!.at, index: messages.length - 1 }] })
+  }
+  await send()
+  await agent.comment('reply', path, { id, outcome: 'question', text: 'or a day?' })
+  await change(path, { kind: 'reply', id, text: 'a day' })
+  await send()
+  await change(path, { kind: 'again', ids: [id] })
+  // It goes on with what it has got, without a look at the comments.
+  await agent.comment('reply', path, { id, outcome: 'changed', text: 'done' })
+  assert.deepEqual(await said(), ['two hours', 'or a day?', 'a day', 'done'])
+  assert.equal(isUnsent((await margin(path)).threads[0]!), false)
+
+  // What the user has added meanwhile comes behind its answer, and is still to be sent.
+  await change(path, { kind: 'reply', id, text: 'or two' })
+  await send()
+  await change(path, { kind: 'again', ids: [id] })
+  await change(path, { kind: 'reply', id, text: 'at least' })
+  await agent.comment('reply', path, { id, outcome: 'declined', text: 'no' })
+  assert.deepEqual((await said()).slice(4), ['or two', 'no', 'at least'])
+  assert.equal(isUnsent((await margin(path)).threads[0]!), true)
 })
 
 test('an answer that is quicker than the word that something was sent comes behind it', async () => {

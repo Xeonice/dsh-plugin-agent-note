@@ -80,6 +80,8 @@ export const zh = {
   'comment.replyPlaceholder': '写下你的回复',
   'comment.unsent': '还没发送',
   'comment.waiting': '已发送，等 Agent 答复',
+  'comment.ignored': 'Agent 没有答复',
+  'comment.again': '待重新发送',
 
   'outcome.changed': '已改',
   'outcome.declined': '没改',
@@ -211,6 +213,8 @@ export const en: Record<keyof typeof zh, string> = {
   'comment.replyPlaceholder': 'Write a reply',
   'comment.unsent': 'Not sent yet',
   'comment.waiting': 'Sent, waiting for the agent',
+  'comment.ignored': 'Not answered',
+  'comment.again': 'To be sent again',
 
   'outcome.changed': 'Changed',
   'outcome.declined': 'Not changed',

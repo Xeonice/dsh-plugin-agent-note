@@ -8,6 +8,7 @@ import type { Talk } from './talk.ts'
 
 export function talkingOnPage(talk: Talk, renderFactorySlot: PropsRenderFactories['renderFactorySlot'], t: Translate): Talking {
   return {
+    sessions: talk.sessions,
     box: note => <NoteBox talk={talk} conversation={over => renderFactorySlot('agent-note.chat', over)} {...note} t={t} />,
     open: session => talk.open(session),
   }
@@ -15,6 +16,7 @@ export function talkingOnPage(talk: Talk, renderFactorySlot: PropsRenderFactorie
 
 export function talkingBeside(talk: Talk, session: string, t: Translate): Talking {
   return {
+    sessions: talk.sessions,
     sendBar: sending => <SendBar talk={talk} beside={session} {...sending} t={t} />,
     ask: ({ passage: { exact, heading }, ...note }) => {
       talk.offer(session, note)

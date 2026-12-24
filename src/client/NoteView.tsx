@@ -7,13 +7,14 @@ import { summaryOf } from '../summary.ts'
 import { begun, drafts, enclosed, fieldOf, quoteOf, type Draft } from './begun.ts'
 import { DRAFT } from './CommentList.tsx'
 import { COMMENT } from './icons.tsx'
+import { useIgnored } from './ignored.ts'
 import type { NoteApi } from './io.ts'
 import type { Translate } from './locales.ts'
 import { NewsBadge } from './ListPane.tsx'
 import { NoteMargin } from './margin.ts'
 import type { OverNote } from './NoteBox.tsx'
 import { SidePane, type Side } from './SidePane.tsx'
-import { TalkError, askersOf } from './talk.ts'
+import { TalkError, askersOf, type Talk } from './talk.ts'
 import { openFailure, talkFailure } from './talk-failure.ts'
 
 /** How long the text has to rest before the comments are told where they are now. */
@@ -27,6 +28,7 @@ export type Sending = Pick<OverNote, 'path' | 'title' | 'threads' | 'prepare' | 
 
 /** What the view does with conversations, as far as this dsh has any: over the note, or in the one the note is beside. */
 export type Talking = {
+  readonly sessions: Talk['sessions']
   readonly open: (session: string) => Promise<void>
 } & ({
   readonly box: (note: OverNote) => ReactNode
@@ -180,6 +182,12 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   const hasFile = margin?.version !== undefined
   const open = (session: string): void => { talking?.open(session).catch((cause: unknown) => { say(openFailure(cause, t)) }) }
   const unsent = threads?.filter(isUnsent) ?? []
+  const ignored = useIgnored(threads, talking?.sessions)
+  const sendAgain = async (): Promise<void> => {
+    if (!await change({ kind: 'again', ids: ignored })) return
+    enclosed.change(path, { without: enclosed.of(path).without.filter(id => !ignored.includes(id)) })
+    field.current?.focus()
+  }
   const sending: Sending = {
     path, title, threads: unsent,
     prepare: async () => {
@@ -258,20 +266,31 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
           onSide={onSide}
           margin={margin}
           remarks={shown}
+          ignored={ignored}
           draft={draft}
           onDraft={setDraft}
           onChange={change}
           onPoint={(id) => { remarks.activate(id, true) }}
           onRevert={revert}
           onAccept={() => { void accept() }}
-          foot={unsent.length === 0 || talking === undefined ? undefined
-            : 'sendBar' in talking ? talking.sendBar(sending)
-            : unsent.some(({ id }) => without.includes(id)) && (
-              <footer className="agent-note-foot">
-                <span>{t('box.leftOut', { count: unsent.filter(({ id }) => without.includes(id)).length })}</span>
-                <button type="button" className="agent-note-action" onClick={() => { enclosed.change(path, { without: [] }) }}>{t('box.include')}</button>
-              </footer>
-            )}
+          foot={(
+            <>
+              {ignored.length > 0 && (
+                <footer className="agent-note-foot">
+                  <span>{t('send.ignored', { count: ignored.length })}</span>
+                  <button type="button" className="agent-note-action" onClick={() => { void sendAgain() }}>{t('send.again')}</button>
+                </footer>
+              )}
+              {unsent.length === 0 || talking === undefined ? undefined
+                : 'sendBar' in talking ? talking.sendBar(sending)
+                : unsent.some(({ id }) => without.includes(id)) && (
+                  <footer className="agent-note-foot">
+                    <span>{t('box.leftOut', { count: unsent.filter(({ id }) => without.includes(id)).length })}</span>
+                    <button type="button" className="agent-note-action" onClick={() => { enclosed.change(path, { without: [] }) }}>{t('box.include')}</button>
+                  </footer>
+                )}
+            </>
+          )}
           t={t}
         />
       )}

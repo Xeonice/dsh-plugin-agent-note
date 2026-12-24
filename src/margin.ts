@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path'
 import { Refusal } from '../packages/md-editor/src/http.ts'
 import { Passages, type Anchor } from '../packages/md-editor/src/client/editor/passages.ts'
 import { ignoreMissing, replaceFile } from './files.ts'
-import { OUTCOMES, isUnsent, isWaiting, type Margin, type MarginChange, type Message, type Thread } from './shared.ts'
+import { OUTCOMES, isGot, isWaiting, isWithAgent, type Margin, type MarginChange, type Message, type Thread } from './shared.ts'
 import { linesOf } from './summary.ts'
 
 /** How long a message can be, and an answer to pick. */
@@ -110,7 +110,7 @@ export function changeMargin(margin: KeptMargin, change: Exclude<MarginChange, {
     case 'reply': return withThread(margin, change.id, thread => ({ ...reopened(thread), messages: [...thread.messages, { by: 'user', at: now, text: said(change.text) }] }))
     case 'edit': return withThread(margin, change.id, (thread) => {
       const last = thread.messages.at(-1)
-      if (last?.by !== 'user' || !isUnsent(reopened(thread))) throw new Refusal(409, 'ALREADY_SENT', 'only what has not been sent can be changed')
+      if (last?.by !== 'user' || isGot(thread)) throw new Refusal(409, 'ALREADY_SENT', 'only what has not been sent can be changed')
       return { ...thread, messages: [...thread.messages.slice(0, -1), { ...last, at: now, text: said(change.text) }] }
     })
     case 'resolve': return withThread(margin, change.id, thread => change.resolved ? { ...thread, resolved: true } : reopened(thread))
@@ -126,7 +126,7 @@ export function changeMargin(margin: KeptMargin, change: Exclude<MarginChange, {
             const upTo = last.get(thread.id)
             const count = messages.findLastIndex(({ by, at }) => by === 'user' && at === upTo?.at) + 1
             // What the user has changed since is not what was sent. An agent may have answered already.
-            if (upTo === undefined || count === 0 || count <= (thread.sent?.messages ?? 0)) return thread
+            if (upTo === undefined || count === 0 || count <= (thread.sent?.messages ?? 0) && thread.sent?.again !== true) return thread
             // Such an answer was put before what it answers, as nobody had said yet that this was sent.
             const isBefore = count - 1 > upTo.index
             const quick = isBefore ? messages.slice(0, count).filter(({ by }) => by === 'agent').slice(upTo.index + 1 - count) : []
@@ -134,6 +134,16 @@ export function changeMargin(margin: KeptMargin, change: Exclude<MarginChange, {
             return { ...thread, messages: [...others, ...quick, ...messages.slice(count)], sent: { session, messages: count } }
           }),
           session,
+        },
+      }
+    }
+    case 'again': {
+      if (!Array.isArray(change.ids)) throw new Refusal(400, 'BAD_REQUEST', 'ids is a list')
+      return {
+        margin: {
+          ...margin,
+          // An answer may have come meanwhile.
+          threads: margin.threads.map(thread => thread.sent !== undefined && change.ids.includes(thread.id) && isWithAgent(thread) ? { ...thread, sent: { ...thread.sent, again: true } } : thread),
         },
       }
     }
@@ -270,13 +280,13 @@ function threadOf(value: unknown): Thread[] {
   const said = list(messages).flatMap(readMessage)
   if (typeof id !== 'string' || said.length === 0) return []
   const anchor = asAnchor(passage)
-  const { session, messages: count } = (sent ?? {}) as Partial<Record<'session' | 'messages', unknown>>
+  const { session, messages: count, again } = (sent ?? {}) as Partial<Record<'session' | 'messages' | 'again', unknown>>
   return [{
     id,
     ...anchor === undefined ? {} : { passage: anchor },
     messages: said,
     ...resolved === true ? { resolved } : {},
-    ...typeof session === 'string' && typeof count === 'number' ? { sent: { session, messages: count } } : {},
+    ...typeof session === 'string' && typeof count === 'number' ? { sent: { session, messages: count, ...again === true ? { again } : {} } } : {},
   }]
 }
 
