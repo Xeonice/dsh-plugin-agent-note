@@ -18,7 +18,7 @@ import type {} from '@deepseek-ai/dsh-workspace'
 import { Refusal, readMarkdown } from '../packages/md-editor/src/http.ts'
 import { ignoreMissing, replaceFile, textIn } from './files.ts'
 import { imagesIn, mapImages, unescaped } from './images.ts'
-import { Margins, answerThread, askInMargin, changeMargin, noteOfMargin, passageIn, type Answer, type KeptMargin, type Next } from './margin.ts'
+import { Margins, answerThread, askInMargin, changeMargin, noteOfMargin, passageIn, type Answer, type KeptMargin, type Update } from './margin.ts'
 import { merge } from './merge.ts'
 import {
   IMAGES_DIR, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_NOTE_BYTES, MINE, NOTES_DIR, TRASH_DIR, decoded, imageAddress, imageNameOf, isFolderName, isNoteName,
@@ -258,10 +258,17 @@ export class NoteLibrary {
   /** Read a note for the user, who knows what it says from then on. */
   async read(path: string): Promise<{ text: string; version: string }> {
     const place = await this.#place(path)
+    // First, as a move that comes after the note was read is one of this note.
+    const { moved } = await this.#state()
     const note = await readMarkdown(this.#ctx.fs, await this.#ctx.fs.resolve(place.path))
-    if (place.shelf.id !== MINE && !place.trashed) {
-      await this.#update(state => state.opened.includes(place.path) ? state : { ...state, opened: [...state.opened, place.path] })
-    }
+    // One had gone from here before, so this is another, written with a tool this plugin does not hear of.
+    const isAnother = withoutMovesFrom(moved, place.path).length < moved.length
+    const isOpened = place.shelf.id !== MINE && !place.trashed
+    if (isAnother || isOpened) await this.#update(state => ({
+      ...state,
+      opened: isOpened && !state.opened.includes(place.path) ? [...state.opened, place.path] : state.opened,
+      moved: isAnother ? withoutMovesFrom(state.moved, place.path) : state.moved,
+    }))
     return note
   }
 
@@ -277,8 +284,23 @@ export class NoteLibrary {
 
   /** Change what is beside a note, for the user. */
   async changeMargin(path: string, change: MarginChange): Promise<MarginNow & { id?: string }> {
+    try {
+      return await this.#changeMargin(path, change)
+    } catch (error: unknown) {
+      if ((error as { code?: unknown }).code !== 'ENOENT') throw error
+      // An agent may have moved it, or be about to, and the page has not heard of that yet.
+      await Promise.allSettled(this.#moving)
+      const now = followed((await this.#state()).moved, path)
+      if (now === path) throw error
+      return this.#changeMargin(now, change)
+    }
+  }
+
+  async #changeMargin(path: string, change: MarginChange): Promise<MarginNow & { id?: string }> {
     const note = await this.#noted(path)
     return this.#margins.during(note, async (update) => {
+      // It may have been moved while this waited for its turn.
+      await stat(note)
       const now = await this.#versionOf(note)
       // What an agent has changed since is still to be seen.
       if (change.kind === 'accept' && now.version !== change.version) throw new Refusal(409, 'NOT_LATEST', 'the note has changed since')
@@ -323,7 +345,9 @@ export class NoteLibrary {
     const anchor = passage === undefined ? undefined : passageIn(text, passage)
     if (passage !== undefined && anchor === undefined) throw new Refusal(404, 'NO_PASSAGE', 'the note does not say this')
     let id = ''
-    await this.#margins.update(place.path, (margin) => {
+    await this.#margins.update(place.path, async (margin) => {
+      // It may have been moved in the meantime.
+      await stat(place.path)
       const asked = askInMargin(margin, { ...question, session: by.session }, anchor)
       id = asked.id
       return asked.margin
@@ -343,12 +367,12 @@ export class NoteLibrary {
    * is kept in its margin.
    * @param before - what the note said, or undefined for a new one.
    */
-  async changedByAgent(path: string, before: string | undefined, after: string, update: (next: Next) => Promise<KeptMargin> = next => this.#margins.update(path, next)): Promise<void> {
+  async changedByAgent(path: string, before: string | undefined, after: string, update: Update = next => this.#margins.update(path, next)): Promise<void> {
     if (before === undefined) {
       // What is left there is of another note, which had the same name.
       this.#settled.delete(path)
       await update(() => ({ threads: [] }))
-      return this.#update(state => ({ ...state, opened: state.opened.filter(item => item !== path) }))
+      return this.#update(state => ({ ...state, opened: state.opened.filter(item => item !== path), moved: withoutMovesFrom(state.moved, path) }))
     }
     if (this.contains(path) || (await this.#state()).opened.includes(path)) await update((margin) => {
       const kept = caughtUp(margin, before)
@@ -388,6 +412,7 @@ export class NoteLibrary {
         ? await fs.writeText(target, change, version === undefined ? { kind: 'createIfAbsent' } : { kind: 'replaceIfVersion', version: FsVersion(version) }, undefined, policy)
         : { ...await fs.editText(target, change, { version: FsVersion(version!) }, undefined, policy), operation: 'update' as const }
       try {
+        if (by === undefined && operation === 'create') await this.#update(state => ({ ...state, moved: withoutMovesFrom(state.moved, path) }))
         if (by !== undefined && (before !== null || operation === 'create')) await this.changedByAgent(path, before ?? undefined, after, update)
         // The text without the agents' changes gets what the user has changed as well.
         else if (by === undefined && before !== null) await update((margin) => {
@@ -460,7 +485,9 @@ export class NoteLibrary {
       }
       case 'restore': {
         const { shelf, parts, path } = await this.#trashed(change.path, by)
-        return { path: await this.#move(path, join(shelf.dir, ...parts)) }
+        const back = join(shelf.dir, ...parts)
+        await mkdir(dirname(back), { recursive: true })
+        return { path: await this.#move(path, back) }
       }
       case 'purge': {
         /** By the directory of their shelf, as each time takes a look at all of its notes. */
@@ -481,7 +508,10 @@ export class NoteLibrary {
         await this.#update(state => ({ ...state, moved: withoutMovesFrom(state.moved, path) }))
         return {}
       }
-      case 'renameFolder': return this.#during(this.#renameFolder(await this.#subfolder(change.folder), folderName(change.name)))
+      case 'renameFolder': {
+        const [folder, name] = [await this.#subfolder(change.folder), folderName(change.name)]
+        return this.#during(this.#margins.alone(() => this.#renameFolder(folder, name)))
+      }
       case 'deleteFolder': return this.#deleteFolder(await this.#subfolder(change.folder))
     }
   }
@@ -527,8 +557,7 @@ export class NoteLibrary {
       }
     }
     await bringImages(await readNote(place.path))
-    const path = await this.#move(place.path, join(folder, basename(place.path)))
-    await this.#margins.during(path, async (update) => {
+    const moved = await this.#move(place.path, join(folder, basename(place.path)), async (path, update) => {
       // Its agent may have saved it again while the pictures were copied.
       const text = await readNote(path)
       await bringImages(text)
@@ -540,34 +569,35 @@ export class NoteLibrary {
         await bringImages(margin.before)
         return { ...margin, before: settled(margin.before), ...margin.after === undefined ? {} : { after: settled(margin.after) } }
       })
-      const moved = settled(text)
-      if (moved === text) return
+      if (settled(text) === text) return
       const { atime, mtime } = await stat(path)
-      await replaceFile(path, moved)
+      await replaceFile(path, settled(text))
       // The note is where it was in the list by date: nobody edited it.
       await utimes(path, atime, mtime)
     })
     if (place.shelf.id !== MINE) await dropImages(place.shelf.dir, names.keys())
-    return path
+    return moved
   }
 
   async #trash({ path, shelf, parts }: Place): Promise<string> {
     // Agents can put a link in the place of a trash, and notes must not leave their shelf through it.
     const dir = await realpath(join(shelf.dir, TRASH_DIR)).catch(ignoreMissing)
     if (dir !== undefined && partsBelow(shelf.dir, dir) === undefined) throw new Refusal(403, 'FORBIDDEN', `"${TRASH_DIR}" leads out of the notes directory`)
-    return this.#move(path, join(shelf.dir, TRASH_DIR, ...parts))
+    const to = join(shelf.dir, TRASH_DIR, ...parts)
+    await mkdir(dirname(to), { recursive: true })
+    return this.#move(path, to)
   }
 
-  /** Move a note and its margin, and its pin unless it goes to the trash. */
-  #move(from: string, to: string): Promise<string> {
-    return this.#during(this.#moveNote(from, to))
-  }
-
-  async #moveNote(from: string, to: string): Promise<string> {
-    const path = await this.#margins.move(from, () => moveFile(from, to))
-    const follow = (paths: readonly string[]): string[] => paths.flatMap(item => item !== from ? [item] : path.includes(`${sep}${TRASH_DIR}${sep}`) ? [] : [path])
-    await this.#update(state => ({ ...state, pinned: follow(state.pinned), opened: follow(state.opened), moved: withMove(state.moved, from, path) }))
-    return path
+  /**
+   * Move a note and its margin, and its pin unless it goes to the trash.
+   * @param settle - what else to do about it, before anybody else gets to it.
+   */
+  #move(from: string, to: string, settle?: (path: string, update: Update) => Promise<void>): Promise<string> {
+    return this.#during(this.#margins.move(from, to, () => moveFile(from, to), async (path, update) => {
+      const follow = (paths: readonly string[]): string[] => paths.flatMap(item => item !== from ? [item] : path.includes(`${sep}${TRASH_DIR}${sep}`) ? [] : [path])
+      await this.#update(state => ({ ...state, pinned: follow(state.pinned), opened: follow(state.opened), moved: withMove(state.moved, from, path) }))
+      await settle?.(path, update)
+    }))
   }
 
   /** The note a page or an agent names. Links are followed first, so nothing outside the shelves can be reached. */
@@ -641,13 +671,22 @@ export class NoteLibrary {
   }
 }
 
-/** Something else is at these places now. What was there before is not looked for in the wrong place, nor what was in a folder with the same name. */
+/**
+ * Something else is at these places now. What was there before is not looked for in the wrong place, nor what was in a
+ * folder with the same name. What had come there from elsewhere is looked for where it went on to.
+ */
 function withoutMovesFrom(moved: readonly Moved[], ...places: string[]): Moved[] {
-  return moved.filter(({ from }) => !places.some(place => place === from || partsBelow(from, place) !== undefined))
+  const isOver = ({ from }: Moved): boolean => places.some(place => place === from || partsBelow(from, place) !== undefined)
+  return moved.flatMap((move, at) => isOver(move) ? [] : [{ from: move.from, to: followed(moved.slice(at + 1).filter(isOver), move.to) }])
 }
 
 function withMove(moved: readonly Moved[], from: string, to: string): Moved[] {
   return [...withoutMovesFrom(moved, from, to), { from, to }].slice(-MOST_MOVED)
+}
+
+/** Where a note is now that was at this path. */
+function followed(moved: readonly Moved[], path: string): string {
+  return moved.reduce((path, { from, to }) => path === from ? to : partsBelow(from, path) === undefined ? path : join(to, relative(from, path)), path)
 }
 
 /** Keep what a note would say without the agents' changes, unless that is what it says. */
@@ -711,9 +750,8 @@ function placeIn(shelf: Shelf, path: string): Place | undefined {
   return { path, shelf, parts, trashed }
 }
 
-/** Move a file without replacing another one, keeping its dates. A taken name gets a number. */
+/** Move a file into a folder that is there, without replacing another one, keeping its dates. A taken name gets a number. */
 async function moveFile(from: string, to: string): Promise<string> {
-  await mkdir(dirname(to), { recursive: true })
   const { name, ext } = parse(to)
   for (let count = 1; ; count += 1) {
     const path = count === 1 ? to : join(dirname(to), `${numbered(name, count)}${ext}`)

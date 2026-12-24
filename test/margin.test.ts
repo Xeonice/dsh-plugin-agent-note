@@ -1,8 +1,9 @@
 /** Comments on notes, the answers of agents, and what a note said before agents changed it. */
 import assert from 'node:assert/strict'
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 import { Passages } from '../packages/md-editor/src/client/editor/passages.ts'
 import { isUnsent, isWaiting, type Margin, type MarginChange, type MarginNow, type NoteList, type Thread } from '../src/shared.ts'
 import { code, setup } from './host.ts'
@@ -133,6 +134,126 @@ test('an agent asks about its own notes only, and not too much', async () => {
   await assert.rejects(agent.comment('ask', path, { text: 'x' }), code('FS_SANDBOX_DENIED'))
   assert.equal((await agent.comment('list', path)).comments!.length, 5)
   assert.equal((await fetched<NoteList>('notes')).notes.find(row => row.path === path)?.waiting, 5)
+})
+
+test('what a page says about a note an agent has just moved is kept with it', async () => {
+  const { agent, change, library, margin, mine } = await start()
+  await mkdir(join(library, 'Work'))
+  const path = await mine('Work/plan.md', 'text')
+  const { id } = await change(path, { kind: 'add', text: 'why?' })
+  const messages = (await margin(path)).threads[0]!.messages
+  // Before the page hears of the first move, there is another.
+  await agent.manage('rename_folder', { folder: 'Work', name: 'Job' })
+  await agent.manage('move', { path: join(library, 'Job/plan.md'), folder: '' })
+  await change(path, { kind: 'sent', session: 's', threads: [{ id: id!, index: 0, at: messages[0]!.at }] })
+  assert.deepEqual((await margin(join(library, 'plan.md'))).threads[0]!.sent, { session: 's', messages: 1 })
+
+  // While the note is on its way.
+  const moving = agent.manage('move', { path: join(library, 'plan.md'), folder: 'Job' })
+  await change(join(library, 'plan.md'), { kind: 'add', text: 'or this?' })
+  const kept = (await moving).path!
+  assert.deepEqual([(await margin(kept)).threads.length, (await readdir(library)).sort()], [2, ['Job']])
+  await agent.manage('move', { path: kept, folder: '' })
+
+  // Another note is there now.
+  await mkdir(join(library, 'Work'))
+  await mine('Work/plan.md', 'another')
+  await change(path, { kind: 'add', text: 'and this?' })
+  assert.deepEqual([(await margin(path)).threads.length, (await margin(join(library, 'plan.md'))).threads.length], [1, 2])
+  await assert.rejects(change(join(library, 'never.md'), { kind: 'add', text: 'x' }), code('ENOENT'))
+
+  // One that was written where another was is not that one, even when it is gone.
+  const own = (await agent.write('plan', 'the old plan')).path
+  await agent.manage('move', { path: own, folder: 'Job' })
+  await agent.write('plan', 'a new plan')
+  await rm(own)
+  await assert.rejects(change(own, { kind: 'add', text: 'x' }), code('ENOENT'))
+})
+
+test('what a page says about a note that has moved never goes to another one', async () => {
+  const { agent, change, file, library, margin, mine, open } = await start()
+  await mkdir(join(library, 'Work'))
+  const add = (path: string): Promise<unknown> => change(path, { kind: 'add', text: 'x' })
+  const comments = async (path: string): Promise<number> => (await margin(path)).threads.length
+
+  // It has moved twice, and there is another one halfway.
+  const [first, halfway] = [(await agent.write('plan', 'the plan')).path, join(library, 'plan.md')]
+  await agent.manage('move', { path: first, folder: '' })
+  const { path: last } = await agent.manage('move', { path: halfway, folder: 'Work' })
+  await agent.call('note_write', { path: halfway, content: 'another plan' })
+  await add(first)
+  assert.deepEqual([await comments(halfway), await comments(last!)], [0, 1])
+  await agent.manage('trash', { path: halfway })
+  await mine('Other/plan.md', 'one more')
+  await agent.manage('move', { path: join(library, 'Other/plan.md'), folder: '' })
+  await add(first)
+  assert.deepEqual([await comments(halfway), await comments(last!)], [0, 2])
+
+  // There was another one where it was first, which this plugin has not written itself.
+  const writers = {
+    builtIn: (path: string) => agent.builtIn(path, 'new'),
+    // The page has shown it, or there would be nothing said about it.
+    other: async (path: string) => { await writeFile(path, 'new'); await open(path) },
+  }
+  for (const [name, write] of Object.entries(writers)) {
+    const { path } = await agent.write(name, 'old')
+    const { path: kept } = await agent.manage('move', { path, folder: 'Work' })
+    await write(file(name))
+    await add(path)
+    await rm(path)
+    await assert.rejects(add(path), code('ENOENT'), name)
+    assert.equal(await comments(kept!), 0, name)
+  }
+})
+
+test('nothing that is said while a note moves gets lost', async () => {
+  const { agent, change, fetched, library, margin, mine, root, row } = await start()
+  const act = (body: object): Promise<{ path: string }> => fetched('change', {}, { method: 'POST', body })
+  /** One after the other, so that some come right in the middle. */
+  const adds = (path: string): Promise<unknown>[] => Array.from({ length: 8 }, async (_, after) => {
+    await pause(after)
+    await change(path, { kind: 'add', text: 'more' })
+  })
+  for (let round = 0; round < 30; round++) {
+    // Its folder gets another name, while another note with a pin is on its way there.
+    const [path, other] = [await mine('F/a.md', 'text'), await mine('b.md', 'text')]
+    const [, closed] = [await change(path, { kind: 'add', text: 'first' }), await change(path, { kind: 'add', text: 'done' })]
+    await change(other, { kind: 'add', text: 'first' })
+    await act({ kind: 'pin', path: other, pinned: true })
+    const [there] = await Promise.all([
+      // Unless the folder has its other name already.
+      act({ kind: 'move', path: other, folder: 'F' }).then(() => join(library, 'G/b.md'), () => other),
+      ...adds(path),
+      pause(round % 5).then(() => change(path, { kind: 'delete', id: closed.id })),
+      pause(round % 6).then(() => act({ kind: 'renameFolder', folder: 'F', name: 'G' })),
+    ])
+    const now = join(library, 'G/a.md')
+    assert.equal((await margin(now)).threads.length, 9)
+    assert.deepEqual((await readdir(library)).filter(name => !name.startsWith('.') && !name.endsWith('.md')), ['G'])
+    assert.deepEqual([(await margin(there)).threads.length, (await row(there))?.pinned], [1, true])
+    await change(other, { kind: 'add', text: 'from a page that has not heard of it' })
+    assert.equal((await margin(there)).threads.length, 2)
+
+    // It comes back from the trash. What finds no note there yet is refused, and not lost.
+    const { path: trashed } = await act({ kind: 'trash', path: now })
+    const [, ...added] = await Promise.allSettled([act({ kind: 'restore', path: trashed }), ...adds(now)])
+    assert.equal((await margin(now)).threads.length, 9 + added.filter(({ status }) => status === 'fulfilled').length)
+    await act({ kind: 'trash', path: now })
+    await act({ kind: 'trash', path: there })
+    await rm(join(library, 'G'), { recursive: true, force: true })
+    await rm(join(library, '.trash'), { recursive: true })
+
+    // An agent has a question about it.
+    const own = (await agent.write(`plan-${round}`, 'text')).path
+    const asked = Promise.allSettled(Array.from({ length: 4 }, () => agent.comment('ask', own, { text: 'which?' })))
+    await pause(round % 6)
+    const { path: kept } = await act({ kind: 'move', path: own, folder: '' })
+    const count = (await asked).filter(({ status }) => status === 'fulfilled').length
+    assert.equal((await margin(kept)).threads.length, count)
+    assert.deepEqual((await readdir(join(root, '.dsh/notes'))).filter(name => name.endsWith('.json')), [])
+    await rm(kept)
+    await rm(join(library, `.plan-${round}.md.json`), { force: true })
+  }
 })
 
 test('comments go where their note goes', async () => {

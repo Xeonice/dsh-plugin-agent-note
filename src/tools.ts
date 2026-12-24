@@ -1,16 +1,19 @@
 /** The model-facing tools. Between them, agents can do what the notes page offers people, except delete for good. */
 import { basename } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { FsError, type FsObservation, type FsTarget, type FsVersion } from '@deepseek-ai/dsh-fs'
+import { FsError, FsVersion, type FsObservation, type FsTarget } from '@deepseek-ai/dsh-fs'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { ToolArgsError, defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
-import { Refusal } from '../packages/md-editor/src/http.ts'
+import { Refusal, readMarkdown } from '../packages/md-editor/src/http.ts'
 import type { LastSeen } from './guard.ts'
 import type { NoteAgent, NoteLibrary, Saved } from './library.ts'
 import { MAX_IMAGE_BYTES, MINE, NOTES_DIR, OUTCOMES, isNoteName, isUnanswered, notePath, type Deed, type Message, type NoteRow, type OnRecord, type Outcome, type Thread } from './shared.ts'
 
 const LIST_LIMIT = 100
+
+/** The longest note whose text goes with a refusal, in characters. dsh cuts the middle out of results that are not much longer. */
+const MOST_SHOWN = 40_000
 
 const TITLE = { type: 'string', required: true, description: 'Title of the note now; empty when it has no text.' } as const
 
@@ -62,6 +65,13 @@ const NEXT_STEP: Partial<Record<string, string>> = {
 export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: NoteLibrary, changed: () => void): void {
   /** The comments a Session has listed last, by the path of their note. */
   const listed = new WeakMap<object, Map<string, readonly Thread[]>>()
+  /** What refusals have told a Session about notes. It has seen that once its model takes the next step. */
+  const told = new WeakMap<object, Map<string, { readonly observation: FsObservation; readonly step: ToolExecution['toolStep'] }>>()
+  // What it has seen or done since counts for more.
+  ctx.on('fs/observed', (target, _observation, actor) => {
+    const session = (actor as Partial<ToolExecution> | undefined)?.agent?.session
+    if (session !== undefined) told.get(session)?.delete(target.targetKey)
+  })
 
   /** The root of the calling Session's workspace. Its notes are listed from now on, if it has any. */
   const workspaceOf = async (exec: ToolExecution): Promise<string> => {
@@ -108,6 +118,45 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
     return { ...await titled(path), operation }
   }
 
+  const seenBy = (target: FsTarget, exec: ToolExecution): FsVersion | undefined => {
+    const last = told.get(exec.agent!.session!)?.get(target.targetKey)
+    // Calls of one step were all made before any of them was refused. A bridge to another product knows no steps.
+    if (last !== undefined && (last.step === undefined || last.step !== exec.toolStep)) observe(target, last.observation, exec)
+    return lastSeen(target, exec)
+  }
+
+  /**
+   * What an agent is told when its change is refused because it has not seen the note's latest text. That text goes
+   * with it: a model that comes with file tools of its own reads notes with those, which dsh does not hear of.
+   */
+  const unseen = async (error: unknown, target: FsTarget | undefined, subject: string, exec: ToolExecution): Promise<unknown> => {
+    const refusal = explain(error, subject)
+    if (target === undefined || !(refusal instanceof FsError) || refusal.code !== 'FS_NOT_OBSERVED' && refusal.code !== 'FS_STALE_VERSION') return refusal
+    // Only the program that made the call gets to know why it was refused, and it can read the note itself.
+    if (exec.parent !== undefined) return refusal
+    const session = exec.agent!.session!
+    const refused = (why: string): HarnessError => new HarnessError(`note "${subject}" ${why}`, refusal.code, { cause: error })
+    const tell = (observation: FsObservation, why: string): HarnessError => {
+      told.set(session, (told.get(session) ?? new Map<string, never>()).set(target.targetKey, { observation, step: exec.toolStep }))
+      return refused(why)
+    }
+    try {
+      const { text, version } = await readMarkdown(ctx.fs, target)
+      // Not what a link in the place of a note leads to.
+      await library.live(ctx.fs.processPath(target), authorOf(exec))
+      const why = `${refusal.code === 'FS_STALE_VERSION' ? 'changed since you last read it, possibly by the user' : 'exists and you had not read it; for a new note, pick another name'}. Nothing was done.`
+      if (text.length > MOST_SHOWN) return refused(`${why} It is too long to be shown here. Read it with the read tool first. No other way of reading it counts: without that tool, leave the change to the user.`)
+      const last = told.get(session)?.get(target.targetKey)
+      if (last?.step !== undefined && last.step === exec.toolStep && last.observation.kind === 'present' && last.observation.version === version) {
+        return refused(`${why} The refusal of an earlier call shows all it says now: if you still want this, call again with that in mind.`)
+      }
+      return tell({ kind: 'present', version: FsVersion(version) }, `${why} Below is all it says now: if you still want this, call again with that in mind.\n\n${text}`)
+    } catch (cause: unknown) {
+      if ((cause as { code?: unknown }).code !== 'FS_NOT_FOUND') return refusal
+      return tell({ kind: 'absent' }, 'is not there any more: it was moved or deleted since you last read it, possibly by the user. Nothing was done. Call again only if it should be there once more.')
+    }
+  }
+
   /**
    * The notes of a folder that is to be deleted. Refused when the agent has read one that says something else by now;
    * others it does not claim to know.
@@ -117,9 +166,11 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
     const targets: FsTarget[] = []
     for (const { path } of notes.filter(row => row.shelf === MINE && row.deletedAt === undefined && `${row.folder}/`.startsWith(`${folder}/`))) {
       const target = await ctx.fs.resolve(path, { signal: exec.signal })
-      const seen = lastSeen(target, exec)
+      const seen = seenBy(target, exec)
       if (seen !== undefined && seen !== (await ctx.fs.stat(target, exec.signal))?.version) {
-        throw new HarnessError(`note "${path}" in this folder changed since you last read it, possibly by the user. Read it again before deleting the folder.`, 'FS_STALE_VERSION')
+        const refusal = await unseen(new FsError(`"${path}" has text you have not seen`, 'FS_STALE_VERSION'), target, path, exec)
+        // It is about this note, not about the folder the call is for.
+        throw refusal instanceof FsError ? new HarnessError(refusal.message, refusal.code, { cause: refusal }) : refusal
       }
       targets.push(target)
     }
@@ -231,21 +282,22 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
       }
       const by = authorOf(exec)
       const root = await workspaceOf(exec)
+      let target: FsTarget | undefined
       try {
         if (name !== undefined) {
-          const target = await ctx.fs.resolve(notePath(name), { cwd: root, signal: exec.signal })
-          return await saved(target, await library.writeNamed(root, name, content, lastSeen(target, exec), by), exec)
+          target = await ctx.fs.resolve(notePath(name), { cwd: root, signal: exec.signal })
+          return await saved(target, await library.writeNamed(root, name, content, seenBy(target, exec), by), exec)
         }
         if (folder !== undefined) {
           const note = await library.create(folder, content, by)
           return await saved(await ctx.fs.resolve(note.path), note, exec)
         }
-        const target = await noted(path!, exec)
+        target = await noted(path!, exec)
         const real = ctx.fs.processPath(target)
         if (!await library.isFree(real)) await existing(path!, exec)
-        return await saved(target, await library.write(real, content, lastSeen(target, exec), by), exec)
+        return await saved(target, await library.write(real, content, seenBy(target, exec), by), exec)
       } catch (error: unknown) {
-        throw explain(error, name ?? path ?? folder!)
+        throw await unseen(error, target, name ?? path ?? folder!, exec)
       }
     },
   }))
@@ -277,14 +329,16 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
       if (args.old_string === '') throw new ToolArgsError(['old_string must not be empty'])
       if (args.old_string === args.new_string) throw new ToolArgsError(['new_string must differ from old_string'])
       const by = authorOf(exec)
+      let target: FsTarget | undefined
       try {
         const note = await existing(args.path, exec)
+        target = note.target
         const change = { oldString: args.old_string, newString: args.new_string, replaceAll: args.replace_all ?? false }
-        const { count = 1, ...edited } = await library.write(note.path, change, lastSeen(note.target, exec), by)
+        const { count = 1, ...edited } = await library.write(note.path, change, seenBy(note.target, exec), by)
         const { path, title } = await saved(note.target, edited, exec)
         return { path, title, count }
       } catch (error: unknown) {
-        throw explain(error, args.path)
+        throw await unseen(error, target, args.path, exec)
       }
     },
   }))
@@ -350,8 +404,8 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
             if (action === 'add_picture') return { ...await titled(note.path), ...await library.addImage(note.path, await readPicture(file, exec), by) }
             if (action === 'trash') {
               await library.live(note.path, by)
-              const seen = lastSeen(note.target, exec)
-              if (seen !== note.version) throw new FsError(`"${path}" has text you have not seen`, seen === undefined ? 'FS_NOT_OBSERVED' : 'FS_STALE_VERSION')
+              const seen = seenBy(note.target, exec)
+              if (seen !== note.version) throw await unseen(new FsError(`"${path}" has text you have not seen`, seen === undefined ? 'FS_NOT_OBSERVED' : 'FS_STALE_VERSION'), note.target, path, exec)
             }
             const { path: now = note.path } = await library.change(action === 'move' ? { kind: 'move', path: note.path, folder } : { kind: action, path: note.path }, by)
             // The next note at that path is another note.

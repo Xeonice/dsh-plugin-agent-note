@@ -23,7 +23,7 @@ interface Commented {
   readonly id?: string
   readonly left?: number
 }
-type Execution = { agent: { session: { id: string } }; signal: AbortSignal }
+type Execution = { agent: { session: { id: string } }; signal: AbortSignal; toolStep?: object; parent?: object }
 type Tool = { name: string; execute(args: object, exec: Execution): Promise<unknown>; output: Pick<ToolOutputDefinition, 'schema' | 'presentationMeta'> & { render(args: object, value: unknown): { text: string }[] } }
 type Handler = (request: IncomingMessage, response: ServerResponse, peer: object) => Promise<void>
 
@@ -75,6 +75,17 @@ export async function setup() {
     }
     return {
       call,
+      /** The model answers once more: what it calls from now on, it calls after it has read the results so far. */
+      nextStep: (): void => { exec.toolStep = {} },
+      /** What a program calls. The model gets only what the program puts out, which may be nothing. */
+      inProgram: async <T>(run: () => Promise<T>): Promise<T> => {
+        exec.parent = {}
+        try {
+          return await run()
+        } finally {
+          delete exec.parent
+        }
+      },
       write: (name: string, content: string) => call<{ operation: string; path: string }>('note_write', { name, content }),
       edit: (path: string, old_string: string, new_string: string, replace_all?: boolean) =>
         call<{ path: string; count: number }>('note_edit', { path, old_string, new_string, ...replace_all === undefined ? {} : { replace_all } }),

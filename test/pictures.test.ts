@@ -1,8 +1,9 @@
 /** Pictures of notes: kept on disk through the page API. */
 import assert from 'node:assert/strict'
 import { mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 import { broughtAlong } from '../src/images.ts'
 import { MAX_IMAGE_BYTES, imageNameOf, type NoteChange, type NoteList } from '../src/shared.ts'
 import { setup } from './host.ts'
@@ -183,6 +184,24 @@ test('what an agent saves while its note is being moved is kept', async () => {
   const left = await readFile(file('plan'), 'utf8').catch(() => '')
   assert.match(moved + left, /new text/)
   if (left === '') assert.match(moved, /^new text !\[\]\(\.assets\/[0-9a-f]{16}\.png\)\n$/)
+})
+
+test('a note shows its pictures in a folder that gets another name just then', async () => {
+  const { library, session, change, add } = await pages()
+  const agent = session('a')
+  for (let round = 0; round < 40; round++) {
+    await mkdir(join(library, 'F'))
+    const { path } = await agent.write(`plan-${round}`, 'text')
+    await agent.write(`plan-${round}`, `![](${await add(path, PNG)})`)
+    const moving = agent.manage('move', { path, folder: 'F' }).then(() => true, () => false)
+    await pause(round % 5)
+    await change({ kind: 'renameFolder', folder: 'F', name: 'G' })
+    // It is refused when the folder has its other name already.
+    const note = await moving ? join(library, 'G', basename(path)) : path
+    assert.deepEqual(await readFile(join(dirname(note), /\((.+)\)/.exec(await readFile(note, 'utf8'))![1]!)), PNG)
+    await rm(note)
+    await rm(join(library, 'G'), { recursive: true })
+  }
 })
 
 test('a link in place of the picture directory leads neither to other files nor to their deletion', async () => {

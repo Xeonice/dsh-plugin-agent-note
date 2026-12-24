@@ -1,6 +1,6 @@
 /** The model tools and the guard. */
 import assert from 'node:assert/strict'
-import { mkdir, readFile, readdir, realpath, rename, stat, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rename, rm, stat, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { MAX_IMAGE_BYTES, MAX_NOTE_BYTES } from '../src/shared.ts'
@@ -41,7 +41,7 @@ test('an agent creates a note and may replace the version it wrote', async () =>
 })
 
 test('an agent starts, replaces and edits notes of the user', async () => {
-  const { agent, library, mine, text } = await start()
+  const { agent, session, library, mine, text } = await start()
   await mkdir(join(library, 'Work'))
   const top = await agent.call<{ path: string; operation: string }>('note_write', { folder: '', content: '# Top' })
   const { path } = await agent.call<{ path: string }>('note_write', { folder: 'Work', content: '# In a folder' })
@@ -52,8 +52,8 @@ test('an agent starts, replaces and edits notes of the user', async () => {
   assert.deepEqual((await readdir(library)).sort(), [top.path.slice(library.length + 1), 'Work'].sort())
 
   const theirs = await mine('list.md', '- eggs\n- milk\n- eggs\n')
-  await assert.rejects(agent.edit(theirs, 'milk', 'tea'), refused('FS_NOT_OBSERVED', /Read it first/))
-  await assert.rejects(agent.call('note_write', { path: theirs, content: 'x' }), code('FS_NOT_OBSERVED'))
+  await assert.rejects(agent.edit(theirs, 'milk', 'tea'), refused('FS_NOT_OBSERVED', /not read it.*Nothing was done/))
+  await assert.rejects(session('b').call('note_write', { path: theirs, content: 'x' }), code('FS_NOT_OBSERVED'))
   assert.equal(await text(theirs), '- eggs\n- milk\n- eggs\n')
   await agent.read(theirs)
   assert.deepEqual(await agent.edit(theirs, 'milk', 'tea'), { path: theirs, title: 'eggs', count: 1 })
@@ -73,15 +73,125 @@ test('an agent cannot replace text the user changed until it has read it, on eit
   for (const path of [own, theirs]) {
     await writeFile(path, 'draft, edited by the user')
     const replace = (): Promise<unknown> => path === own ? agent.write('plan', 'merged') : agent.call('note_write', { path, content: 'merged' })
-    await assert.rejects(replace(), refused('FS_STALE_VERSION', /Read it again/))
-    await assert.rejects(agent.edit(path, 'draft', 'x'), code('FS_STALE_VERSION'))
-    await assert.rejects(agent.manage('trash', { path }), code('FS_STALE_VERSION'))
-    assert.equal(await text(path), 'draft, edited by the user')
-    await agent.read(path)
+    for (const attempt of [replace, () => agent.edit(path, 'draft', 'x'), () => agent.manage('trash', { path })]) {
+      const now = `${await text(path)}, again`
+      await writeFile(path, now)
+      await assert.rejects(attempt(), refused('FS_STALE_VERSION', new RegExp(`changed since.*Nothing was done.*\\n\\n${now}$`, 's')))
+      assert.equal(await text(path), now)
+    }
+    // It has been told what the note says.
     await replace()
     assert.equal(await text(path), 'merged')
   }
   assert.equal(own, file('plan'))
+})
+
+test('an agent whose own file tools dsh does not hear of can still change notes', async () => {
+  const { agent, session, mine, text } = await start()
+  const path = await mine('a.md', '# Plan\n\nWatch it for 30 minutes.\n')
+  const edit = (): Promise<unknown> => agent.edit(path, '30 minutes', 'a day')
+  await assert.rejects(edit(), refused('FS_NOT_OBSERVED', /\n\n# Plan\n\nWatch it for 30 minutes\.\n$/))
+  // Only the one that was told has seen it.
+  await assert.rejects(session('b').manage('trash', { path }), code('FS_NOT_OBSERVED'))
+  await edit()
+  assert.equal(await text(path), '# Plan\n\nWatch it for a day.\n')
+
+  // Too much to go with a refusal, so nothing counts as seen.
+  const long = await mine('long.md', 'x'.repeat(60_000))
+  for (let time = 0; time < 2; time++) await assert.rejects(agent.call('note_write', { path: long, content: 'y' }), refused('FS_NOT_OBSERVED', /too long to be shown here.*leave the change to the user\.$/))
+  await agent.read(long)
+  await writeFile(long, 'z'.repeat(60_000))
+  await assert.rejects(agent.manage('trash', { path: long }), refused('FS_STALE_VERSION', /too long to be shown here.*leave the change to the user\.$/))
+})
+
+test('what a program is told, its model has not seen', async () => {
+  const { agent, file, session, text } = await start()
+  const { path } = await session('b').write('plan', 'what the user wants kept')
+  const attempts: (() => Promise<unknown>)[] = [() => agent.write('plan', 'x'), () => agent.edit(path, 'kept', 'gone'), () => agent.manage('trash', { path })]
+  for (const attempt of attempts) {
+    agent.nextStep()
+    // Without the text, as the next call would be refused all the same.
+    await assert.rejects(agent.inProgram(attempt), refused('FS_NOT_OBSERVED', /Read it first; for a new note, pick another name\.$/))
+  }
+  agent.nextStep()
+  await assert.rejects(agent.write('plan', 'x'), refused('FS_NOT_OBSERVED', /wants kept$/))
+  agent.nextStep()
+  // Now it has, whoever makes the call.
+  await agent.inProgram(() => agent.write('plan', 'done'))
+  assert.equal(await text(file('plan')), 'done')
+})
+
+test('what a refusal tells an agent counts from the next step of its model', async () => {
+  const { agent, mine, text } = await start()
+  const path = await mine('a.md', 'keep, and more')
+  agent.nextStep()
+  // The model made these calls together, and a program can go on after an error, without anybody having read it.
+  await assert.rejects(agent.edit(path, 'keep', 'k'), refused('FS_NOT_OBSERVED', /keep, and more$/))
+  // The text goes with one of them only.
+  await assert.rejects(agent.call('note_write', { path, content: 'all new' }), refused('FS_NOT_OBSERVED', /The refusal of an earlier call shows all it says now/))
+  await assert.rejects(agent.manage('trash', { path }), code('FS_NOT_OBSERVED'))
+  assert.equal(await text(path), 'keep, and more')
+  await writeFile(path, 'keep, and much more')
+  await assert.rejects(agent.edit(path, 'keep', 'k'), refused('FS_NOT_OBSERVED', /keep, and much more$/))
+  agent.nextStep()
+  await agent.edit(path, 'keep', 'k')
+  assert.equal(await text(path), 'k, and much more')
+
+  // The user has changed it between the steps, so that it is not what the agent was told.
+  await writeFile(path, 'one')
+  await assert.rejects(agent.edit(path, 'k', 'x'), code('FS_STALE_VERSION'))
+  await writeFile(path, 'two')
+  agent.nextStep()
+  await assert.rejects(agent.call('note_write', { path, content: 'x' }), refused('FS_STALE_VERSION', /two$/))
+  // What it has read since counts for more than what it was told.
+  await writeFile(path, 'three')
+  await agent.read(path)
+  agent.nextStep()
+  await agent.call('note_write', { path, content: 'four' })
+  assert.equal(await text(path), 'four')
+})
+
+test('an agent is told that a note is gone, and can write it again', async () => {
+  const { agent, file, text } = await start()
+  const { path } = await agent.write('plan', 'one')
+  await rm(path)
+  await assert.rejects(agent.write('plan', 'two'), refused('FS_STALE_VERSION', /is not there any more/))
+  assert.equal((await agent.write('plan', 'two')).operation, 'create')
+  assert.equal(await text(file('plan')), 'two')
+
+  // It knows that itself after it has moved the note away, or looked for it, whatever a refusal said before.
+  for (const goes of [() => agent.manage('move', { path, folder: '' }), async () => { await rm(path); await agent.read(path) }]) {
+    await writeFile(path, 'by the user')
+    agent.nextStep()
+    await assert.rejects(agent.write('plan', 'three'), refused('FS_STALE_VERSION', /by the user$/))
+    await goes()
+    agent.nextStep()
+    assert.equal((await agent.write('plan', 'three')).operation, 'create')
+  }
+})
+
+test('a folder is kept over a note that has changed, and the agent is told which', async () => {
+  const { agent, mine } = await start()
+  await mine('Work/a.md', 'seen by nobody')
+  for (const now of ['short', 'z'.repeat(60_000), Buffer.from([0xff, 0xfe, 0x00])]) {
+    const path = await mine('Work/plan.md', 'text')
+    await agent.read(path)
+    await writeFile(path, now)
+    const remove = (): Promise<unknown> => agent.manage('delete_folder', { folder: 'Work' })
+    for (const attempt of [() => agent.inProgram(remove), remove]) {
+      await assert.rejects(attempt(), refused('FS_STALE_VERSION', /^note ".*\/Work\/plan\.md" changed since you last read it/))
+    }
+    assert.deepEqual(await readFile(path), Buffer.from(now))
+  }
+})
+
+test('a refusal does not show what a link in the place of a note leads to', async () => {
+  const { base, agent, file } = await start()
+  await agent.write('plan', 'draft')
+  await writeFile(join(base, 'secret.md'), 'secret')
+  await symlink(join(base, 'secret.md'), file('other'))
+  for (let time = 0; time < 2; time++) await assert.rejects(agent.write('other', 'x'), (error: Error) => !error.message.includes('secret'))
+  assert.equal(await readFile(join(base, 'secret.md'), 'utf8'), 'secret')
 })
 
 test('an agent cannot replace a note only another session has seen', async () => {
@@ -204,8 +314,7 @@ test('an agent pins and moves notes, between folders and into the user\'s librar
   const read = join(library, 'Archive/a.md')
   await agent.read(read)
   await writeFile(read, 'mine, and more')
-  await assert.rejects(agent.manage('delete_folder', { folder: 'Archive' }), refused('FS_STALE_VERSION', /Archive\/a\.md.*Read it again/))
-  await agent.read(read)
+  await assert.rejects(agent.manage('delete_folder', { folder: 'Archive' }), refused('FS_STALE_VERSION', /Archive\/a\.md" changed since.*\n\nmine, and more$/s))
   await writeFile(read, 'mine')
   await agent.read(read)
   assert.deepEqual(await agent.manage('delete_folder', { folder: 'Archive' }), { trashed: 2, path: join(library, '.trash/Archive/a.md') })

@@ -32,6 +32,9 @@ export type Answer = Pick<Message, 'text' | 'outcome' | 'options'> & { readonly 
 /** Makes a margin of the one there is; the same one to leave it. An empty one takes no file. */
 export type Next = (margin: KeptMargin) => KeptMargin | Promise<KeptMargin>
 
+/** Changes a margin during a turn of its note. */
+export type Update = (next: Next) => Promise<KeptMargin>
+
 /** Where the margin of a note is kept. */
 export const marginFile = (note: string): string => join(dirname(note), `.${basename(note)}.json`)
 
@@ -44,6 +47,8 @@ export function noteOfMargin(path: string): string | undefined {
 export class Margins {
   /** Changes to a margin take turns, as each starts from what the last one left. */
   readonly #turns = new Map<string, Promise<unknown>>()
+  /** The last one that nothing else may happen during. */
+  #alone: Promise<unknown> = Promise.resolve()
 
   /** Read again each time: another dsh on the same home may have changed it. */
   async read(note: string): Promise<KeptMargin> {
@@ -61,40 +66,52 @@ export class Margins {
   }
 
   /** Do something to a note and its margin, with nobody seeing only one of them done. */
-  async during<T>(note: string, run: (update: (next: Next) => Promise<KeptMargin>) => Promise<T>): Promise<T> {
-    return this.#turn(note, () => run(async (next) => {
-      const kept = await this.#kept(note)
-      const margin = kept ?? EMPTY
-      const changed = await next(margin)
-      if (JSON.stringify(changed) === JSON.stringify(margin)) return margin
-      // Such as one that git could not merge. The user can still take the comments from it.
-      if (kept === undefined) await rename(marginFile(note), marginFile(note).replace(/json$/, `damaged-${Date.now()}`))
-      if (changed.threads.length === 0 && Object.values(changed).filter(value => value !== undefined).length === 1) await rm(marginFile(note), { force: true })
-      else await replaceFile(marginFile(note), `${JSON.stringify(changed, null, 2)}\n`)
-      return changed
-    }))
+  async during<T>(note: string, run: (update: Update) => Promise<T>): Promise<T> {
+    return this.#turn([note], () => run(next => this.#change(note, next)))
+  }
+
+  async #change(note: string, next: Next): Promise<KeptMargin> {
+    const kept = await this.#kept(note)
+    const margin = kept ?? EMPTY
+    const changed = await next(margin)
+    if (JSON.stringify(changed) === JSON.stringify(margin)) return margin
+    // Such as one that git could not merge. The user can still take the comments from it.
+    if (kept === undefined) await rename(marginFile(note), marginFile(note).replace(/json$/, `damaged-${Date.now()}`))
+    if (changed.threads.length === 0 && Object.values(changed).filter(value => value !== undefined).length === 1) await rm(marginFile(note), { force: true })
+    else await replaceFile(marginFile(note), `${JSON.stringify(changed, null, 2)}\n`)
+    return changed
   }
 
   /**
    * Move a note with its margin, with nobody saving it halfway. Whatever is left of a note that was there before goes.
-   * @param relocate - moves the note, and returns where to.
+   * @param wanted - where to. Its margin is not to be changed either before the one of the note is there.
+   * @param relocate - moves the note, and returns where it is now, as that place may be taken.
+   * @param settle - does what is left to do where it is now.
    */
-  async move(from: string, relocate: () => Promise<string>): Promise<string> {
-    return this.#turn(from, async () => {
+  async move(from: string, wanted: string, relocate: () => Promise<string>, settle: (to: string, update: Update) => Promise<void>): Promise<string> {
+    return this.#turn([from, wanted], async () => {
       const to = await relocate()
       const data = await readFile(marginFile(from)).catch(ignoreMissing)
       if (data === undefined) await rm(marginFile(to), { force: true })
       else await replaceFile(marginFile(to), data)
       await rm(marginFile(from), { force: true })
+      await settle(to, next => this.#change(to, next))
       return to
     })
   }
 
-  async #turn<T>(note: string, run: () => Promise<T>): Promise<T> {
-    const turn = (this.#turns.get(note) ?? Promise.resolve()).then(run)
+  /** Do something to a folder of notes, with none of them halfway through a change, or on its way there. */
+  async alone<T>(run: () => Promise<T>): Promise<T> {
+    const turn = Promise.all([this.#alone, ...this.#turns.values()]).then(run)
+    this.#alone = turn.catch(() => {})
+    return turn
+  }
+
+  async #turn<T>(notes: readonly string[], run: () => Promise<T>): Promise<T> {
+    const turn = Promise.all([this.#alone, ...notes.map(note => this.#turns.get(note))]).then(run)
     const settled = turn.catch(() => {})
-    this.#turns.set(note, settled)
-    void settled.then(() => { if (this.#turns.get(note) === settled) this.#turns.delete(note) })
+    for (const note of notes) this.#turns.set(note, settled)
+    void settled.then(() => { for (const note of notes) if (this.#turns.get(note) === settled) this.#turns.delete(note) })
     return turn
   }
 }

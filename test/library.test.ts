@@ -302,7 +302,7 @@ test('a page is told where notes went, whoever moved them', async () => {
   assert.deepEqual(await moves(), ['a.md > Work/a.md', 'Work > Done', '.trash/Done/a.md > Done/a.md'])
   // Another folder of that name is there now, and new notes in it do not go after the first one.
   await change({ kind: 'createFolder', name: 'Work' })
-  assert.deepEqual(await moves(), ['a.md > Work/a.md', '.trash/Done/a.md > Done/a.md'])
+  assert.deepEqual(await moves(), ['a.md > Done/a.md', '.trash/Done/a.md > Done/a.md'])
   await change({ kind: 'renameFolder', folder: 'Work', name: 'Old' })
   // A folder is there again as well once a note is back in it.
   const path2 = await note('Done/b.md', '# B')
