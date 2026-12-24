@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-md-editor",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Edit Markdown files in DeepSeek Harness's sidebar, formatted while you write.",
   "keywords": [
     "deepseek-harness",
