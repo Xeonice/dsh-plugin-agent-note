@@ -50,7 +50,7 @@ agent 自己的笔记，要等你打开过，之后的改动才会标出来；�
 
 ## 安装
 
-需要 dsh `>=0.3.0-rc.4 <0.4.0` 和 pnpm，Node.js 按 dsh 要求的版本就行。
+需要 dsh 0.3（0.3.0 的预览版也行，0.4 还不行）和 pnpm，Node.js 按 dsh 要求的版本就行。
 
 ```sh
 dsh plugin --profile web add dsh-plugin-agent-note

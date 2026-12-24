@@ -39,7 +39,7 @@
 
 ## 安装
 
-需要 dsh `>=0.3.0-rc.4 <0.4.0` 和 pnpm，Node.js 按 dsh 要求的版本就行。只装编辑器，不装笔记：
+需要 dsh 0.3（0.3.0 的预览版也行，0.4 还不行）和 pnpm，Node.js 按 dsh 要求的版本就行。只装编辑器，不装笔记：
 
 ```sh
 dsh plugin --profile web add dsh-plugin-md-editor
