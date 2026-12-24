@@ -582,6 +582,32 @@ test('a note is not deleted over the comments of the user, nor moved by a patch'
   await agent.manage('trash', { path })
 })
 
+test('a folder is not deleted over the comments of the user on any note in it', async () => {
+  const { url, agent, mine, library, text } = await start()
+  const change = (path: string, body: object): Promise<Response> => fetch(`${url}/margin?${new URLSearchParams({ path })}`, { method: 'POST', body: JSON.stringify(body) })
+  const first = await mine('Work/a.md', 'first')
+  const deep = await mine('Work/Later/z.md', 'deep')
+  const { id } = await (await change(deep, { kind: 'add', text: 'why?' })).json() as { id: string }
+  const remove = (): Promise<unknown> => agent.manage('delete_folder', { folder: 'Work' })
+  // The agent is told which note, as the call names only the folder. The others stay as well.
+  await assert.rejects(remove(), refused('UNANSWERED', /Work\/Later\/z\.md".*note_comment/))
+  assert.deepEqual([await text(first), await text(deep)], ['first', 'deep'])
+  assert.deepEqual((await agent.list({ in: 'trash' })).notes, [])
+
+  // An answer is enough: whether the comment is done with is up to the user.
+  await agent.comment('reply', deep, { id, outcome: 'question', text: 'shall it go?' })
+  assert.deepEqual(await remove(), { trashed: 2, path: join(library, '.trash/Work/a.md') })
+})
+
+test('the user deletes a folder whatever comments there are', async () => {
+  const { url, agent, mine } = await start()
+  const path = await mine('Work/a.md', 'text')
+  const post = (address: string, body: object): Promise<Response> => fetch(`${url}/${address}`, { method: 'POST', body: JSON.stringify(body) })
+  await post(`margin?${new URLSearchParams({ path })}`, { kind: 'add', text: 'why?' })
+  assert.equal((await post('change', { kind: 'deleteFolder', folder: 'Work' })).status, 200)
+  assert.equal((await agent.list({ in: 'trash' })).notes.length, 1)
+})
+
 test('notes behind a link are guarded before anyone has looked at notes', async () => {
   const { root, agent, target, workspaces } = await setupLinked()
   workspaces.push({ path: root, title: 'workspace' })

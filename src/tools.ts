@@ -358,7 +358,7 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
           + 'move (path, folder): into a folder of the user\'s notes; an agent\'s note becomes the user\'s that way. '
           + 'trash (path): read the note first, the user may have added to it, and answer their comments. '
           + 'restore (path): bring a note back from the trash. '
-          + 'create_folder (name), rename_folder (folder, name), delete_folder (folder): folders of the user\'s notes; deleting one moves its notes to the trash, unless one of them has changed since you read it. '
+          + 'create_folder (name), rename_folder (folder, name), delete_folder (folder): folders of the user\'s notes; deleting one moves its notes to the trash, unless one of them has changed since you read it, or has comments of the user to answer. '
           + 'add_picture (path, file): keep a PNG, JPEG, GIF or WebP file with the note, and get the address to show it with, ![description](address).',
       },
       path: { type: 'string', description: 'The note: a path from note_list or an earlier result.' },

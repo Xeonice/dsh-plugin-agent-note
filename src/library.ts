@@ -505,7 +505,7 @@ export class NoteLibrary {
       }
       case 'trash': {
         const place = await this.live(change.path, by)
-        if (by !== undefined && (await this.#margins.read(place.path)).threads.some(isUnanswered)) throw new Refusal(409, 'UNANSWERED', 'comments of the user on this note wait for an answer')
+        await this.#mayGo([place], by)
         return { path: await this.#trash(place) }
       }
       case 'restore': {
@@ -538,7 +538,7 @@ export class NoteLibrary {
         const [folder, name] = [await this.#subfolder(change.folder), folderName(change.name)]
         return this.#during(this.#margins.alone(() => this.#renameFolder(folder, name)))
       }
-      case 'deleteFolder': return this.#deleteFolder(await this.#subfolder(change.folder))
+      case 'deleteFolder': return this.#deleteFolder(await this.#subfolder(change.folder), by)
     }
   }
 
@@ -561,13 +561,20 @@ export class NoteLibrary {
     return {}
   }
 
-  /** @returns how many notes there were, and where one of them is now. */
-  async #deleteFolder(dir: string): Promise<{ trashed: number; path?: string }> {
-    const paths: string[] = []
-    for (const entry of await entriesBelow(dir)) {
-      const place = entry.isDirectory() ? undefined : placeIn(this.#mine, join(entry.parentPath, entry.name))
-      if (place !== undefined) paths.push(await this.#trash(place))
+  /** Agents answer what the user has said about a note before it goes to the trash. Asked for all that are to go, before the first one does. */
+  async #mayGo(places: readonly Place[], by: NoteAgent | undefined): Promise<void> {
+    if (by === undefined) return
+    for (const { path } of places) {
+      if ((await this.#margins.read(path)).threads.some(isUnanswered)) throw new Refusal(409, 'UNANSWERED', `comments of the user on "${path}" wait for an answer`)
     }
+  }
+
+  /** @returns how many notes there were, and where one of them is now. */
+  async #deleteFolder(dir: string, by: NoteAgent | undefined): Promise<{ trashed: number; path?: string }> {
+    const places = (await entriesBelow(dir)).flatMap(entry => entry.isDirectory() ? [] : placeIn(this.#mine, join(entry.parentPath, entry.name)) ?? [])
+    await this.#mayGo(places, by)
+    const paths: string[] = []
+    for (const place of places) paths.push(await this.#trash(place))
     // Whatever else the user keeps there is not this plugin's to delete; hidden files are the system's own.
     if ((await entriesBelow(dir)).some(entry => entry.isDirectory() ? isHidden(entry.name) : !entry.name.startsWith('.'))) {
       throw new Refusal(409, 'FOLDER_HAS_FILES', 'the folder also holds files that are not notes, so it was kept')
