@@ -14,7 +14,7 @@ import { begun, enclosed, keep, type Enclosed } from './begun.ts'
 import { useWaiting, type ConversationOver } from './Conversation.tsx'
 import { COMMENT, SEND } from './icons.tsx'
 import type { Translate } from './locales.ts'
-import { lastOf, messageFor } from './message.ts'
+import { lastOf, outboundFor } from './message.ts'
 import { PICTURES, addressOf, pictureOf } from './picture.ts'
 import { isThere, isWithoutTools, rootOf, targetFor, workspaceFor, type Talk, type Target } from './talk.ts'
 import { talkFailure } from './talk-failure.ts'
@@ -199,7 +199,7 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
       const { quotes, pictures } = enclosed.of(note.path)
       const asked = quotes.map(({ passage: { exact, heading } }) => ({ passage: exact, ...heading === undefined ? {} : { heading } }))
       const sent = await talk.send(target, {
-        text: messageFor({ path: note.path, threads: going, asked, text }, t),
+        ...outboundFor({ path: note.path, title: written, threads: going, asked, text }, t),
         pictures,
         name: going.length > 0 ? t('send.name', { title }) : line === '' ? t('box.name', { title }) : line.length > MOST_NAME ? `${cut(line, MOST_NAME)}…` : line,
       })

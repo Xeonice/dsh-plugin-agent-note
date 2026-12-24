@@ -1,14 +1,18 @@
 /** The conversation in the message box over a note: one line of it, or all that dsh shows of it. */
-import { useEffect, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { NoteList } from '../shared.ts'
+import { titleIn } from './begun.ts'
 import { lastWords } from './last-words.ts'
+import type { Library } from './library.ts'
 import type { Translate } from './locales.ts'
 import { noteCall } from './note-call.ts'
 import { isFromUser, waitingIn, type Talk, type Waiting } from './talk.ts'
 import { talkFailure } from './talk-failure.ts'
+import { plainWith } from './titles.ts'
 import { BesideNote, nameIn } from './ToolCards.tsx'
 
 interface Shown {
@@ -101,10 +105,9 @@ function ChatView(props: ConversationViewsProps) {
 }
 
 export interface ConversationInjected {
-  /** Title of a note as far as this page knows it. */
-  titleOf: (path: string) => string | undefined
   /** What dsh says about a failure that has a code. */
   reasonOf: (code: string) => string | undefined
+  hooks: { library: Library }
 }
 
 type ConversationProps = PropsRuntime<'agent-note.conversation'> & PropsRenderFactories & InjectFace<ConversationInjected> & PropsLocale<'agentNote'>
@@ -146,9 +149,12 @@ function Whole({ useSession, renderFactorySlot, path, waiting, onPage, t }: Conv
   )
 }
 
-function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onDismiss, titleOf, reasonOf, t }: ConversationProps) {
+function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onDismiss, useLibrary, reasonOf, t }: ConversationProps) {
   const { running, openState, openError } = useSession(value => value)
   const chat = useChat(value => value)
+  const list = useLibrary(({ list }) => list)
+  // Kept, as the answer comes in many small steps.
+  const plain = useMemo(() => plainWith(list, title => title === '' ? t('chat.untitled') : t('card.note', { title })), [list, t])
   // What was added while the agent was at work, and had not got there by the time it was stopped.
   const isUnread = useProjection('inbox')?.['next-step'].some(isFromUser) === true && !running
   const isAsking = waiting !== undefined
@@ -157,7 +163,7 @@ function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onD
     : isAsking ? t('box.asking')
     : openState === 'error' ? talkFailure(openError, t)
     : openState === 'loading' ? t(running ? 'box.working' : 'chat.loading')
-    : textOf(chat, running, isUnread, { titleOf, reasonOf }, t)
+    : textOf(lastWords(chat, running, plain), running, isUnread, list, reasonOf, t)
   // A plan is only to be read on the page of the conversation.
   const show = waiting === 'there' ? onPage : onOpen
   return (
@@ -170,10 +176,9 @@ function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onD
   )
 }
 
-function textOf(chat: Parameters<typeof lastWords>[0], isRunning: boolean, isUnread: boolean, { titleOf, reasonOf }: ConversationInjected, t: Translate): string {
-  const { text, call, end, failure } = lastWords(chat, isRunning)
+function textOf({ text, call, end, failure }: ReturnType<typeof lastWords>, isRunning: boolean, isUnread: boolean, list: NoteList | undefined, reasonOf: ConversationInjected['reasonOf'], t: Translate): string {
   if (call !== undefined) {
-    const { doing, title } = noteCall(call.name, call.args, {}, undefined, titleOf)
+    const { doing, title } = noteCall(call.name, call.args, {}, undefined, path => list && titleIn(path)({ list }))
     return t(`card.${doing}.running`, { note: nameIn(doing, title, t) })
   }
   if (isRunning) return text || t('box.working')

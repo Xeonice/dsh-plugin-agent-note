@@ -255,6 +255,8 @@ const sourceOf = <T>(store: Source<T>): Source<T> => ({ getSnapshot: () => store
 /** What goes to a conversation. */
 export interface Outbound {
   readonly text: string
+  /** What tells it from another message, if not all of its text does: some of that may be new when the user sends the same again. */
+  readonly same?: string
   readonly pictures?: readonly Picture[]
   /** Title for the conversation if it is a new one. dsh would make one of the first words, which are a path. */
   readonly name: string
@@ -347,9 +349,9 @@ export class Talk {
    * Send a message without showing the conversation.
    * @returns the conversation that has got it.
    */
-  async send(target: Target, { text, pictures = [], name }: Outbound): Promise<string> {
+  async send(target: Target, { text, same = text, pictures = [], name }: Outbound): Promise<string> {
     await this.#ready()
-    const [to, message] = [JSON.stringify(target), JSON.stringify([target, text, pictures.map(({ id }) => id)])]
+    const [to, message] = [JSON.stringify(target), JSON.stringify([target, same, pictures.map(({ id }) => id)])]
     const again = this.#failed?.message === message && this.#isThere(this.#failed.session) && this.#isAsMade(this.#failed) ? this.#failed : undefined
     // A new one for sure. dsh would take one that is empty, in which the user may have begun to write.
     const { session, preset } = again ?? ('session' in target ? { session: target.session as SessionId, preset: undefined } : await this.#create(await this.#workspace(target.workspace)))

@@ -16,6 +16,8 @@
  *
  *     the user's sentence
  *
+ *     （这篇笔记的标题是《…》。…）
+ *
  *     （共 1 条批注。… note_comment …）
  *
  * The last line is there for comments only. A sentence alone stands right behind the name of the note.
@@ -54,6 +56,8 @@ export function findMention(text: string, from: number): { readonly path: string
 export interface Outgoing {
   /** Absolute path of the note. */
   readonly path: string
+  /** What the note is called, which its path does not say. Empty for one without text. */
+  readonly title: string
   /** Those with something to send; what else there is does no harm. */
   readonly threads: readonly Thread[]
   /** Passages the user asks about. */
@@ -62,17 +66,23 @@ export interface Outgoing {
   readonly text: string
 }
 
-export function messageFor({ path, threads, asked = [], text }: Outgoing, t: TalkTranslate): string {
+export function messageFor({ path, title, threads, asked = [], text }: Outgoing, t: TalkTranslate): string {
   const comments = threads.filter(thread => unsentOf(thread) !== '')
   const said = linesOf(text).join('\n').trim()
-  if (comments.length === 0 && asked.length === 0) return `${mentionOf(path)} ${said}`.trimEnd()
+  const isAlone = comments.length === 0 && asked.length === 0
   return [
-    mentionOf(path),
+    isAlone ? `${mentionOf(path)} ${said}`.trimEnd() : mentionOf(path),
     ...comments.map(thread => commentText(thread, t)),
     ...asked.map(passage => linesOf(questionAbout(passage)).map(quoted).join('\n')),
-    ...said === '' ? [] : [said],
+    ...isAlone || said === '' ? [] : [said],
+    ...title === '' ? [] : [t('send.title', { title: inert(oneLine(title)) })],
     ...comments.length === 0 ? [] : [t('send.closing', { count: comments.length })],
   ].join('\n\n')
+}
+
+/** A message, and what tells it from another one. When the user sends the same again, the note may be called something else by then. */
+export function outboundFor(message: Outgoing, t: TalkTranslate): { readonly text: string; readonly same: string } {
+  return { text: messageFor(message, t), same: messageFor({ ...message, title: '' }, t) }
 }
 
 /** Up to which message a conversation has the threads, once it got them as they are. */
@@ -122,25 +132,50 @@ export interface MessageParts {
   /** Of the note. */
   readonly path: string
   readonly comments: readonly Told[]
-  /** Where the user's own sentence is. */
+  /** Where the user's own sentence is. Without comments, the name of the note is in front of it. */
   readonly from: number
   readonly to: number
 }
 
-const MENTION = /^(?:@"([^"\n]+)"|@(\S+)|`([^\n]+)`)\n\n/
+const MENTION = /^(?:@"([^"\n]+)"|@(\S+)|`([^\n]+)`)(?=\s)/
 /** Any language the message was written in, which need not be the one the page has now. */
 const HEAD = new RegExp(`^> (?:${zhTalk['send.comment']}|${enTalk['send.comment']}) ([\\w-]+) · (.+)$`)
-/** Names the tool and says how many comments there are. The rest of it may be said another way in another version. */
-const CLOSING = /^[(（]\D*(\d+)\b.*\bnote_comment\b.*[)）]$/
+/**
+ * How a line for the agent is written, in any language and word for word: the user may write on behind it, and that is not
+ * to be taken for a part of it. When the words are other ones some day, these are still in old messages.
+ */
+const written = (key: 'send.title' | 'send.closing', value: string): string =>
+  `(?:${[zhTalk, enTalk].map(copy => copy[key].split(/\{\w+\}/).map(words => words.replace(/[().]/g, '\\$&')).join(value)).join('|')})`
+/** Says how many comments there are, which is the only number in it. */
+const CLOSING = new RegExp(`^${written('send.closing', '\\d+')}$`)
+/** Says what the note is called. */
+const TITLE = `\\n\\n${written('send.title', '.*?')}`
+/** Before the closing line, or as the last line itself. */
+const TITLE_AT_END = new RegExp(`${TITLE}$`)
+
+/**
+ * What says the title in any text, from a place in it on. It is not only at the end when the user has got a message back
+ * into the field, where they see all of it, and has written on behind it.
+ */
+export function findTitle(text: string, from: number): { readonly start: number; readonly end: number } | undefined {
+  const title = new RegExp(TITLE, 'g')
+  title.lastIndex = from
+  const found = title.exec(text)
+  return found === null ? undefined : { start: found.index, end: title.lastIndex }
+}
 
 /** Take a message of `messageFor` apart. Undefined for any other text, also when only a sign is different. */
 export function readMessage(message: string): MessageParts | undefined {
   const [mention, quotedPath, plainPath, codePath] = MENTION.exec(message) ?? []
+  if (mention === undefined) return undefined
+  const path = (quotedPath ?? plainPath ?? codePath)!
+  const end = TITLE_AT_END.exec(message)?.index
+  if (end !== undefined) return { path, comments: [], from: 0, to: end }
   const last = message.lastIndexOf('\n') + 1
-  const count = Number(CLOSING.exec(message.slice(last))?.[1] ?? 0)
-  if (mention === undefined || count === 0 || message.slice(last - 2, last) !== '\n\n') return undefined
+  const count = CLOSING.test(message.slice(last)) ? Number(/\d+/.exec(message.slice(last))![0]) : 0
+  if (count === 0 || !message.startsWith('\n\n', mention.length) || message.slice(last - 2, last) !== '\n\n') return undefined
   const comments: Told[] = []
-  let from = mention.length
+  let from = mention.length + 2
   while (comments.length < count) {
     // An empty line ends a comment, as those in it have their sign. The user's own quote behind the last one stays theirs.
     const end = message.indexOf('\n\n', from)
@@ -149,7 +184,7 @@ export function readMessage(message: string): MessageParts | undefined {
     comments.push(comment)
     from = end + 2
   }
-  return { path: (quotedPath ?? plainPath ?? codePath)!, comments, from, to: Math.max(from, last - 2) }
+  return { path, comments, from, to: Math.max(from, TITLE_AT_END.exec(message.slice(0, last - 2))?.index ?? last - 2) }
 }
 
 function readComment([head = '', ...lines]: readonly string[]): Told | undefined {

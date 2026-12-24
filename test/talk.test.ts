@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { mentionOf } from '../src/client/message.ts'
+import { mentionOf, outboundFor } from '../src/client/message.ts'
 import { noteCall } from '../src/client/note-call.ts'
 import { Talk, TalkError, askersOf, conversationsOf, ignoredIn, isThere, isWithoutTools, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
 import type { Thread } from '../src/shared.ts'
@@ -372,6 +372,13 @@ test('a message whose answer got lost is not there twice when the user sends it 
   await assert.rejects(send('two'), /no answer/)
   await send('three')
   assert.deepEqual(done.splice(0), ['queue a: one', 'queue a: one', 'queue a: two', 'queue a: three'])
+
+  // The note is called something else by now.
+  const about = (title: string): Promise<string> => talk.send({ session: 'a' }, { ...outboundFor({ path: '/notes/a.md', title, threads: [], text: 'write it' }, key => key), name: 'name' })
+  rows[0]!.silent = 1
+  await assert.rejects(about(''), /no answer/)
+  await about('Plan')
+  assert.deepEqual(done.splice(0), ['queue a: @/notes/a.md write it'])
 
   // Neither is a new conversation that was started for it.
   const create = dsh([])

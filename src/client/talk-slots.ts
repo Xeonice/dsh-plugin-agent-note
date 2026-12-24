@@ -9,13 +9,14 @@ import { Conversation, HeldConversation, type ConversationInjected, type HeldInj
 import type { NoteApi } from './io.ts'
 import type { Library } from './library.ts'
 import { NOTE_TOOLS } from './note-call.ts'
-import { NoteName, noteNames, type NoteNameInjected } from './NoteName.tsx'
+import { NoteName, type NoteNameInjected } from './NoteName.tsx'
 import { SaveAnswer, SavedAnswers, type SaveAnswerInjected } from './SaveAnswer.tsx'
-import { SentComments, sentComments, type SentCommentsInjected } from './SentComments.tsx'
+import { SentComments, type SentCommentsInjected } from './SentComments.tsx'
 import { Talk, TalkSource, type Models, type Services } from './talk.ts'
 import { NoteCard, type NoteCardInjected } from './ToolCards.tsx'
 import { noteDeeds } from './turn-notes.ts'
 import { TurnNotes, type TurnNotesInjected } from './TurnNotes.tsx'
+import { noteNames, sentComments } from './user-text.ts'
 
 const NS = 'agentNote'
 
@@ -65,7 +66,7 @@ export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptio
     ctx.slots.inject('agent-note.conversation', () => ctx.slots.register({
       name: 'agent-note.conversation',
       locale: NS,
-      inject: (): ConversationInjected => ({ titleOf, reasonOf: code => reasons[code]?.() }),
+      inject: (): ConversationInjected => ({ reasonOf: code => reasons[code]?.(), hooks: { library } }),
     }, Conversation))
   })
 

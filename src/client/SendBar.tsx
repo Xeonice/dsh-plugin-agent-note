@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { reasonText } from 'dsh-plugin-md-editor/client'
 import type { Translate } from './locales.ts'
-import { lastOf, messageFor } from './message.ts'
+import { lastOf, outboundFor } from './message.ts'
 import type { Sending } from './NoteView.tsx'
 import { isWithoutTools, type Talk, type Target } from './talk.ts'
 import { talkFailure } from './talk-failure.ts'
@@ -35,7 +35,7 @@ export function SendBar({ talk, beside, path, title, threads, prepare, onSent, t
         failure = t('send.unsaved', { error: reasonText(cause, t) })
         return
       }
-      const sent = await talk.send(target, { text: messageFor({ path: note.path, threads, text: '' }, t), name: 'session' in target ? title : t('send.name', { title: title === '' ? t('chat.untitled') : title }) })
+      const sent = await talk.send(target, { ...outboundFor({ path: note.path, title, threads, text: '' }, t), name: 'session' in target ? title : t('send.name', { title: title === '' ? t('chat.untitled') : title }) })
       try {
         await onSent(sent, lastOf(threads), () => note.path)
       } finally {

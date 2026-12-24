@@ -53,3 +53,10 @@ test('an answer that has not come to its end says so', () => {
   assert.deepEqual(words([user, said('Half'), { kind: 'turn-error', message: '', code: 'AUTH' }]), { text: 'Half', failure: { message: '', code: 'AUTH' } })
   assert.deepEqual(words([user, { kind: 'turn-error', message: 'x' }, user, said('Fine')]), { text: 'Fine' })
 })
+
+test('an answer is read the way the box wants it, also while it is written', () => {
+  const chat = (partial: object | null): Chat => ({ legacy: { nodes: [user, said('**Two** things'), said('')], partial, runningCalls: [] }, timeline: { turnOrder: [], turns: new Map() } }) as unknown as Chat
+  const shout = (markdown: string): string => markdown.toUpperCase()
+  assert.deepEqual(lastWords(chat(null), false, shout), { text: '**TWO** THINGS' })
+  assert.deepEqual(lastWords(chat(said('and')), true, shout), { text: 'AND' })
+})

@@ -19,9 +19,12 @@ export interface LastWords {
 
 type Chat = Pick<ChatSnapshot, 'timeline'> & { readonly legacy: Pick<ChatSnapshot['legacy'], 'nodes' | 'partial' | 'runningCalls'> }
 
-/** @param isRunning - whether there may be more to come. */
-export function lastWords({ legacy: { nodes, partial, runningCalls }, timeline }: Chat, isRunning: boolean): LastWords {
-  const said = partial === null ? '' : textOf(partial.blocks)
+/**
+ * @param isRunning - whether there may be more to come.
+ * @param plain - reads Markdown as text in one line.
+ */
+export function lastWords({ legacy: { nodes, partial, runningCalls }, timeline }: Chat, isRunning: boolean, plain = (markdown: string): string => linesOf(markdown).join(' ')): LastWords {
+  const said = partial === null ? '' : textOf(partial.blocks, plain)
   if (said !== '') return { text: said }
   const running = isRunning ? runningCalls.map(withNote).findLast(call => call !== undefined) : undefined
   if (running !== undefined) return { text: '', call: running }
@@ -43,7 +46,7 @@ export function lastWords({ legacy: { nodes, partial, runningCalls }, timeline }
     }
     if (node.kind !== 'assistant') continue
     if (node.interrupted === true) end = 'stopped'
-    text = textOf(node.blocks)
+    text = textOf(node.blocks, plain)
     if (text !== '' || node.interrupted === true) break
   }
   return { text, ...isRunning || end === undefined ? {} : { end }, ...isRunning || failure === undefined ? {} : { failure } }
@@ -54,7 +57,7 @@ function withNote(call: ToolCallBlock): ToolCallBlock | undefined {
   return isNoteTool(call.name) ? call : call.subCalls.map(withNote).findLast(inner => inner !== undefined)
 }
 
-function textOf(blocks: NonNullable<Chat['legacy']['partial']>['blocks']): string {
-  const text = blocks.flatMap(block => block.kind === 'text' ? linesOf(block.text) : []).join(' ')
+function textOf(blocks: NonNullable<Chat['legacy']['partial']>['blocks'], plain: (markdown: string) => string): string {
+  const text = blocks.map(block => block.kind === 'text' ? plain(block.text) : '').filter(text => text !== '').join(' ')
   return text.length > MOST ? `${cut(text, MOST)}…` : text
 }

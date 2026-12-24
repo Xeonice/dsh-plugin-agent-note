@@ -34,6 +34,7 @@ export const zhTalk = {
   'send.user': '我：{text}',
   'send.agent': 'Agent：{text}',
   'send.options': '（可选：{options}）',
+  'send.title': '（这篇笔记的标题是《{title}》。回答里提到它时请写标题，链接的文字也一样，不要写文件名。）',
   'send.closing': '（共 {count} 条批注。请逐条处理，每条都用 note_comment 按编号答复：改好了用 changed，不改用 declined 并说明理由，需要我来定用 question。）',
 
   'chat.comments': '{count} 条批注',
@@ -187,6 +188,7 @@ export const enTalk: Record<TalkKey, string> = {
   'send.user': 'Me: {text}',
   'send.agent': 'Agent: {text}',
   'send.options': ' (options: {options})',
+  'send.title': '(This note is titled "{title}". Call it by its title in your answer, in the text of links too, and not by the name of its file.)',
   'send.closing': '(Comments: {count}. Work through them one by one, and answer each by its id with note_comment: changed once you have made the change, declined with your reason if you do not make it, question if I have to decide.)',
 
   'chat.comments': 'Comments: {count}',
