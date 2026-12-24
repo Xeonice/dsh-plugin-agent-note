@@ -12,7 +12,7 @@ import { NOTE_TOOLS } from './note-call.ts'
 import { NoteName, noteNames, type NoteNameInjected } from './NoteName.tsx'
 import { SaveAnswer, SavedAnswers, type SaveAnswerInjected } from './SaveAnswer.tsx'
 import { SentComments, sentComments, type SentCommentsInjected } from './SentComments.tsx'
-import { Talk, TalkSource, type Services } from './talk.ts'
+import { Talk, TalkSource, type Models, type Services } from './talk.ts'
 import { NoteCard, type NoteCardInjected } from './ToolCards.tsx'
 import { noteDeeds } from './turn-notes.ts'
 import { TurnNotes, type TurnNotesInjected } from './TurnNotes.tsx'
@@ -41,6 +41,13 @@ export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptio
       source.set(talk)
       return () => { source.set(undefined) }
     }, 'agent-note: conversations')
+    // What it makes for a conversation is dsh's own as well, and that needs the rest of these.
+    ctx.inject(['modelDirectories', 'remote', 'remote.session', 'remote.models', 'remote.subagents'] as never, (ctx) => {
+      ctx.effect(() => {
+        talk.models = (ctx as unknown as { readonly modelDirectories: Models }).modelDirectories
+        return () => { talk.models = undefined }
+      }, 'agent-note: models')
+    })
     ctx.effect(() => ctx.slots.registerFactory({
       name: 'agent-note.chat',
       scope: 'root',

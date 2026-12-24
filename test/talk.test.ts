@@ -5,10 +5,10 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { mentionOf } from '../src/client/message.ts'
 import { noteCall } from '../src/client/note-call.ts'
-import { Talk, TalkError, askersOf, conversationsOf, ignoredIn, isThere, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
+import { Talk, TalkError, askersOf, conversationsOf, ignoredIn, isThere, isWithoutTools, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
 import type { Thread } from '../src/shared.ts'
 
-interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; refuses?: { code: string; message: string; details?: unknown } }
+interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; refuses?: { code: string; message: string; details?: unknown } }
 
 /** As much of dsh as conversations with notes need, with the rules it has for them. */
 function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string }[] = [{ id: 'w', path: '/w' }]) {
@@ -17,14 +17,23 @@ function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string
   const done: string[] = []
   const held = new Map<string, number>()
   const requests = new Set<string>()
+  /** Ways of working the user can choose from. */
+  const presets = new Set(['standard', 'ptc'])
+  /** Why no conversation can be started. */
+  const trouble: { with?: Error } = {}
   const sessions = {
     list: {
       getSnapshot: () => ({ phase, ids: rows.map(({ id }) => id), byId: Object.fromEntries(rows.map(row => [row.id, { displayTitle: `about ${row.id}`, blank: false, running: false, updatedAt: 0, cwd: workspaces.find(({ id }) => id === (row.workspace ?? 'w'))?.path, ...row }])), projectionsBySession: Object.fromEntries(rows.map(({ id, children, parked }) => [id, { values: { ...children && { subagentCatalog: children.map(id => ({ id })) }, ...parked !== undefined && { inbox: { 'next-step': [{ source: { kind: parked } }], 'next-turn': [] } } } }])) }) as unknown as SessionListState,
       subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     },
-    create: async ({ workspaceId }: { workspaceId: string }) => {
+    create: async ({ workspaceId, agentPreset }: { workspaceId: string; agentPreset?: string }) => {
+      if (trouble.with !== undefined) {
+        done.push('create fails')
+        throw trouble.with
+      }
+      if (agentPreset !== undefined && !presets.has(agentPreset)) throw Object.assign(new Error('no such preset'), { rpcError: { code: 'agent-preset/not-found' } })
       const id = `new${rows.length}`
-      rows.push({ id, blank: true, workspace: workspaceId })
+      rows.push({ id, blank: true, workspace: workspaceId, ...agentPreset === undefined ? {} : { preset: agentPreset } })
       done.push(`create ${id} in ${workspaceId}`)
       return id
     },
@@ -84,7 +93,7 @@ function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string
     uiSession: { pendingInteractions: { getSnapshot: () => new Map(), subscribe: () => () => {} } },
     uiWorkspace: { openSession: (id: string) => { done.push(`open ${id}`) } },
   }
-  return { talk: new Talk(services as unknown as Services), services, rows, done, held, become: (next: string) => { phase = next; for (const listener of [...listeners]) listener() } }
+  return { talk: new Talk(services as unknown as Services), services, rows, presets, trouble, done, held, become: (next: string) => { phase = next; for (const listener of [...listeners]) listener() } }
 }
 const state = ({ services }: ReturnType<typeof dsh>): [SessionListState, WorkspaceSnapshot] => [services.sessions.list.getSnapshot(), services.workspaces.list.getSnapshot()]
 const TWO = [{ id: 'w', path: '/w' }, { id: 'v', path: '/v' }]
@@ -121,6 +130,90 @@ test('comments go to the conversation that had the note last, as long as it can 
   const first = state(dsh([{ id: 'a', blank: true }]))
   assert.deepEqual(targetFor(['a'], undefined, ...first), { session: 'a' })
   assert.deepEqual(conversationsOf(...first), [])
+})
+
+test('a new conversation about a note has the tools for notes, whatever the user works in otherwise', async () => {
+  const { talk, rows, presets, done } = dsh([{ id: 'mine', preset: 'ptc' }])
+  assert.equal(await talk.send({ workspace: 'w' }, { text: 'one', name: 'One' }), 'new1')
+  assert.equal(rows[1]!.preset, 'standard')
+  // A dsh without that one still has conversations.
+  presets.delete('standard')
+  assert.equal(await talk.send({ workspace: 'w' }, { text: 'two', name: 'Two' }), 'new2')
+  assert.equal(rows[2]!.preset, undefined)
+  assert.deepEqual(done.filter(line => line.startsWith('create')), ['create new1 in w', 'create new2 in w'])
+})
+
+test('a conversation that may have been started is not started once more', async () => {
+  const { talk, trouble, rows, done } = dsh([])
+  for (const failure of [new Error('no answer'), Object.assign(new Error('no answer'), { rpcError: { code: 'transport' } })]) {
+    trouble.with = failure
+    await assert.rejects(talk.send({ workspace: 'w' }, { text: 'one', name: 'One' }), failure)
+  }
+  assert.deepEqual([rows, done], [[], ['create fails', 'create fails']])
+})
+
+test('a message that failed goes to the conversation that was started for it, unless that has become another one', async () => {
+  const { talk, rows, presets, services: { sessions } } = dsh([])
+  const send = (text: string): Promise<string> => talk.send({ workspace: 'w' }, { text, name: text })
+  const refuse = async (text: string): Promise<Row> => {
+    const { create } = sessions
+    sessions.create = async (options) => {
+      const id = await create(options)
+      rows.at(-1)!.refuses = { code: 'x', message: 'no room' }
+      return id
+    }
+    await assert.rejects(send(text), /no room/)
+    sessions.create = create
+    const row = rows.at(-1)!
+    delete row.refuses
+    return row
+  }
+  const kept = await refuse('one')
+  kept.projectionValues = { agentPreset: 'standard' }
+  assert.equal(await send('one'), kept.id)
+  // The user has started one of their own, and dsh gave them this, which was empty.
+  const taken = await refuse('two')
+  taken.projectionValues = { agentPreset: 'ptc' }
+  assert.equal(await send('two'), 'new2')
+  // It was as it is now from the start.
+  presets.delete('standard')
+  const other = await refuse('three')
+  other.projectionValues = { agentPreset: 'ptc' }
+  assert.equal(await send('three'), other.id)
+})
+
+test('it is said of a conversation when its agent has no tools for notes, and only when that is known', () => {
+  const [neon, other] = [{ provider: 'antigravity', model: 'gemini-4-neon' }, { provider: 'deepseek', model: 'deepseek-v4' }]
+  const of = (projectionValues?: object): boolean => isWithoutTools('a', state(dsh([{ id: 'a', ...projectionValues && { projectionValues } }]))[0])
+  assert.equal(of({ agentPreset: 'ptc', modelSelection: { lastUsed: neon, next: null } }), true)
+  // What counts is who gets the next message.
+  assert.equal(of({ agentPreset: 'ptc', modelSelection: { lastUsed: other, next: neon } }), true)
+  assert.equal(of({ agentPreset: 'ptc', modelSelection: { lastUsed: neon, next: other } }), false)
+  assert.equal(of({ agentPreset: 'standard', modelSelection: { lastUsed: neon, next: null } }), false)
+  for (const unknown of [undefined, {}, { agentPreset: null }, { agentPreset: 'ptc' }, { agentPreset: 'ptc', modelSelection: { lastUsed: null, next: null } }, { modelSelection: { lastUsed: neon, next: null } }]) assert.equal(of(unknown), false)
+  assert.equal(isWithoutTools(undefined, state(dsh([]))[0]), false)
+  // Nothing was said in it yet, and nothing chosen. The next message goes to the model that is there for such ones.
+  const fresh = (standing: { provider: string } | null | undefined, modelSelection?: object): boolean =>
+    isWithoutTools('a', state(dsh([{ id: 'a', projectionValues: { agentPreset: 'ptc', ...modelSelection && { modelSelection } } }]))[0], standing)
+  assert.deepEqual([neon, other, null, undefined].map(standing => fresh(standing, { lastUsed: null, next: null })), [true, false, false, false])
+  assert.deepEqual([fresh(neon, { lastUsed: other, next: other }), fresh(neon)], [false, false])
+})
+
+test('dsh says which model a conversation goes on with as long as it is on the page', () => {
+  const { talk } = dsh([{ id: 'a' }])
+  const current = { provider: 'antigravity' }
+  class Choice {
+    readonly #current = { current }
+    getSnapshot(): { readonly current: typeof current } { return this.#current }
+    subscribe(): () => void { return () => {} }
+  }
+  const reference = talk.hold('a')
+  assert.equal(talk.choiceOf('a'), undefined, 'there may be nothing to choose with')
+  talk.models = { directoryFor: () => ({ store: new Choice() }) }
+  const { getSnapshot } = talk.choiceOf('a')!
+  assert.equal(getSnapshot().current, current)
+  reference.release()
+  assert.equal(talk.choiceOf('a'), undefined)
 })
 
 test('an answer goes to the conversation that has asked, before others that have', () => {

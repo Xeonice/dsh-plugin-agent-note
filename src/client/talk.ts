@@ -25,6 +25,12 @@ type RequestId = NonNullable<Parameters<ISession['prompt']>[3]>
 export type Services = Pick<Context, 'workspaces' | 'uiWorkspace' | 'uiSession' | 'conversation'> & { readonly sessions: ISessions }
 
 const SOURCE = 'agentNote'
+/** The way of working that keeps the tools for notes from no model that is given dsh's tools: dsh's standard one. */
+const WITH_TOOLS = 'standard'
+/** In this one an agent calls tools from programs it writes, */
+const IN_PROGRAMS = 'ptc'
+/** and models that come through this do not get what runs programs. */
+const WITHOUT_PROGRAMS = 'antigravity'
 /** Where a message goes: a conversation there is, or a new one in a workspace. */
 export type Target = { readonly session: string } | { readonly workspace: string | undefined }
 
@@ -103,6 +109,32 @@ export function workspaceFor(root: string | undefined, sessions: SessionListStat
 export function isThere(target: Target, sessions: SessionListState, workspaces: WorkspaceSnapshot): boolean {
   return 'session' in target ? stateOf(target.session, sessions, workspaces) === 'there'
     : target.workspace === undefined || workspaces.items.some(({ workspaceId }) => workspaceId === target.workspace)
+}
+
+/**
+ * Whether the agent of a conversation gets no tools for notes because its model comes through something that does not
+ * pass on what runs programs. It can neither answer comments then, nor change a note in a way that shows. False as well
+ * when that is not known.
+ * @param standing - the model for conversations in which none was used or chosen yet, as far as that is known.
+ */
+export function isWithoutTools(session: string | undefined, { byId }: SessionListState, standing?: Provided | null): boolean {
+  const { agentPreset, modelSelection } = projected(byId[session as SessionId])
+  const model = modelSelection && (modelSelection.next ?? modelSelection.lastUsed ?? standing)
+  return agentPreset === IN_PROGRAMS && model?.provider === WITHOUT_PROGRAMS
+}
+
+/** What parts of dsh that this plugin does not need, and which may be missing, say of a conversation. */
+const projected = (session: SessionSummary | undefined) => (session?.projectionValues ?? {}) as {
+  readonly agentPreset?: string | null
+  readonly modelSelection?: { readonly next?: Provided | null; readonly lastUsed?: Provided | null }
+}
+
+/** A model, by what it comes through. */
+export interface Provided { readonly provider: string }
+
+/** What dsh has for the user to choose models with. It says which one a conversation goes on with, chosen or not. */
+export interface Models {
+  directoryFor(session: string): { readonly store: Source<{ readonly current: Provided | null }> }
 }
 
 /** The conversations that wait beside a note for what the user says: first those the user has answered but not sent it to, then the latest. */
@@ -234,6 +266,8 @@ interface Attempt {
   /** Where the user wanted it to go. */
   readonly to: string
   readonly session: SessionId
+  /** Set for a conversation that was started for it, and in which way of working that was asked for. */
+  readonly preset?: string | undefined
   readonly request: RequestId
 }
 
@@ -250,6 +284,8 @@ export class Talk {
   readonly workspaces: Source<WorkspaceSnapshot>
   /** The conversations in which an agent waits for the user: to allow something, or to answer. */
   readonly pending: Source<ReadonlyMap<string, Pending>>
+  /** Set while this dsh has them. */
+  models: Models | undefined
   readonly #ctx: Services
   readonly #underway = new Set<{ path: string }>()
   /** The last message that has failed. */
@@ -314,9 +350,9 @@ export class Talk {
   async send(target: Target, { text, pictures = [], name }: Outbound): Promise<string> {
     await this.#ready()
     const [to, message] = [JSON.stringify(target), JSON.stringify([target, text, pictures.map(({ id }) => id)])]
-    const again = this.#failed?.message === message && this.#isThere(this.#failed.session) ? this.#failed : undefined
+    const again = this.#failed?.message === message && this.#isThere(this.#failed.session) && this.#isAsMade(this.#failed) ? this.#failed : undefined
     // A new one for sure. dsh would take one that is empty, in which the user may have begun to write.
-    const session = again?.session ?? ('session' in target ? target.session as SessionId : await this.#ctx.sessions.create({ workspaceId: await this.#workspace(target.workspace) }))
+    const { session, preset } = again ?? ('session' in target ? { session: target.session as SessionId, preset: undefined } : await this.#create(await this.#workspace(target.workspace)))
     const request = again?.request ?? requestId()
     try {
       await this.#using(session, async (face) => {
@@ -331,12 +367,37 @@ export class Talk {
         if (!('session' in target)) await face.rename(name).catch(() => {})
       })
     } catch (cause: unknown) {
-      this.#failed = { message, to, session, request }
+      this.#failed = { message, to, session, preset, request }
       throw cause
     }
     // The user has gone on. If they say later what did not get there, they want to say it once more.
     if (this.#failed?.to === to || this.#failed?.session === session) this.#failed = undefined
     return session
+  }
+
+  /** Whatever the user works in otherwise, what is about a note needs the tools for notes. */
+  async #create(workspaceId: WorkspaceId): Promise<Pick<Attempt, 'session' | 'preset'>> {
+    try {
+      return { session: await this.#ctx.sessions.create({ workspaceId, agentPreset: WITH_TOOLS }), preset: WITH_TOOLS }
+    } catch (cause: unknown) {
+      // This dsh has it no longer, or in a state it cannot use. The one that is the default here is better than none.
+      if ((cause as { rpcError?: { code?: string } } | null)?.rpcError?.code?.startsWith('agent-preset/') !== true) throw cause
+      return { session: await this.#ctx.sessions.create({ workspaceId }) }
+    }
+  }
+
+  /** Whether a conversation still has the way of working it was started in. dsh takes one that is empty for the next one the user starts, in theirs. */
+  #isAsMade({ session, preset }: Attempt): boolean {
+    // The list may not say it yet.
+    const now = projected(this.sessions.getSnapshot().byId[session]).agentPreset ?? preset
+    return preset === undefined || now === preset
+  }
+
+  /** What dsh would have a conversation go on with, chosen or not. Undefined when that is not known, as for one that is not on the page. */
+  choiceOf(session: string): Source<{ readonly current: Provided | null }> | undefined {
+    const isHere = this.#ctx.sessions.binding(session as SessionId) !== undefined
+    const choice = isHere ? this.models?.directoryFor(session).store : undefined
+    return choice && sourceOf(choice)
   }
 
   #isThere(session: SessionId): boolean {

@@ -22,6 +22,8 @@
 @media (prefers-reduced-motion: reduce) { .agent-note-busy { animation-duration: 3s; } }
 .agent-note-box > p { flex: none; margin: 0; padding: 10px 15px 2px; color: var(--dsw-alias-state-error-primary); }
 .agent-note-box > p[role='status'] { color: var(--dsw-alias-label-secondary); }
+/* Goes on in the line with what it is about, and stands with its words where that ends, or where the next line begins. */
+.agent-note-box > p > .agent-note-action { height: 20px; margin: 0 -4px; padding: 0 4px; color: var(--dsw-alias-state-business-primary); font-size: inherit; vertical-align: top; }
 
 /* Where the message goes. */
 .agent-note-target { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; min-width: 0; max-width: 190px; height: 28px; margin: 1px 4px 1px 0; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -83,6 +85,8 @@
 .agent-note-foot > span { min-width: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 19px; }
 .agent-note-foot > button { flex: none; height: 24px; padding: 0 8px; border-radius: 6px; }
 .agent-note-foot > p { width: 100%; margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; }
+.agent-note-foot > p[role='status'] { color: var(--dsw-alias-label-secondary); }
+.agent-note-foot:has(> p[role='status']) { justify-content: flex-end; }
 
 /* Conversations in a menu. Their names can be as long as a sentence. */
 .agent-note-targets { max-width: min(320px, calc(100vw - 24px)); }

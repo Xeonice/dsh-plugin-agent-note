@@ -16,7 +16,7 @@ import { COMMENT, SEND } from './icons.tsx'
 import type { Translate } from './locales.ts'
 import { lastOf, messageFor } from './message.ts'
 import { PICTURES, addressOf, pictureOf } from './picture.ts'
-import { isThere, rootOf, targetFor, type Talk, type Target } from './talk.ts'
+import { isThere, isWithoutTools, rootOf, targetFor, workspaceFor, type Talk, type Target } from './talk.ts'
 import { talkFailure } from './talk-failure.ts'
 import { TargetMenu } from './TargetMenu.tsx'
 
@@ -95,6 +95,8 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
   const isSending = state?.isGoing === true
   const going = threads.filter(({ id }) => !without.includes(id))
   const canSend = isReady && !isSending && (text.trim() !== '' || going.length > 0 || pictures.length > 0)
+  /** Before the user has something to say, it is no matter to whom. */
+  const isInVain = (canSend || quotes.length > 0) && !isSending && isWithoutTools(session, sessions)
 
   useEffect(() => { talk.chosen.settle(path, last) }, [last, path, talk])
   // Another one that is only chosen has nothing to do with the note before it is sent something.
@@ -289,6 +291,12 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
         {(isOpen || isFollowed) && conversation({ path, session, isOpen, onOpen: () => { setIsWanted(true); focus() }, onPage: () => { onOpen(session) }, onDismiss: () => { dismiss(session) } })}
         {failure !== undefined && <p role="alert">{failure}</p>}
         {isEarly && waiting !== undefined && <p role="status">{t('box.tooEarly')}</p>}
+        {isInVain && (
+          <p role="status">
+            {t('send.noTools')}{' '}
+            <button type="button" className="agent-note-action" onClick={() => { pick({ workspace: workspaceFor(rootOf(path), sessions, workspaces) }) }}>{t('send.useNew')}</button>
+          </p>
+        )}
         {(going.length > 0 || quotes.length > 0 || pictures.length > 0) && (
           <ul aria-label={t('box.enclosed')}>
             {going.length > 0 && (
