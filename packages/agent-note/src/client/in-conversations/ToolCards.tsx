@@ -1,15 +1,12 @@
 /** What an agent does with notes, as one row each in its conversation: which note, and what became of it. */
-import { createContext, useContext, useMemo, type MouseEvent } from 'react'
+import { useContext, useMemo, type MouseEvent } from 'react'
 import { DiffBlock, DisclosureRow, IconSparkleRegular, TextShimmer, diffTotals, type DiffBlockLabels, type DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { Translate } from '../locales.ts'
 import { isKeptByAgents } from '../library.ts'
-import { noteCall, onRecord, type Doing } from './note-call.ts'
+import { Over } from '../quick-chat/over.ts'
+import { nameIn, noteCall, onRecord } from './note-call.ts'
 import type { TalkKey } from '../talk-locales.ts'
-
-/** The note a conversation is beside. Others open in the place of that one there, as there is no sidebar to open them in. */
-export const BesideNote = createContext<string | undefined>(undefined)
 
 export interface NoteCardInjected {
   /** Title of a note as far as this page knows it. */
@@ -20,15 +17,9 @@ export interface NoteCardInjected {
 
 const OUTCOMES: Partial<Record<string, TalkKey>> = { changed: 'card.reply.changed', declined: 'card.reply.declined', question: 'card.reply.question' }
 
-/** The note or the folder an agent does something with, in a sentence about that. */
-export function nameIn(doing: Doing, title: string | undefined, t: Translate): string {
-  const isFolder = doing === 'newFolder' || doing === 'renameFolder' || doing === 'deleteFolder'
-  return title === undefined ? isFolder ? '' : t('card.someNote') : t(isFolder ? 'card.folder' : 'card.note', { title })
-}
-
 export function NoteCard({ toolName, phase, block, cwd, openFile, useDisclosure, titleOf, openNote, diffLabels, t }: ToolCallViewProps & InjectFace<NoteCardInjected> & PropsLocale<'agentNote'>) {
   const { expanded, toggle } = useDisclosure()
-  const isBeside = useContext(BesideNote) !== undefined
+  const isBeside = useContext(Over) !== undefined
   const result = phase === 'result' ? block : undefined
   const state = result === undefined ? 'running' : result.isError ? 'failed' : 'done'
   const record = onRecord(result?.meta)

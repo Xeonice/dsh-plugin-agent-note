@@ -1,4 +1,4 @@
-/** Where the user has put the message box over their notes. */
+/** Where the user has put the box. */
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
 
 /** As shares of the room there is, which is not always the same. */
@@ -15,7 +15,7 @@ export const HOME: Place = { x: 0.5, y: 0 }
 /** The user means the middle, or an edge, when they come this close to it. */
 const NEAR = 8
 
-/** With this much free below the box, the last line of any note can be there, and not behind the box. */
+/** With this much free below the box, the last line of what is under it can be there, and not behind the box. */
 export const ROOM_FOR_LINE = 64
 /** And with this much above it, the title. */
 export const ROOM_FOR_TITLE = 44
@@ -58,7 +58,7 @@ export function restOf({ x, y }: Place, height: number): Place {
 
 const isShare = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
 
-/** One for all notes, and for good, like the other things about how the page looks. */
+/** One for everything the box is over, and for good, like the other things about how the page looks. */
 export class PlaceStore extends Store<Place> {
   static readonly #KEY = 'agent-notes.box'
 

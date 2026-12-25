@@ -108,3 +108,45 @@ test('a test is where it is run, beside what it is about', () => {
   const hasSource = (path: string): boolean => ['ts', 'tsx'].some(type => existsSync(at(join(dirname(path), `${basename(path).split('.')[0]}.${type}`))))
   assert.deepEqual(tests.filter(path => path.startsWith('packages/') && !hasSource(path)), [])
 })
+
+/** The box to write to an agent in, and what brings its messages there. They are over a note today, and can be over anything. */
+const BOX = 'packages/agent-note/src/client/quick-chat/'
+const SENDING = 'packages/agent-note/src/client/sending/'
+const SHARED = 'packages/md-comments/src/shared-with-plugins/'
+/** What they take from elsewhere here. There is nothing about files, comments or passages in it. */
+const NEUTRAL = [`${SHARED}client/store.ts`, `${SHARED}client/stored.ts`, `${SHARED}client/inbox.ts`, `${SHARED}both/lines.ts`]
+const isBox = (path: string): boolean => path.startsWith(BOX) || path.startsWith(SENDING)
+
+test('the box takes nothing from what it is over, and sending nothing from the box', () => {
+  assert.ok(built.some(({ path, target }) => path.startsWith(BOX) && target.startsWith(SENDING)))
+  assert.deepEqual(built.filter(({ path, target }) => isBox(path) && !NEUTRAL.includes(target) && !target.startsWith(SENDING) && !(path.startsWith(BOX) && target.startsWith(BOX))).map(({ says }) => says), [])
+  // Those are neutral only as long as they take nothing else.
+  assert.deepEqual(built.filter(({ path, target }) => NEUTRAL.includes(path) && !NEUTRAL.includes(target)).map(({ says }) => says), [])
+})
+
+test('there is one way for a message to get to a conversation', () => {
+  const callers = (call: RegExp): string[] => files.filter(path => path.startsWith('packages/agent-note/src/client/') && !isForTests(path) && call.test(read(path)))
+  assert.deepEqual(callers(/\.prompt\(/), [`${SENDING}conversations.ts`])
+  assert.deepEqual(callers(/\btalk\??\.send\(/), [`${SENDING}deliver.ts`])
+})
+
+test('the box does not say what it is over', () => {
+  /** `agent-note` is only the name of the plugin, in classes, in slots and in what the browser keeps. Except for these three, which are of the page of a note. */
+  const own = /agent-notes?(?!-(?:view|text|top)\b)(?:[-.][\w.-]+)?|agentNote|'(?:\.\.\/)+md-comments\/[^']+'/g
+  /** Within names as well, as in `noteTitle` and `lastComment`, and in what people read. */
+  const other = /(?<![a-z])(?:notes?|comments?|passages?|threads?|library)(?![a-z])|(?:Notes?|Comments?|Passages?|Threads?|Library)(?![a-z])|笔记|批注|选段|\[data-side|\.dsh\b|\bmd-(?:editor|comments)|tiptap|prosemirror/g
+  const found = files.filter(path => (isBox(path) || NEUTRAL.includes(path)) && !isForTests(path)).flatMap(path => read(path).split('\n').flatMap((line, at) => [...line.replace(own, '').matchAll(other)].map(([word]) => `${path}:${at + 1} says ${word}`)))
+  assert.deepEqual(found, [])
+})
+
+test('the box has looks for all of itself, and for nothing else', () => {
+  const classesIn = (text: string, pattern: RegExp): string[] => [...new Set([...text.matchAll(pattern)].flatMap(([, names]) => names!.split(' ')))].toSorted()
+  const drawn = files.filter(path => path.startsWith(BOX) && path.endsWith('.tsx')).map(read).join('\n')
+  const selected = /\.([a-z][\w-]*)(?![^{]*;)/g
+  const own = classesIn(read(`${BOX}chat.css`), selected)
+  assert.deepEqual(own, classesIn(drawn, /[cC]lassName="([^"]+)"/g))
+  // What is around it does not reach into it, except for what a conversation shows of notes, which has to go with the colour of the bubbles there.
+  const shown = '.agent-note-talk [data-message-bubble] '
+  const others = files.filter(path => path.startsWith('packages/agent-note/') && path.endsWith('.css') && !path.startsWith(BOX))
+  assert.deepEqual(others.flatMap(path => classesIn(read(path).split('\n').filter(line => !line.startsWith(shown)).join('\n'), selected).filter(name => own.includes(name)).map(name => `${path} has looks for ${name}`)), [])
+})

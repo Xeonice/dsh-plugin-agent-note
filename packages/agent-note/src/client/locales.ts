@@ -11,7 +11,6 @@ export const zh = {
   'view.agents': 'Agent 的笔记',
   'view.agentsHint': 'Agent 写的笔记会按工作区出现在这里，由 Agent 自己维护。',
   'view.trash': '最近删除',
-  'view.defaultWorkspace': '默认工作区',
 
   'folder.new': '新建文件夹',
   'folder.name': '文件夹名称',
@@ -119,7 +118,6 @@ export const en: Record<keyof typeof zh, string> = {
   'view.agents': 'Agents\' notes',
   'view.agentsHint': 'Notes agents write appear here by workspace. Agents keep them up to date themselves.',
   'view.trash': 'Recently deleted',
-  'view.defaultWorkspace': 'Default workspace',
 
   'folder.new': 'New folder',
   'folder.name': 'Folder name',

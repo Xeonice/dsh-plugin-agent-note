@@ -132,10 +132,11 @@ dsh plugin --profile web add "$PWD/packages/agent-note"
 | `host/route.ts`、`host/changes.ts` | 页面用的接口，文件变化的通知 |
 | `both/` | dsh 和页面都要守的规则：笔记放哪、叫什么，图片地址，标题和摘要，工具做完后回的话 |
 | `client/notes-page/`、`client/sidebar-tab/` | 笔记页、会话右侧的标签页 |
-| `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用 |
+| `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用；标签页里批注下面的发送栏 |
 | `client/in-conversations/` | 会话里怎么显示笔记：工具卡片、发出去的批注、“存成笔记” |
-| `client/quick-chat/` | 笔记上的对话框：拖动和位置，输入框，里面的那一行或整段对话 |
-| `client/sending/` | 有哪些会话、发到哪个，话和批注写成一条什么样的消息；标签页里批注下面的发送栏 |
+| `client/note-to-agent/` | 把一篇笔记交给对话框和发送：带上哪些批注和选段，写成一条什么样的消息，发出去以后在笔记旁边记下 |
+| `client/quick-chat/` | 对话框：拖动和位置，输入框，里面的那一行或整段对话。它不认识笔记，开在什么上面、要带什么，由 `subject.ts` 里的约定交给它 |
+| `client/sending/` | 有哪些会话、发到哪个，把消息发过去，失败了怎么说；对话框和发送栏走的是同一条路 |
 | `client/library.ts`、`moves.ts`、`begun.ts` | 几处页面共用的：笔记列表，笔记被挪走时跟过去，写到一半还没发的 |
 | `client/api.ts`、`talk-slots.ts` | 调用 dsh 那一半的接口；把上面这些放进 dsh 的会话页 |
 

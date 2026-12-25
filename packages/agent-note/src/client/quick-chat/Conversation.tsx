@@ -1,24 +1,19 @@
-/** The conversation in the message box over a note: one line of it, or all that dsh shows of it. */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+/** The conversation in the box: one line of it, or all that dsh shows of it. */
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { isFromUser } from '../../../../md-comments/src/shared-with-plugins/client/ignored.ts'
-import type { NoteList } from '../../both/contract.ts'
-import { titleIn } from '../begun.ts'
-import { lastWords } from './last-words.ts'
-import type { Library } from '../library.ts'
-import type { Translate } from '../locales.ts'
-import { noteCall } from '../in-conversations/note-call.ts'
-import { waitingIn, type Talk, type Waiting } from '../sending/conversations.ts'
+import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { isFromUser } from '../../../../md-comments/src/shared-with-plugins/client/inbox.ts'
+import { waitingIn, type Source, type Talk, type Waiting } from '../sending/conversations.ts'
 import { talkFailure } from '../sending/failure.ts'
-import { plainWith } from './titles.ts'
-import { BesideNote, nameIn } from '../in-conversations/ToolCards.tsx'
+import { lastWords, type LastWords, type Reading } from './last-words.ts'
+import { OPENS_ITSELF, Over } from './over.ts'
+import type { ChatTranslate } from './words.ts'
 
 interface Shown {
-  /** The note it is over. */
-  readonly path: string
+  /** Id of what the box is over. */
+  readonly over: string
   /** All of it, and not only what was said last. */
   readonly isOpen: boolean
   /** Another one for each message the user sends there. What comes of it is what they want to see. */
@@ -46,7 +41,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 
   interface SlotFactoryMap {
-    /** The conversation over a note, for any page that shows one. */
+    /** The conversation in the box, for any page that has one. */
     'agent-note.chat': {
       scope: 'root'
       props: ConversationOver
@@ -67,13 +62,13 @@ export function useWaiting(talk: Talk, session: string | undefined): Waiting | u
   return useSyncExternalStore(pending?.subscribe ?? subscribeNothing, () => waitingIn(pending))
 }
 
-type HeldProps = ConversationOver & InjectFace<HeldInjected> & Pick<PropsRenderSlots<'agent-note.conversation'>, 'renderSlot' | 'SessionProvider'> & PropsLocale<'agentNote'>
+type HeldProps = ConversationOver & InjectFace<HeldInjected> & Pick<PropsRenderSlots<'agent-note.conversation'>, 'renderSlot' | 'SessionProvider'> & { readonly t: ChatTranslate }
 
 export function HeldConversation(props: HeldProps) {
   return <Held key={props.session} {...props} />
 }
 
-function Held({ session, talk, renderSlot, SessionProvider, t, path, isOpen, latest, onOpen, onPage, onDismiss }: HeldProps) {
+function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, latest, onOpen, onPage, onDismiss }: HeldProps) {
   const waiting = useWaiting(talk, session)
   const [held, setHeld] = useState<SessionReference>()
   const [failure, setFailure] = useState<unknown>()
@@ -95,7 +90,7 @@ function Held({ session, talk, renderSlot, SessionProvider, t, path, isOpen, lat
   if (held === undefined) return undefined
   return (
     <SessionProvider session={held}>
-      {renderSlot('agent-note.conversation', { path, isOpen, latest, onOpen, onPage, onDismiss, waiting })}
+      {renderSlot('agent-note.conversation', { over, isOpen, latest, onOpen, onPage, onDismiss, waiting })}
     </SessionProvider>
   )
 }
@@ -110,10 +105,10 @@ function ChatView(props: ConversationViewsProps) {
 export interface ConversationInjected {
   /** What dsh says about a failure that has a code. */
   reasonOf: (code: string) => string | undefined
-  hooks: { library: Library }
+  hooks: { reading: Source<Reading> }
 }
 
-type ConversationProps = PropsRuntime<'agent-note.conversation'> & PropsRenderFactories & InjectFace<ConversationInjected> & PropsLocale<'agentNote'>
+type ConversationProps = PropsRuntime<'agent-note.conversation'> & PropsRenderFactories & InjectFace<ConversationInjected> & { readonly t: ChatTranslate }
 
 export function Conversation(props: ConversationProps) {
   return props.isOpen ? <Whole {...props} /> : <Line {...props} />
@@ -122,11 +117,11 @@ export function Conversation(props: ConversationProps) {
 /** What dsh opens beside its own page of a conversation: files in messages, in answers and in what the agent did, what it changed, and its plans. */
 const BESIDE = [
   '[class*="_fileLink"]', '[class*="_fileTargetLink"]', 'code > [class*="_fileMention"]', '[data-presented-file] > button', '[data-changed-files] button:not([aria-expanded])',
-  '[data-plan-card]', '[data-ref-chip="file"]:not([data-agent-note-name] > *)',
+  '[data-plan-card]', `[data-ref-chip="file"]:not([${OPENS_ITSELF}] > *)`,
 ].join()
 
 /** What dsh shows of a conversation, which it leaves to its host to find out how far that has come. The box has the message field. */
-function Whole({ useSession, renderFactorySlot, path, latest, waiting, onPage, t }: ConversationProps) {
+function Whole({ useSession, renderFactorySlot, over, latest, waiting, onPage, t }: ConversationProps) {
   const isSettling = useSession(({ openState, running, promptAttempted }) => openState === 'loading' && !running && !promptAttempted)
   const isThere = useSession(({ openState }) => openState === 'open')
   const talk = useRef<HTMLDivElement>(null)
@@ -151,23 +146,21 @@ function Whole({ useSession, renderFactorySlot, path, latest, waiting, onPage, t
     }
   }
   return (
-    <BesideNote value={path}>
+    <Over value={over}>
       {waiting === 'there' && <button type="button" className="agent-note-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
       <div ref={talk} className="agent-note-talk" onClickCapture={divert}>
         {renderFactorySlot('conversation.content', {
           variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
         }, { slots: { views: ChatView } })}
       </div>
-    </BesideNote>
+    </Over>
   )
 }
 
-function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onDismiss, useLibrary, reasonOf, t }: ConversationProps) {
+function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onDismiss, useReading, reasonOf, t }: ConversationProps) {
   const { running, openState, openError } = useSession(value => value)
   const chat = useChat(value => value)
-  const list = useLibrary(({ list }) => list)
-  // Kept, as the answer comes in many small steps.
-  const plain = useMemo(() => plainWith(list, title => title === '' ? t('chat.untitled') : t('card.note', { title })), [list, t])
+  const reading = useReading(value => value)
   // What was added while the agent was at work, and had not got there by the time it was stopped.
   const isUnread = useProjection('inbox')?.['next-step'].some(isFromUser) === true && !running
   const isAsking = waiting !== undefined
@@ -176,24 +169,21 @@ function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onD
     : isAsking ? t('box.asking')
     : openState === 'error' ? talkFailure(openError, t)
     : openState === 'loading' ? t(running ? 'box.working' : 'chat.loading')
-    : textOf(lastWords(chat, running, plain), running, isUnread, list, reasonOf, t)
+    : textOf(lastWords(chat, running, reading), running, isUnread, reasonOf, t)
   // A plan is only to be read on the page of the conversation.
   const show = waiting === 'there' ? onPage : onOpen
   return (
     <div className="agent-note-line" data-running={isRunning || undefined} data-asking={isAsking || undefined}>
       {isRunning && <i className="agent-note-busy" />}
       <button type="button" title={t(waiting === 'there' ? 'chat.open' : 'box.open')} aria-live={isRunning ? 'off' : 'polite'} onClick={show}>{text}</button>
-      <button type="button" className="md-editor-icon" title={t('box.open')} aria-label={t('box.open')} onClick={onOpen}><IconChevronUpOutlineRegular size={16} /></button>
-      {!running && <button type="button" className="md-editor-icon" title={t('box.dismiss')} aria-label={t('box.dismiss')} onClick={onDismiss}><IconCloseOutlineRegular size={16} /></button>}
+      <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={onOpen}><IconChevronUpOutlineRegular size={16} /></button>
+      {!running && <button type="button" className="agent-note-icon" title={t('box.dismiss')} aria-label={t('box.dismiss')} onClick={onDismiss}><IconCloseOutlineRegular size={16} /></button>}
     </div>
   )
 }
 
-function textOf({ text, call, end, failure }: ReturnType<typeof lastWords>, isRunning: boolean, isUnread: boolean, list: NoteList | undefined, reasonOf: ConversationInjected['reasonOf'], t: Translate): string {
-  if (call !== undefined) {
-    const { doing, title } = noteCall(call.name, call.args, {}, undefined, path => list && titleIn(path)({ list }))
-    return t(`card.${doing}.running`, { note: nameIn(doing, title, t) })
-  }
+function textOf({ text, doing, end, failure }: LastWords, isRunning: boolean, isUnread: boolean, reasonOf: ConversationInjected['reasonOf'], t: ChatTranslate): string {
+  if (doing !== undefined) return doing
   if (isRunning) return text || t('box.working')
   if (failure !== undefined) {
     const error = failure.code === undefined ? failure.message : reasonOf(failure.code) ?? failure.message

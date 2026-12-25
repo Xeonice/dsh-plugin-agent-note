@@ -2,6 +2,7 @@
 import { DEEDS, notePath, type Deed, type OnRecord } from '../../both/contract.ts'
 import { summaryOf } from '../../both/summary.ts'
 import { nameOf } from '../library.ts'
+import type { TalkTranslate } from '../talk-locales.ts'
 
 export const NOTE_TOOLS = ['note_list', 'note_write', 'note_edit', 'note_manage', 'note_comment'] as const
 export const isNoteTool = (name: string): boolean => (NOTE_TOOLS as readonly string[]).includes(name)
@@ -59,4 +60,10 @@ export function noteCall(toolName: string, args: { text(key: string): string | u
     : written !== '' ? written
     : known === undefined ? undefined : titleOf(known) ?? nameOf(known)
   return { doing, ...path === undefined || doing === 'trash' ? {} : { path }, ...title === undefined || title === '' ? {} : { title } }
+}
+
+/** The note or the folder an agent does something with, in a sentence about that. */
+export function nameIn(doing: Doing, title: string | undefined, t: TalkTranslate): string {
+  const isFolder = doing === 'newFolder' || doing === 'renameFolder' || doing === 'deleteFolder'
+  return title === undefined ? isFolder ? '' : t('card.someNote') : t(isFolder ? 'card.folder' : 'card.note', { title })
 }

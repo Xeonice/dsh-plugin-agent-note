@@ -1,15 +1,21 @@
 /** What a note view does with conversations: on the page there is one over the note, in the sidebar the note is beside one. */
 import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { begun, pictures } from '../begun.ts'
 import type { Translate } from '../locales.ts'
-import { NoteBox } from '../quick-chat/NoteBox.tsx'
-import type { Talking } from './NoteView.tsx'
-import { SendBar } from '../sending/SendBar.tsx'
+import { mentionOf, questionAbout } from '../note-to-agent/message.ts'
+import { ChatBox } from '../quick-chat/ChatBox.tsx'
+import type { Kept } from '../quick-chat/kept.ts'
 import type { Talk } from '../sending/conversations.ts'
+import type { Talking } from './NoteView.tsx'
+import { SendBar } from './SendBar.tsx'
+import { textUnder } from './text-under.ts'
+
+const KEPT: Kept = { typed: begun, pictures }
 
 export function talkingOnPage(talk: Talk, renderFactorySlot: PropsRenderFactories['renderFactorySlot'], t: Translate): Talking {
   return {
     sessions: talk.sessions,
-    box: note => <NoteBox talk={talk} conversation={over => renderFactorySlot('agent-note.chat', over)} {...note} t={t} />,
+    box: over => <ChatBox talk={talk} kept={KEPT} findUnderneath={textUnder} conversation={over => renderFactorySlot('agent-note.chat', over)} {...over} t={t} />,
     open: session => talk.open(session),
   }
 }
@@ -17,10 +23,10 @@ export function talkingOnPage(talk: Talk, renderFactorySlot: PropsRenderFactorie
 export function talkingBeside(talk: Talk, session: string, t: Translate): Talking {
   return {
     sessions: talk.sessions,
-    sendBar: sending => <SendBar talk={talk} beside={session} {...sending} t={t} />,
-    ask: ({ passage: { exact, heading }, ...note }) => {
-      talk.offer(session, note)
-      talk.quote(session, { passage: exact, ...heading === undefined ? {} : { heading } })
+    sendBar: note => <SendBar talk={talk} beside={session} note={note} t={t} />,
+    ask: ({ path, title, passage: { exact, heading } }) => {
+      talk.offer(session, { mention: mentionOf(path), label: title })
+      talk.quote(session, questionAbout({ passage: exact, ...heading === undefined ? {} : { heading } }))
       talk.focus(session)
     },
     open: session => talk.open(session),

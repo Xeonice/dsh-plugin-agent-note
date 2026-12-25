@@ -8,7 +8,7 @@ import { titleIn } from '../begun.ts'
 import { isKeptByAgents, nameOf, type Library } from '../library.ts'
 import { useMissing } from './NoteName.tsx'
 import type { TalkTranslate } from '../talk-locales.ts'
-import { BesideNote } from './ToolCards.tsx'
+import { Over } from '../quick-chat/over.ts'
 import { notesOf, type NoteDeed, type TurnNote } from './turn-notes.ts'
 
 export interface TurnNotesInjected {
@@ -24,7 +24,7 @@ export interface TurnNotesInjected {
 type Props = PropsRuntime<'conversation.chat.turnTail'> & InjectFace<TurnNotesInjected> & PropsLocale<'agentNote'>
 
 export function TurnNotes({ turn, useDeeds, ...props }: Props) {
-  const beside = useContext(BesideNote)
+  const beside = useContext(Over)
   const deeds = useDeeds(String(turn.turn))
   // The one beside the conversation shows for itself what has happened to it.
   const notes = useMemo(() => notesOf((deeds ?? []).flat()).filter(({ path }) => path !== beside), [deeds, beside])

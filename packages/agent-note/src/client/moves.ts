@@ -2,9 +2,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { OpenDocuments } from 'dsh-plugin-md-editor/client'
 import type { NoteList } from '../both/contract.ts'
-import { moveBegun, whereIn, type PlaceOf } from './begun.ts'
+import { moveBegun, whereIn } from './begun.ts'
 import type { NoteApi } from './api.ts'
 import { isInTrash, type Library } from './library.ts'
+import type { PlaceOf } from './sending/by-subject.ts'
 import type { Talk } from './sending/conversations.ts'
 
 export interface Kept {

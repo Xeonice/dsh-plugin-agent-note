@@ -1,102 +1,11 @@
 /** Which conversation a message about a note goes to, what gets there, and that a failure says what the user can do. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { TWO, dsh, state, type Row } from '../../../test-setup/dsh.ts'
 import { ignoredIn } from '../../../../md-comments/src/shared-with-plugins/client/ignored.ts'
 import type { Thread } from '../../both/contract.ts'
-import { mentionOf, outboundFor } from './message.ts'
-import { Talk, TalkError, askersOf, conversationsOf, isThere, isWithoutTools, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from './conversations.ts'
+import { Talk, TalkError, conversationsOf, isThere, isWithoutTools, stateOf, targetFor, waitingIn, workspaceFor } from './conversations.ts'
 
-interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; refuses?: { code: string; message: string; details?: unknown } }
-
-/** As much of dsh as conversations with notes need, with the rules it has for them. */
-function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string }[] = [{ id: 'w', path: '/w' }]) {
-  let phase = 'ready'
-  const listeners = new Set<() => void>()
-  const done: string[] = []
-  const held = new Map<string, number>()
-  const requests = new Set<string>()
-  /** Ways of working the user can choose from. */
-  const presets = new Set(['standard', 'ptc'])
-  /** Why no conversation can be started. */
-  const trouble: { with?: Error } = {}
-  const sessions = {
-    list: {
-      getSnapshot: () => ({ phase, ids: rows.map(({ id }) => id), byId: Object.fromEntries(rows.map(row => [row.id, { displayTitle: `about ${row.id}`, blank: false, running: false, updatedAt: 0, cwd: workspaces.find(({ id }) => id === (row.workspace ?? 'w'))?.path, ...row }])), projectionsBySession: Object.fromEntries(rows.map(({ id, children, parked }) => [id, { values: { ...children && { subagentCatalog: children.map(id => ({ id })) }, ...parked !== undefined && { inbox: { 'next-step': [{ source: { kind: parked } }], 'next-turn': [] } } } }])) }) as unknown as SessionListState,
-      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-    },
-    create: async ({ workspaceId, agentPreset }: { workspaceId: string; agentPreset?: string }) => {
-      if (trouble.with !== undefined) {
-        done.push('create fails')
-        throw trouble.with
-      }
-      if (agentPreset !== undefined && !presets.has(agentPreset)) throw Object.assign(new Error('no such preset'), { rpcError: { code: 'agent-preset/not-found' } })
-      const id = `new${rows.length}`
-      rows.push({ id, blank: true, workspace: workspaceId, ...agentPreset === undefined ? {} : { preset: agentPreset } })
-      done.push(`create ${id} in ${workspaceId}`)
-      return id
-    },
-    retain: (id: string) => {
-      held.set(id, (held.get(id) ?? 0) + 1)
-      const row = rows.find(row => row.id === id)!
-      const session = {
-        getSnapshot: () => ({ removed: row.removed ?? false, openState: row.openState ?? 'open', running: row.running ?? false }),
-        prompt: async (parts: ({ type: 'text'; text: string } | { type: 'image'; name: string })[], mode: string, _signal: undefined, request: string) => {
-          if (row.refuses !== undefined) return { ok: false, error: row.refuses }
-          // Its answer to a message can get lost, and it takes the same one only once.
-          const isLost = (row.silent ?? 0) > 0
-          row.silent = Math.max(0, (row.silent ?? 0) - 1)
-          if (requests.has(request)) return { ok: true, value: { accepted: true } }
-          requests.add(request)
-          row.blank = false
-          done.push(`${mode} ${id}: ${parts.map(part => part.type === 'text' ? part.text : `[${part.name}]`).join(' ')}`)
-          return isLost ? { ok: false, error: { code: 'transport', message: 'no answer', details: {} } } : { ok: true, value: { accepted: true } }
-        },
-        cancel: async () => {
-          if (row.refuses !== undefined) return { ok: false, error: row.refuses }
-          done.push(`cancel ${id}`)
-          return { ok: true, value: undefined }
-        },
-        rename: async (name: string) => { done.push(`rename ${id}: ${name}`) },
-      }
-      return { sessionId: id, ready: Promise.resolve({ session }), release: () => { held.set(id, held.get(id)! - 1) } }
-    },
-    using: async (id: string, _options: unknown, run: (reference: unknown) => Promise<unknown>) => {
-      const reference = sessions.retain(id)
-      try { return await run(reference) } finally { reference.release() }
-    },
-    binding: (id: string) => (held.get(id) ?? 0) > 0 ? { ctx: id } : undefined,
-  }
-  const services = {
-    sessions,
-    workspaces: {
-      list: {
-        getSnapshot: () => ({ phase, items: workspaces.map(({ id, path, title = id }) => ({ workspaceId: id, path, title, sessionIds: rows.filter(({ workspace = 'w' }) => workspace === id).map(({ id }) => id) })), archivedSessionIds: rows.filter(({ archived }) => archived).map(({ id }) => id) }) as unknown as WorkspaceSnapshot,
-        subscribe: sessions.list.subscribe,
-      },
-      initializeDefault: async () => undefined,
-    },
-    conversation: {
-      input: {
-        for: (id: string) => {
-          const row = rows.find(row => row.id === id)!
-          return {
-            state: { getSnapshot: () => ({ draft: row.draft ?? '' }) },
-            addReferences: ([{ clipboardText }]: [{ clipboardText: string }]) => { row.draft = `${row.draft ?? ''}${clipboardText} `; return true },
-            insertQuote: (text: string) => { row.draft = `${row.draft ?? ''}[${text}]`; return true },
-            focus: () => { done.push(`focus ${id}`) },
-          }
-        },
-      },
-    },
-    uiSession: { pendingInteractions: { getSnapshot: () => new Map(), subscribe: () => () => {} } },
-    uiWorkspace: { openSession: (id: string) => { done.push(`open ${id}`) } },
-  }
-  return { talk: new Talk(services as unknown as Services), services, rows, presets, trouble, done, held, become: (next: string) => { phase = next; for (const listener of [...listeners]) listener() } }
-}
-const state = ({ services }: ReturnType<typeof dsh>): [SessionListState, WorkspaceSnapshot] => [services.sessions.list.getSnapshot(), services.workspaces.list.getSnapshot()]
-const TWO = [{ id: 'w', path: '/w' }, { id: 'v', path: '/v' }]
 const reasonOf = (reason: string) => (error: unknown): boolean => error instanceof TalkError && error.reason === reason
 
 const PNG = { id: 'p', name: 'chart.png', mediaType: 'image/png', data: 'AAAA' } as const
@@ -218,17 +127,6 @@ test('dsh says which model a conversation goes on with as long as it is on the p
   assert.equal(talk.choiceOf('a'), undefined)
 })
 
-test('an answer goes to the conversation that has asked, before others that have', () => {
-  const asked = (id: string, session: string, at: number, reply?: string, resolved?: true): Thread => ({
-    id, messages: [{ by: 'agent', at, text: '?', session, outcome: 'question' }, ...reply === undefined ? [] : [{ by: 'user' as const, at: at + 1, text: reply }]], sent: { session, messages: 1 }, ...resolved && { resolved },
-  })
-  const said = (id: string, session?: string): Thread => ({ id, messages: [{ by: 'user', at: 9, text: 'x' }], ...session !== undefined && { sent: { session, messages: 1 } } })
-  assert.deepEqual(askersOf([asked('1', 'old', 1), asked('2', 'new', 5)]), ['new', 'old'])
-  assert.deepEqual(askersOf([asked('1', 'old', 1, 'yes'), asked('2', 'new', 5), asked('3', 'old', 7)]), ['old', 'new'])
-  // What the user has begun by themselves says nothing about where the next message goes, and what they have closed waits for nothing.
-  assert.deepEqual(askersOf([said('1', 's'), said('2'), asked('3', 'a', 1, 'yes', true)]), ['a'])
-})
-
 test('comments are left without an answer once their conversation has come to rest', () => {
   const { talk } = dsh([
     { id: 'rests' }, { id: 'works', running: true }, { id: 'child', running: true, origin: 'subagent' }, { id: 'done', origin: 'subagent' },
@@ -243,12 +141,6 @@ test('comments are left without an answer once their conversation has come to re
     thread('answered', 'rests', answered), thread('closed', 'rests', { resolved: true }),
     thread('more to send', 'rests', { messages: [{ by: 'user', at: 1, text: 'x' }, { by: 'user', at: 2, text: 'y' }] }),
   ], talk.sessions.getSnapshot()), ['left', 'gone', 'nobody left'])
-})
-
-test('the workspace of an agent\'s note is in its path', () => {
-  assert.equal(rootOf('/a/b/.dsh/notes/plan.md'), '/a/b')
-  assert.equal(rootOf('C:\\a\\.dsh\\notes\\plan.md'), 'C:\\a')
-  assert.equal(rootOf('/home/me/notes/plan.md'), undefined)
 })
 
 test('a message to an agent at work is seen at once, and a new conversation gets a name', async () => {
@@ -298,12 +190,12 @@ test('nothing is sent before dsh knows its conversations', async () => {
 
 test('a conversation on the page is told which note is meant, once, and can be asked about a passage', () => {
   const { talk, rows } = dsh([{ id: 'a', draft: 'see ' }])
-  assert.throws(() => { talk.offer('a', { path: '/n.md', title: 'Plan' }) }, reasonOf('closed'), 'it is not on the page')
+  assert.throws(() => { talk.offer('a', { mention: '@/n.md', label: 'Plan' }) }, reasonOf('closed'), 'it is not on the page')
   const reference = talk.hold('a')
-  talk.offer('a', { path: '/my n.md', title: 'Plan' })
-  talk.offer('a', { path: '/my n.md', title: 'Plan' })
-  talk.quote('a', { passage: 'this', heading: 'Steps' })
-  assert.equal(rows[0]!.draft, `see ${mentionOf('/my n.md')} [this\n\n— Steps]`)
+  talk.offer('a', { mention: '@"/my n.md"', label: 'Plan' })
+  talk.offer('a', { mention: '@"/my n.md"', label: 'Plan' })
+  talk.quote('a', 'this')
+  assert.equal(rows[0]!.draft, 'see @"/my n.md" [this]')
   reference.release()
 })
 
@@ -361,11 +253,11 @@ test('a message whose answer got lost is not there twice when the user sends it 
   assert.deepEqual(done.splice(0), ['queue a: one', 'queue a: one', 'queue a: two', 'queue a: three'])
 
   // The note is called something else by now.
-  const about = (title: string): Promise<string> => talk.send({ session: 'a' }, { ...outboundFor({ path: '/notes/a.md', title, threads: [], text: 'write it' }, key => key), name: 'name' })
+  const about = (title: string): Promise<string> => talk.send({ session: 'a' }, { text: `write it (${title})`, same: 'write it', name: 'name' })
   rows[0]!.silent = 1
   await assert.rejects(about(''), /no answer/)
   await about('Plan')
-  assert.deepEqual(done.splice(0), ['queue a: @/notes/a.md write it'])
+  assert.deepEqual(done.splice(0), ['queue a: write it ()'])
 
   // Neither is a new conversation that was started for it.
   const create = dsh([])
@@ -390,7 +282,7 @@ test('a message on its way knows where its note has gone, and nothing else is se
   const sending = talk.begin('/lib/Work/a.md')!
   assert.equal(talk.begin('/lib/Work/a.md'), undefined)
   talk.move(path => path.replace('/lib/Work/', '/lib/Done/'))
-  assert.deepEqual([sending.path, talk.begin('/lib/Done/a.md'), talk.isAbout('/lib/Done/a.md'), talk.isAbout('/lib/Work/a.md')], ['/lib/Done/a.md', undefined, true, false])
+  assert.deepEqual([sending.id, talk.begin('/lib/Done/a.md'), talk.isAbout('/lib/Done/a.md'), talk.isAbout('/lib/Work/a.md')], ['/lib/Done/a.md', undefined, true, false])
   talk.finish(sending, 'no answer')
   assert.deepEqual([...talk.sends.getSnapshot()], [['/lib/Done/a.md', { isGoing: false, failure: 'no answer' }]])
   talk.finish(talk.begin('/lib/Done/a.md')!)
@@ -416,6 +308,20 @@ test('a note is told about a conversation that was sent something, and not about
   assert.deepEqual([chosen.targetOf('/a.md', 'x'), chosen.isSent('/a.md', 'z'), chosen.isSent('/a.md', 'y')], [{ session: 'z' }, true, false])
   chosen.sentTo('/a.md', 'x', 'x')
   assert.equal(chosen.of('/a.md'), undefined)
+})
+
+test('what the browser has from the version before is still understood', () => {
+  // As 0.3.3 has written it.
+  const stored: Partial<Record<string, string>> = {
+    'agent-notes.chosen': '[["/a.md",{"target":{"session":"new"},"insteadOf":"old","isSent":true}],["/b.md",{"target":{"workspace":"w"}}]]',
+    'agent-notes.followed': '[["/a.md",["new"]]]',
+  }
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key: string) => stored[key] ?? null, setItem: () => {} } })
+  const { talk: { chosen, followed } } = dsh([])
+  if (before === undefined) Reflect.deleteProperty(globalThis, 'sessionStorage')
+  else Object.defineProperty(globalThis, 'sessionStorage', before)
+  assert.deepEqual([chosen.targetOf('/a.md', 'old'), chosen.isSent('/a.md', 'new'), chosen.targetOf('/b.md', undefined), followed.of('/a.md')], [{ session: 'new' }, true, { workspace: 'w' }, ['new']])
 })
 
 test('the same words are a new message once another one has got there', async () => {

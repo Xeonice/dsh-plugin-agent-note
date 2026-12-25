@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { MINE, type NoteList } from '../both/contract.ts'
-import { Library } from './library.ts'
+import { Library, rootOf } from './library.ts'
 
 test('the list is read again when something changes during a read', async () => {
   const answers: ((list: NoteList) => void)[] = []
@@ -19,4 +19,10 @@ test('the list is read again when something changes during a read', async () => 
   answer('after')
   await again
   assert.deepEqual([library.getSnapshot().list?.notes[0]?.title, answers.length], ['after', 0])
+})
+
+test('the workspace of an agent\'s note is in its path', () => {
+  assert.equal(rootOf('/a/b/.dsh/notes/plan.md'), '/a/b')
+  assert.equal(rootOf('C:\\a\\.dsh\\notes\\plan.md'), 'C:\\a')
+  assert.equal(rootOf('/home/me/notes/plan.md'), undefined)
 })

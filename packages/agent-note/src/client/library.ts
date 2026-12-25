@@ -69,3 +69,8 @@ export const nameOf = (path: string): string | undefined => noteNameOf(path.repl
 
 /** Whether a note is one that agents keep in a workspace, and not in the user's own library. */
 export const isKeptByAgents = (path: string): boolean => nameOf(path) !== undefined
+
+/** Root of the workspace whose agents keep the note; undefined for the user's own. */
+export function rootOf(path: string): string | undefined {
+  return /^(.*)[\\/]\.dsh[\\/]notes[\\/][^\\/]+$/.exec(path)?.[1]
+}

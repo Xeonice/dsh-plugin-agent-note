@@ -1,41 +1,41 @@
 /** One open note under its header, with what is beside it. Used by the page and the sidebar tab. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, IconSparkleRegular, IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { DocumentView, Remarks, SaveStatus, type Anchor, type OpenDocument, type Pictures } from 'dsh-plugin-md-editor/client'
+import { Button, IconQuoteOutlineRegular, IconSparkleRegular, IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { DocumentView, Remarks, SaveStatus, failureText, reasonText, type Anchor, type OpenDocument, type Pictures } from 'dsh-plugin-md-editor/client'
 import { DRAFT } from '../../../../md-comments/src/shared-with-plugins/client/CommentList.tsx'
 import { COMMENT } from '../../../../md-comments/src/shared-with-plugins/client/icons.tsx'
 import { useIgnored } from '../../../../md-comments/src/shared-with-plugins/client/ignored.ts'
 import { isUnsent, isWaiting, type MarginChange, type MarginNow } from '../../both/contract.ts'
 import { summaryOf } from '../../both/summary.ts'
-import { begun, drafts, enclosed, fieldOf, quoteOf, type Draft } from '../begun.ts'
+import { begun, drafts, fieldOf, type Draft } from '../begun.ts'
 import type { NoteApi } from '../api.ts'
 import type { Translate } from '../locales.ts'
 import { NewsBadge } from '../notes-page/ListPane.tsx'
-import { NoteMargin } from './margin.ts'
-import { clearOf } from '../quick-chat/Movable.tsx'
-import type { OverNote } from '../quick-chat/NoteBox.tsx'
+import { enclosed, quoteOf } from '../note-to-agent/enclosed.ts'
+import { putDown } from '../note-to-agent/put-down.ts'
+import { subjectOf, type NoteToSend } from '../note-to-agent/subject.ts'
+import type { ChatBoxProps } from '../quick-chat/ChatBox.tsx'
+import { clearOf } from '../quick-chat/clear-of.ts'
 import { place } from '../quick-chat/place.ts'
+import type { Talk } from '../sending/conversations.ts'
+import { WordedError, openFailure } from '../sending/failure.ts'
+import { NoteMargin } from './margin.ts'
 import { SidePane, type Side } from './SidePane.tsx'
-import { TalkError, askersOf, type Talk } from '../sending/conversations.ts'
-import { openFailure, talkFailure } from '../sending/failure.ts'
+import { textUnder } from './text-under.ts'
 
 /** How long the text has to rest before the comments are told where they are now. */
 const SETTLE_MS = 800
-/** How often, and how far apart, to put down what was sent. The agent has it by then, and would get it again. */
-const MOST_TRIES = 3
-const RETRY_MS = 700
 
-/** What sends comments to the conversation a note is beside. */
-export type Sending = Pick<OverNote, 'path' | 'title' | 'threads' | 'prepare' | 'onSent'>
+const ICONS = { comments: COMMENT, quote: <IconQuoteOutlineRegular size={14} /> }
 
 /** What the view does with conversations, as far as this dsh has any: over the note, or in the one the note is beside. */
 export type Talking = {
   readonly sessions: Talk['sessions']
   readonly open: (session: string) => Promise<void>
 } & ({
-  readonly box: (note: OverNote) => ReactNode
+  readonly box: (over: Pick<ChatBoxProps, 'subject' | 'field' | 'onOpen'>) => ReactNode
 } | {
-  readonly sendBar: (sending: Sending) => ReactNode
+  readonly sendBar: (note: NoteToSend) => ReactNode
   readonly ask: (about: { readonly path: string; readonly title: string; readonly passage: Anchor }) => void
 })
 
@@ -78,9 +78,11 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   const { quotes, without } = useSyncExternalStore(enclosed.subscribe, () => enclosed.of(path))
   /** Where the user writes to an agent. */
   const field = useRef<HTMLTextAreaElement>(null)
+  /** What the box can be moved about in. */
+  const frame = useRef<HTMLDivElement>(null)
   const [failure, setFailure] = useState<{ readonly text: string; readonly id: number }>()
   const say = (text: string): void => { setFailure({ text, id: Date.now() }) }
-  const fail = (cause: unknown): void => { say(talkFailure(cause, t)) }
+  const fail = (cause: unknown): void => { say(failureText(cause, t)) }
   const title = useMemo(() => summaryOf(text).title, [text])
 
   /** The editor is made once, and what it offers does what the view would do now. */
@@ -116,7 +118,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   }
 
   /** Bring something in the text into view. */
-  const point = (id: string): void => { clearOf(field.current?.closest('.agent-note-box'), remarks.elementOf(id), () => { remarks.activate(id, true) }) }
+  const point = (id: string): void => { clearOf(field.current, frame.current === null ? undefined : textUnder(frame.current)?.scroller, remarks.elementOf(id), () => { remarks.activate(id, true) }) }
 
   const threads = margin?.threads
   const isBeside = side !== undefined
@@ -197,26 +199,22 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
     enclosed.change(path, { without: enclosed.of(path).without.filter(id => !ignored.includes(id)) })
     field.current?.focus()
   }
-  const sending: Sending = {
+  const note: NoteToSend = {
     path, title, threads: unsent,
     prepare: async () => {
-      renewQuotes()
-      await document.flush()
-    },
-    onSent: async (session, threads, where) => {
-      // There is no file yet to keep it beside, and nothing the agent would get twice.
-      if (threads.length === 0 && document.version === undefined) return
-      const change: MarginChange = { kind: 'sent', session, threads }
-      for (let tries = 1; ; tries += 1) {
-        try {
-          await (where() === path ? store.change(change) : margins.changeMargin(where(), change))
-          return
-        } catch {
-          if (tries === MOST_TRIES && threads.length === 0) return
-          if (tries === MOST_TRIES) throw new TalkError('unnoted')
-          await new Promise((resolve) => { setTimeout(resolve, RETRY_MS) })
-        }
+      try {
+        renewQuotes()
+        await document.flush()
+      } catch (cause: unknown) {
+        throw new WordedError(t('send.unsaved', { error: reasonText(cause, t) }))
       }
+    },
+    putDown: async (session, threads, where) => {
+      const isLoss = threads.length > 0
+      // There is no file yet to keep it beside, and nothing the agent would get twice.
+      if (!isLoss && document.version === undefined) return
+      const change: MarginChange = { kind: 'sent', session, threads }
+      await putDown(at => at === path ? store.change(change) : margins.changeMargin(at, change), where, isLoss, t)
     },
   }
   const source = margin?.source
@@ -224,7 +222,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   const hasBox = !readOnly && talking !== undefined && 'box' in talking
   return (
     <div className="agent-note-view" data-side={isOpen ? side : undefined}>
-      <div className="agent-note-text" data-under={hasBox && place.getSnapshot().y === 1 || undefined}>
+      <div ref={frame} className="agent-note-text" data-under={hasBox && place.getSnapshot().y === 1 || undefined}>
         <DocumentView
           document={document}
           pictures={pictures}
@@ -257,14 +255,18 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
           t={t}
         />
         {hasBox && phase === 'ready' && margin !== undefined && talking.box({
-          ...sending, hasFile, field,
-          session: margin.session,
-          askers: askersOf(margin.threads),
-          // The user has not asked for this, and can do nothing about it.
-          onSession: (session) => { store.change({ kind: 'link', session }).catch(() => {}) },
+          subject: subjectOf({
+            ...note, quotes, without,
+            session: margin.session,
+            all: margin.threads,
+            // The user has not asked for this, and can do nothing about it.
+            onSession: hasFile ? (session) => { store.change({ kind: 'link', session }).catch(() => {}) } : undefined,
+            onComments: () => { onSide('comments') },
+            onPoint: point,
+            icons: ICONS,
+          }, t),
+          field,
           onOpen: open,
-          onComments: () => { onSide('comments') },
-          onPoint: point,
         })}
       </div>
       {isOpen && (
@@ -292,7 +294,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
                 </footer>
               )}
               {unsent.length === 0 || talking === undefined ? undefined
-                : 'sendBar' in talking ? talking.sendBar(sending)
+                : 'sendBar' in talking ? talking.sendBar(note)
                 : unsent.some(({ id }) => without.includes(id)) && (
                   <footer className="md-comments-foot">
                     <span>{t('box.leftOut', { count: unsent.filter(({ id }) => without.includes(id)).length })}</span>

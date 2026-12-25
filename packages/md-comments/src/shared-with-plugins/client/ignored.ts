@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { SessionListState, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { isWithAgent, type Thread } from '../both/threads.ts'
+import { isFromUser } from './inbox.ts'
 import type { Store } from './store.ts'
 
 type SessionId = SessionReference['sessionId']
@@ -43,8 +44,5 @@ function isStillOn(session: SessionId, { byId, projectionsBySession }: SessionLi
     || subagentCatalog?.some(({ id }) => byId[id]?.running === true) === true
     || inbox?.['next-step'].some(isFromUser) === true
 }
-
-/** Of what waits in a conversation: the user has added it while the agent was at work. It goes along with their next message. */
-export const isFromUser = (message: unknown): boolean => (message as { readonly source?: { readonly kind?: unknown } } | null)?.source?.kind === 'user'
 
 const subscribeNothing = (): (() => void) => () => {}

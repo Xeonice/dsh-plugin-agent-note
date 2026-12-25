@@ -3,13 +3,12 @@ import { useContext, useSyncExternalStore } from 'react'
 import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
-import { ApiError, Glyph } from 'dsh-plugin-md-editor/client'
+import { ApiError, Glyph, failureText } from 'dsh-plugin-md-editor/client'
 import { newNotePath } from '../../both/contract.ts'
 import type { NoteApi } from '../api.ts'
 import { noteIo } from '../api.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { talkFailure } from '../sending/failure.ts'
-import { BesideNote } from './ToolCards.tsx'
+import { Over } from '../quick-chat/over.ts'
 
 export type Saved = { readonly state: 'saving' } | { readonly state: 'saved'; readonly path: string } | { readonly state: 'failed'; readonly cause: unknown }
 
@@ -65,7 +64,7 @@ export function SaveAnswer({ messageId, answers, answerOf, openNote, t }: PropsR
   const all = useSyncExternalStore(answers.subscribe, answers.getSnapshot)
   const saved = all.get(messageId)
   /** Beside a note there is only room for signs, like those of dsh in the same row. */
-  const isShort = useContext(BesideNote) !== undefined
+  const isShort = useContext(Over) !== undefined
   if (saved?.state === 'saved') {
     const { path } = saved
     const open = openNote()
@@ -93,7 +92,7 @@ export function SaveAnswer({ messageId, answers, answerOf, openNote, t }: PropsR
         {NOTE}
         {!isShort && t(isSaving ? 'answer.saving' : 'answer.save')}
       </button>
-      {saved?.state === 'failed' && <span role="alert">{talkFailure(saved.cause, t)}</span>}
+      {saved?.state === 'failed' && <span role="alert">{failureText(saved.cause, t)}</span>}
     </span>
   )
 }

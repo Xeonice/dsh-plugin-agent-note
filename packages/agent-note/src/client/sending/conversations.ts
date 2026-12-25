@@ -1,4 +1,4 @@
-/** Conversations as notes need them: which ones there are, sending to one, and asking in one that is on the page. */
+/** Conversations as whoever sends to one needs them: which ones there are, sending to one, and asking in one that is on the page. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ISession, ISessions, SessionListState, SessionReference, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -7,14 +7,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { ByNote, type PlaceOf } from '../begun.ts'
-import { isUnsent, type Thread } from '../../both/contract.ts'
-import { mentionOf, questionAbout, type Asked } from './message.ts'
-import type { Picture } from '../quick-chat/picture.ts'
+import { BySubject, type PlaceOf } from './by-subject.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
-    /** The conversation over a note, and one that is being sent something. */
+    /** The conversation in the box, and one that is being sent something. */
     agentNote: unknown
   }
 }
@@ -25,7 +22,7 @@ type RequestId = NonNullable<Parameters<ISession['prompt']>[3]>
 export type Services = Pick<Context, 'workspaces' | 'uiWorkspace' | 'uiSession' | 'conversation'> & { readonly sessions: ISessions }
 
 const SOURCE = 'agentNote'
-/** The way of working that keeps the tools for notes from no model that is given dsh's tools: dsh's standard one. */
+/** The way of working that keeps the tools of plugins from no model that is given dsh's tools: dsh's standard one. */
 const WITH_TOOLS = 'standard'
 /** In this one an agent calls tools from programs it writes, */
 const IN_PROGRAMS = 'ptc'
@@ -40,15 +37,8 @@ export interface Conversation {
   readonly running: boolean
 }
 
-/** What a conversation is about. */
-export interface About {
-  /** Absolute path of the note. */
-  readonly path: string
-  readonly title: string
-}
-
 /** Why a conversation cannot be used, in a way the user can do something about. */
-export type TalkReason = 'missing' | 'archived' | 'closed' | 'noWorkspace' | 'blind' | 'pictures' | 'unnoted'
+export type TalkReason = 'missing' | 'archived' | 'closed' | 'noWorkspace' | 'blind' | 'pictures'
 
 export class TalkError extends Error {
   readonly reason: TalkReason
@@ -80,11 +70,6 @@ function canGoOn({ id, origin }: SessionSummary, { archivedSessionIds }: Workspa
   return origin !== 'subagent' && origin !== 'side' && !archivedSessionIds.includes(id)
 }
 
-/** Root of the workspace whose agents keep the note; undefined for the user's own. */
-export function rootOf(path: string): string | undefined {
-  return /^(.*)[\\/]\.dsh[\\/]notes[\\/][^\\/]+$/.exec(path)?.[1]
-}
-
 /** Whether a conversation can go on. `missing` when it is gone, or was never there. */
 export function stateOf(session: string, sessions: SessionListState, workspaces: WorkspaceSnapshot): 'there' | 'missing' | 'archived' {
   if (sessions.byId[session as SessionId] === undefined) return 'missing'
@@ -92,8 +77,8 @@ export function stateOf(session: string, sessions: SessionListState, workspaces:
 }
 
 /**
- * The workspace a new conversation starts in: that of the note, where an agent keeps it, or the one with the latest
- * conversation, as elsewhere in dsh. Undefined when there is none.
+ * The workspace a new conversation starts in: the one with this root, or the one with the latest conversation, as elsewhere
+ * in dsh. Undefined when there is none.
  */
 export function workspaceFor(root: string | undefined, sessions: SessionListState, { items }: WorkspaceSnapshot): string | undefined {
   const latest = (ids: readonly SessionId[]): number => Math.max(-1, ...ids.map((id) => {
@@ -112,9 +97,8 @@ export function isThere(target: Target, sessions: SessionListState, workspaces: 
 }
 
 /**
- * Whether the agent of a conversation gets no tools for notes because its model comes through something that does not
- * pass on what runs programs. It can neither answer comments then, nor change a note in a way that shows. False as well
- * when that is not known.
+ * Whether the agent of a conversation gets no tools of plugins because its model comes through something that does not
+ * pass on what runs programs. False as well when that is not known.
  * @param standing - the model for conversations in which none was used or chosen yet, as far as that is known.
  */
 export function isWithoutTools(session: string | undefined, { byId }: SessionListState, standing?: Provided | null): boolean {
@@ -137,16 +121,9 @@ export interface Models {
   directoryFor(session: string): { readonly store: Source<{ readonly current: Provided | null }> }
 }
 
-/** The conversations that wait beside a note for what the user says: first those the user has answered but not sent it to, then the latest. */
-export function askersOf(threads: readonly Thread[]): string[] {
-  const asked = threads.filter(thread => thread.messages[0]!.by === 'agent' || isUnsent(thread))
-    .sort((a, b) => Number(isUnsent(b)) - Number(isUnsent(a)) || b.messages.at(-1)!.at - a.messages.at(-1)!.at)
-  return [...new Set(asked.flatMap(({ sent }) => sent?.session ?? []))]
-}
-
 /**
  * Where a message goes when the user has not said.
- * @param about - the conversations that are about the note, the one that is most of all first. It is the first of them that still can go on.
+ * @param about - the conversations that are about the same thing, the one that is most of all first. It is the first of them that still can go on.
  */
 export function targetFor(about: readonly string[], root: string | undefined, sessions: SessionListState, workspaces: WorkspaceSnapshot): Target {
   // The list calls one empty for a moment after its first message.
@@ -157,46 +134,46 @@ export function targetFor(about: readonly string[], root: string | undefined, se
   return session !== undefined ? { session } : { workspace: workspaceFor(root, sessions, workspaces) }
 }
 
-/** Where the user wants messages about notes to go, until their notes know about it. */
-class Chosen extends ByNote<{ readonly target: Target; readonly insteadOf?: string | undefined; readonly isSent?: boolean }> {
+/** Where the user wants messages about something to go, until that knows about it itself. */
+class Chosen extends BySubject<{ readonly target: Target; readonly insteadOf?: string | undefined; readonly isSent?: boolean }> {
   /**
-   * @param path - of the note.
+   * @param id - of what it is about.
    * @param last - the conversation that was about it last. One that got to be that since the choice was made is what the user wants now.
    */
-  targetOf(path: string, last: string | undefined): Target | undefined {
-    const chosen = this.of(path)
+  targetOf(id: string, last: string | undefined): Target | undefined {
+    const chosen = this.of(id)
     return chosen !== undefined && chosen.insteadOf === last ? chosen.target : undefined
   }
 
-  choose(path: string, last: string | undefined, target: Target): void {
-    this.put(path, 'session' in target && target.session === last ? undefined : { target, insteadOf: last })
+  choose(id: string, last: string | undefined, target: Target): void {
+    this.put(id, 'session' in target && target.session === last ? undefined : { target, insteadOf: last })
   }
 
-  /** A conversation was sent something about the note, so the note is to know about it. */
-  sentTo(path: string, last: string | undefined, session: string): void {
-    this.put(path, session === last ? undefined : { target: { session }, insteadOf: last, isSent: true })
+  /** A conversation was sent something about it, so that is to know about the conversation. */
+  sentTo(id: string, last: string | undefined, session: string): void {
+    this.put(id, session === last ? undefined : { target: { session }, insteadOf: last, isSent: true })
   }
 
-  /** Whether a conversation was not only chosen, but has got something about the note as well. */
-  isSent(path: string, session: string): boolean {
-    const chosen = this.of(path)
+  /** Whether a conversation was not only chosen, but has got something about it as well. */
+  isSent(id: string, session: string): boolean {
+    const chosen = this.of(id)
     return chosen?.isSent === true && 'session' in chosen.target && chosen.target.session === session
   }
 
   /** Forget a choice that another conversation has come after, also in case the one before is back later. */
-  settle(path: string, last: string | undefined): void {
-    const chosen = this.of(path)
-    if (chosen !== undefined && chosen.insteadOf !== last) this.put(path, undefined)
+  settle(id: string, last: string | undefined): void {
+    const chosen = this.of(id)
+    if (chosen !== undefined && chosen.insteadOf !== last) this.put(id, undefined)
   }
 }
 
-/** The note a message on its way is about. Its path changes when it goes elsewhere meanwhile. */
-export interface Sending { readonly path: string }
+/** A message on its way. The id of what it is about changes when that goes elsewhere meanwhile. */
+export interface Sending { readonly id: string }
 
 /** How far the sending of a message is. `failure` says why the last try did not get there. */
 export type SendState = { readonly isGoing: true } | { readonly isGoing: false; readonly failure: string }
 
-/** What an agent waits for: an answer the user can give over the note, or one to what only the page of the conversation shows. */
+/** What an agent waits for: an answer the user can give in the box, or one to what only the page of the conversation shows. */
 export type Waiting = 'here' | 'there'
 
 /** What dsh has for the user to answer, as far as it matters here. */
@@ -216,7 +193,7 @@ export function waitingIn(pending: Pending | undefined): Waiting | undefined {
 }
 
 /** What React subscribes to. */
-type Source<T> = Pick<Store<T>, 'getSnapshot' | 'subscribe'>
+export type Source<T> = Pick<Store<T>, 'getSnapshot' | 'subscribe'>
 
 /** Wait until something is so. */
 function until<T>(source: Source<T>, isSo: (value: T) => boolean): Promise<void> {
@@ -235,10 +212,20 @@ function until<T>(source: Source<T>, isSo: (value: T) => boolean): Promise<void>
 /** Stores of dsh need their `this`, which React does not keep. */
 const sourceOf = <T>(store: Source<T>): Source<T> => ({ getSnapshot: () => store.getSnapshot(), subscribe: listener => store.subscribe(listener) })
 
+/** A picture as dsh takes it. */
+export interface Picture {
+  /** Stands for what is in it: the same as long as that is, and another one for anything else. It is what tells a message that is sent again. */
+  readonly id: string
+  readonly name: string
+  readonly mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
+  /** Base64. */
+  readonly data: string
+}
+
 /** What goes to a conversation. */
 export interface Outbound {
   readonly text: string
-  /** What tells it from another message, if not all of its text does: some of that may be new when the user sends the same again. */
+  /** What tells it from another message besides its pictures, if not all of its text does: some of that may be new when the user sends the same again. */
   readonly same?: string
   readonly pictures?: readonly Picture[]
   /** Title for the conversation if it is a new one. dsh would make one of the first words, which are a path. */
@@ -261,10 +248,10 @@ const requestId = (): RequestId => Array.from(crypto.getRandomValues(new Uint8Ar
 
 export class Talk {
   readonly chosen = new Chosen('agent-notes.chosen')
-  /** The conversations that are at work for a note, or were and have said something the user has not put away yet. */
-  readonly followed = new ByNote<readonly string[]>('agent-notes.followed')
-  /** What is being sent. The page may show another note meanwhile, and come back before it is done. */
-  readonly sends = new ByNote<SendState>()
+  /** The conversations that are at work for something, or were and have said something the user has not put away yet. */
+  readonly followed = new BySubject<readonly string[]>('agent-notes.followed')
+  /** What is being sent. The page may show something else meanwhile, and come back before it is done. */
+  readonly sends = new BySubject<SendState>()
   readonly sessions: Source<SessionListState>
   readonly workspaces: Source<WorkspaceSnapshot>
   /** The conversations in which an agent waits for the user: to allow something, or to answer. */
@@ -272,7 +259,7 @@ export class Talk {
   /** Set while this dsh has them. */
   models: Models | undefined
   readonly #ctx: Services
-  readonly #underway = new Set<{ path: string }>()
+  readonly #underway = new Set<{ id: string }>()
   /** The last message that has failed. */
   #failed: Attempt | undefined
 
@@ -283,49 +270,49 @@ export class Talk {
     this.pending = sourceOf(ctx.uiSession.pendingInteractions)
   }
 
-  follow(path: string, session: string): void {
-    const followed = this.followed.of(path) ?? []
-    if (!followed.includes(session)) this.followed.put(path, [...followed, session])
+  follow(id: string, session: string): void {
+    const followed = this.followed.of(id) ?? []
+    if (!followed.includes(session)) this.followed.put(id, [...followed, session])
   }
 
-  unfollow(path: string, session: string): void {
-    const left = this.followed.of(path)?.filter(followed => followed !== session)
-    this.followed.put(path, left?.length === 0 ? undefined : left)
+  unfollow(id: string, session: string): void {
+    const left = this.followed.of(id)?.filter(followed => followed !== session)
+    this.followed.put(id, left?.length === 0 ? undefined : left)
   }
 
-  /** Whether something about a note was sent, and the user still waits for it to get there or for what comes of it. */
-  isAbout(path: string): boolean {
-    return this.sends.of(path) !== undefined || this.followed.of(path) !== undefined
+  /** Whether something about it was sent, and the user still waits for it to get there or for what comes of it. */
+  isAbout(id: string): boolean {
+    return this.sends.of(id) !== undefined || this.followed.of(id) !== undefined
   }
 
   /**
-   * A message about a note is on its way from here on, until it is said to be done.
+   * A message about something is on its way from here on, until it is said to be done.
    * @returns undefined while there is another one.
    */
-  begin(path: string): Sending | undefined {
+  begin(id: string): Sending | undefined {
     // Asked right now: a second press comes before the first one is drawn.
-    if (this.sends.of(path)?.isGoing === true) return undefined
-    const sending = { path }
+    if (this.sends.of(id)?.isGoing === true) return undefined
+    const sending = { id }
     this.#underway.add(sending)
-    this.sends.put(path, { isGoing: true })
+    this.sends.put(id, { isGoing: true })
     return sending
   }
 
   /** @param failure - why it did not get there, in words. */
   finish(sending: Sending, failure?: string): void {
     this.#underway.delete(sending)
-    this.sends.put(sending.path, failure === undefined ? undefined : { isGoing: false, failure })
+    this.sends.put(sending.id, failure === undefined ? undefined : { isGoing: false, failure })
   }
 
-  /** Take along what is known for notes that are elsewhere now. */
+  /** Take along what is known for things that are elsewhere now. */
   move(placeOf: PlaceOf): void {
     for (const store of [this.chosen, this.followed, this.sends]) store.move(placeOf)
-    for (const sending of this.#underway) sending.path = placeOf(sending.path)
+    for (const sending of this.#underway) sending.id = placeOf(sending.id)
   }
 
-  /** Forget what is known for a note that is gone for good. */
-  drop(path: string): void {
-    for (const store of [this.chosen, this.followed, this.sends]) store.put(path, undefined)
+  /** Forget what is known for something that is gone for good. */
+  drop(id: string): void {
+    for (const store of [this.chosen, this.followed, this.sends]) store.put(id, undefined)
   }
 
   /**
@@ -343,7 +330,7 @@ export class Talk {
       await this.#using(session, async (face) => {
         const { openState, running } = face.getSnapshot()
         if (openState !== 'open') throw new TalkError('closed')
-        // In the queue it would wait until the agent is done, and could be edited without its comments knowing.
+        // In the queue it would wait until the agent is done, and could be edited without whoever has sent it knowing.
         const answer = await face.prompt([
           ...pictures.map(({ name, mediaType, data }) => ({ type: 'image' as const, name, mediaType, data })),
           { type: 'text', text },
@@ -360,7 +347,7 @@ export class Talk {
     return session
   }
 
-  /** Whatever the user works in otherwise, what is about a note needs the tools for notes. */
+  /** Whatever the user works in otherwise, what is said about something here may need the tools of plugins. */
   async #create(workspaceId: WorkspaceId): Promise<Pick<Attempt, 'session' | 'preset'>> {
     try {
       return { session: await this.#ctx.sessions.create({ workspaceId, agentPreset: WITH_TOOLS }), preset: WITH_TOOLS }
@@ -421,18 +408,20 @@ export class Talk {
     return this.#ctx.sessions.retain(session as SessionId, { source: SOURCE, facets: { conversation: true } })
   }
 
-  /** Name the note in the message field of a conversation that is on the page, unless it is named there already. */
-  offer(session: string, { path, title }: About): void {
+  /**
+   * Name a file in the message field of a conversation that is on the page, unless it is named there already.
+   * @param mention - what stands for it in the message.
+   */
+  offer(session: string, { mention, label }: { readonly mention: string; readonly label: string }): void {
     const input = this.#input(session)
-    const mention = mentionOf(path)
     const { draft } = input.state.getSnapshot()
     if (draft.includes(mention)) return
-    input.addReferences([{ source: 'reference', ref: mention, label: title, appearance: 'file', clipboardText: mention }])
+    input.addReferences([{ source: 'reference', ref: mention, label, appearance: 'file', clipboardText: mention }])
   }
 
-  /** Put a passage into the message field of a conversation that is on the page, for the user to say something to it. */
-  quote(session: string, asked: Asked): void {
-    this.#input(session).insertQuote(questionAbout(asked))
+  /** Put something into the message field of a conversation that is on the page, for the user to say something to it. */
+  quote(session: string, text: string): void {
+    this.#input(session).insertQuote(text)
   }
 
   /** Let the user go on writing in a conversation that is on the page. */

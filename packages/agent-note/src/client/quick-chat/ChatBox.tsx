@@ -1,0 +1,301 @@
+/**
+ * The message box over whatever the user looks at. It is one line to write to an agent in, with what goes with that.
+ * Above that it says what the agent is doing, or what it has answered, and all of the conversation once something is
+ * sent, or on demand.
+ */
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import {
+  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconPlusOutlineRegular,
+  IconRightUpOutlineRegular, IconStopFillRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { waitingIn, workspaceFor, type Talk, type Target } from '../sending/conversations.ts'
+import { deliver } from '../sending/deliver.ts'
+import { reasonOf, talkFailure } from '../sending/failure.ts'
+import { useWaiting, type ConversationOver } from './Conversation.tsx'
+import { SEND } from './icons.tsx'
+import { withKept, type Kept } from './kept.ts'
+import { Grip, Movable } from './Movable.tsx'
+import { PICTURES, addressOf, pastedPictures, pictureOf } from './picture.ts'
+import type { FindUnderneath, Subject } from './subject.ts'
+import { TargetMenu } from './TargetMenu.tsx'
+import { ARRIVED, answered, calmed, closed, early, failed, got, opened, pressed, turned } from './visit.ts'
+import { boxNow, goalOf } from './what-shows.ts'
+import type { ChatTranslate } from './words.ts'
+
+export interface ChatBoxProps {
+  readonly subject: Subject
+  readonly talk: Talk
+  /** The same for as long as the page is there. */
+  readonly kept: Kept
+  readonly findUnderneath: FindUnderneath
+  /** The field, for whoever wants the user to go on writing there. */
+  readonly field: RefObject<HTMLTextAreaElement | null>
+  /** Show a conversation where dsh shows conversations. */
+  readonly onOpen: (session: string) => void
+  readonly conversation: (over: ConversationOver) => ReactNode
+  readonly t: ChatTranslate
+}
+
+export function ChatBox({ subject, talk, kept, findUnderneath, field, onOpen, conversation, t }: ChatBoxProps) {
+  const { id, root, last, enclosures, invite, withoutTools, onSession } = subject
+  const sessions = useSyncExternalStore(talk.sessions.subscribe, talk.sessions.getSnapshot)
+  const workspaces = useSyncExternalStore(talk.workspaces.subscribe, talk.workspaces.getSnapshot)
+  useSyncExternalStore(talk.chosen.subscribe, talk.chosen.getSnapshot)
+  const followed = useSyncExternalStore(talk.followed.subscribe, () => talk.followed.of(id))
+  const state = useSyncExternalStore(talk.sends.subscribe, () => talk.sends.of(id))
+  const pictures = useSyncExternalStore(kept.pictures.subscribe, () => kept.pictures.of(id))
+  const [text, setText] = useState(() => kept.typed.get(id) ?? '')
+  const [visit, step] = useState(ARRIVED)
+  /** Its id by the time something is done. */
+  const now = useRef(id)
+  now.current = id
+  /** The pictures that are being read. A message waits for them. */
+  const reading = useRef(Promise.resolve())
+  const chooser = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLElement>(null)
+
+  const goal = goalOf(subject, talk.chosen.targetOf(id, last), sessions, workspaces)
+  const { isReady, target, session, isRunning } = goal
+  const waiting = useWaiting(talk, session)
+  const isSent = session !== undefined && talk.chosen.isSent(id, session)
+  const { isOpen, isFollowed, isSending, canSend, canStop, isInVain, isAtWork, news, placeholder } = boxNow({ goal, subject, followed, state, isSent, waiting, sessions, isWanted: visit.isWanted, text, pictures: pictures.length })
+
+  useEffect(() => { talk.chosen.settle(id, last) }, [id, last, talk])
+  useEffect(() => { if (isAtWork && session !== undefined) talk.follow(id, session) }, [id, isAtWork, session, talk])
+  useEffect(() => { if (news !== undefined) onSession?.(news) }, [news])
+  useEffect(() => { step(answered) }, [waiting])
+  // What was sent is no longer there to write on, also when the page has shown something else meanwhile.
+  useEffect(() => { if (!isSending) setText(kept.typed.get(id) ?? '') }, [id, isSending])
+
+  const focus = (): void => { field.current?.focus() }
+  const say = (text: string): void => {
+    setText(text)
+    kept.typed.keep(id, text)
+  }
+  /** Take back what is said about the last try. */
+  const calm = (): void => {
+    step(calmed)
+    if (talk.sends.of(id)?.isGoing === false) talk.sends.put(id, undefined)
+  }
+  const pick = (next: Target): void => {
+    talk.chosen.choose(id, last, next)
+    step(turned)
+    calm()
+    focus()
+  }
+  const dismiss = (session: string): void => {
+    talk.unfollow(id, session)
+    focus()
+  }
+  const close = (): void => {
+    step(closed)
+    // The user has seen what it said.
+    if (session !== undefined && !isRunning) talk.unfollow(id, session)
+    focus()
+  }
+  const add = (files: readonly File[]): void => {
+    calm()
+    const read = async (): Promise<void> => {
+      try {
+        const added = await Promise.all(files.map(pictureOf))
+        const taken = added.filter(picture => picture !== undefined)
+        kept.pictures.add(now.current, taken)
+        if (taken.length < added.length) step(failed(t('box.notPicture')))
+      } catch (cause: unknown) {
+        step(failed(reasonOf(cause)))
+      }
+    }
+    const [before, added] = [reading.current, read()]
+    reading.current = before.then(() => added)
+    focus()
+  }
+  const stop = async (session: string): Promise<void> => {
+    // The button goes once the agent has stopped.
+    focus()
+    try {
+      await talk.stop(session)
+    } catch (cause: unknown) {
+      step(failed(talkFailure(cause, t)))
+    }
+  }
+  const send = async (): Promise<void> => {
+    if (!canSend) return
+    // The agent would get it after the answer only, and the user may take it for that.
+    if (waiting !== undefined) {
+      step(early(waiting === 'here' || !isFollowed))
+      return
+    }
+    await deliver(talk, id, target, async (where) => {
+      step(pressed(session !== undefined))
+      await reading.current
+      return withKept(await subject.pack(text, where), kept, where, (to) => {
+        talk.chosen.sentTo(where(), last, to)
+        talk.follow(where(), to)
+        step(got(to, waitingIn(talk.pending.getSnapshot().get(to)) !== undefined))
+      })
+    }, t)
+  }
+  /** Leave out something that would go with the message. */
+  const drop = (onDrop: () => void): void => {
+    onDrop()
+    // It may have been because of that.
+    calm()
+    focus()
+  }
+
+  // A question that comes meanwhile may have a field that takes the focus. What the user is writing would go on in there,
+  // and the Enter for it would send that off as the answer.
+  useEffect(() => {
+    if (!isOpen || session === undefined) return
+    const questionNow = (): unknown => talk.pending.getSnapshot().get(session)
+    let last = questionNow()
+    return talk.pending.subscribe(() => {
+      const [before, question] = [last, questionNow()]
+      last = question
+      const inside = box.current?.querySelector<HTMLElement>('.agent-note-talk')
+      const { activeElement } = document
+      if (question === undefined || question === before || !inside || activeElement === document.body || inside.contains(activeElement)) return
+      // To give it back afterwards would be too late for a word that is being composed.
+      inside.inert = true
+      requestAnimationFrame(() => { requestAnimationFrame(() => { inside.inert = false }) })
+    })
+  }, [isOpen, session, talk])
+  // dsh's own message field goes with the conversation, out of sight, and takes the files that are dropped on the page.
+  const take = useRef(add)
+  take.current = add
+  useEffect(() => {
+    if (!isOpen) return
+    const kinds = ['dragenter', 'dragover', 'dragleave', 'drop'] as const
+    // Whatever wants them for itself is further in, and dsh listens to the document.
+    const { body } = document
+    const divert = (event: DragEvent): void => {
+      const { dataTransfer, type } = event
+      if (dataTransfer?.types.includes('Files') !== true) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (type === 'drop') take.current([...dataTransfer.files])
+    }
+    for (const kind of kinds) body.addEventListener(kind, divert)
+    return () => { for (const kind of kinds) body.removeEventListener(kind, divert) }
+  }, [isOpen])
+
+  const failure = visit.problem ?? (state?.isGoing === false ? state.failure : undefined)
+  return (
+    <Movable box={box} findUnderneath={findUnderneath}>
+      <section
+        ref={box}
+        className="agent-note-box"
+        aria-label={t('box.label')}
+        data-open={isOpen || undefined}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+        onDrop={(event) => {
+          const files = [...event.dataTransfer.files]
+          if (files.length === 0) return
+          event.preventDefault()
+          event.stopPropagation()
+          add(files)
+        }}
+      >
+        {isOpen && session !== undefined && (
+          <header>
+            <TargetMenu talk={talk} root={root} target={target} disabled={isSending} onPick={pick} t={t} />
+            <button type="button" className="agent-note-icon" title={t('chat.open')} aria-label={t('chat.open')} onClick={() => { onOpen(session) }}><IconRightUpOutlineRegular size={16} /></button>
+            <button type="button" className="agent-note-icon" title={t('box.close')} aria-label={t('box.close')} onClick={close}><IconChevronDownOutlineRegular size={16} /></button>
+          </header>
+        )}
+        {(isOpen || isFollowed) && session !== undefined && conversation({ over: id, session, isOpen, latest: visit.latest?.to === session ? visit.latest : undefined, onOpen: () => { step(opened); focus() }, onPage: () => { onOpen(session) }, onDismiss: () => { dismiss(session) } })}
+        {failure !== undefined && <p role="alert">{failure}</p>}
+        {visit.isEarly && waiting !== undefined && <p role="status">{t('box.tooEarly')}</p>}
+        {isInVain && withoutTools !== undefined && (
+          <p role="status">
+            {withoutTools}{' '}
+            <button type="button" className="agent-note-action" onClick={() => { pick({ workspace: workspaceFor(root, sessions, workspaces) }) }}>{t('send.useNew')}</button>
+          </p>
+        )}
+        {(enclosures.length > 0 || pictures.length > 0) && (
+          <ul aria-label={t('box.enclosed')}>
+            {enclosures.map(({ id, icon, label, title, dropLabel, onPress, onDrop }) => (
+              <Chip key={id} icon={icon} label={label} title={title} drop={dropLabel ?? t('box.drop')} onPress={onPress} onDrop={() => { drop(onDrop) }} />
+            ))}
+            {pictures.map(picture => (
+              <Chip key={picture.id} icon={<img src={addressOf(picture)} alt="" />} label={picture.name} drop={t('box.drop')} onDrop={() => { drop(() => { kept.pictures.takeOut(id, [picture]) }) }} />
+            ))}
+          </ul>
+        )}
+        <div className="agent-note-row">
+          <button type="button" className="agent-note-icon" title={t('box.picture')} aria-label={t('box.picture')} onClick={() => { chooser.current?.click() }}><IconPlusOutlineRegular size={16} /></button>
+          <textarea
+            ref={field}
+            rows={1}
+            value={text}
+            readOnly={isSending}
+            aria-label={t('box.label')}
+            placeholder={placeholder === undefined ? invite : t(placeholder)}
+            onChange={(event) => {
+              say(event.target.value)
+              calm()
+            }}
+            onPaste={(event) => {
+              const files = pastedPictures(event.clipboardData)
+              if (files.length === 0) return
+              event.preventDefault()
+              add(files)
+            }}
+            onKeyDown={(event) => {
+              // While the user picks a word, the keys are for that. Safari tells it by the code only.
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (event.key === 'Escape' && isOpen) {
+                event.preventDefault()
+                event.stopPropagation()
+                close()
+              } else if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+                event.preventDefault()
+                void send()
+              }
+            }}
+          />
+          {!isOpen && isReady && <TargetMenu talk={talk} root={root} target={target} disabled={isSending} onPick={pick} t={t} />}
+          {!isOpen && !isFollowed && session !== undefined && (
+            <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={() => { step(opened); focus() }}><IconChevronUpOutlineRegular size={16} /></button>
+          )}
+          {(!canStop || canSend) && (
+            <button key="send" type="button" className="agent-note-go" title={t(isSending ? 'send.going' : 'box.send')} aria-label={t(isSending ? 'send.going' : 'box.send')} disabled={!canSend} onClick={() => { void send(); focus() }}>
+              {isSending ? <i className="agent-note-busy" /> : SEND}
+            </button>
+          )}
+          {canStop && <button key="stop" type="button" className="agent-note-go" data-stop="" title={t('box.stop')} aria-label={t('box.stop')} onClick={() => { void stop(session!) }}><IconStopFillRegular size={14} /></button>}
+        </div>
+        <input
+          ref={chooser}
+          type="file"
+          accept={PICTURES}
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = [...event.target.files ?? []]
+            // Choosing the same file again is a change too.
+            event.target.value = ''
+            if (files.length > 0) add(files)
+          }}
+        />
+        <Grip box={box} t={t} />
+      </section>
+    </Movable>
+  )
+}
+
+/** Something that goes with the message. */
+function Chip({ icon, label, title = label, drop, onPress, onDrop }: {
+  icon: ReactNode; label: string; title?: string | undefined; drop: string; onPress?: (() => void) | undefined; onDrop: () => void
+}) {
+  return (
+    <li>
+      <button type="button" title={title} disabled={onPress === undefined} onClick={onPress}>{icon}<span>{label}</span></button>
+      <button type="button" title={drop} aria-label={`${drop}: ${label}`} onClick={onDrop}><IconCloseOutlineRegular size={12} /></button>
+    </li>
+  )
+}

@@ -1,4 +1,5 @@
 @import '../../../md-comments/src/shared-with-plugins/client/cards.css';
+@import './quick-chat/chat.css';
 @import './talk.css';
 
 /* Above a list and above a note. */
@@ -120,3 +121,23 @@ button.agent-notes-place[aria-expanded='true'] { background: var(--dsw-alias-int
 .agent-note-bar { display: flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; min-height: 46px; padding: 8px 12px; border-top: 0.5px solid var(--dsw-alias-border-l3); }
 .agent-note-bar > span { flex: 1; color: var(--dsw-alias-label-secondary); }
 .agent-note-source button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+
+/* A note and the box over it. The box says how much of the text it is over, and the text makes up for that. */
+.agent-note-text {
+  position: relative;
+  /* The box is clear of the scroll bar. With less than an open one needs, it is over the tools as well, but never over the header. */
+  --agent-note-room: max(calc(56px + var(--agent-note-top, 0px)), min(anchor(--agent-note-text top, 100px) + 8px, 100% - 416px));
+}
+.agent-note-text .md-editor-text { anchor-name: --agent-note-text; }
+.agent-note-text .md-editor-text { scroll-padding-block: var(--agent-note-over, 0px) calc(var(--agent-note-box, 0px) + 28px); }
+/* The user can select what shows beside the box. The browser would scroll it away from under the pointer. */
+.agent-note-text .md-editor-text:active { scroll-padding-block: 0; }
+/* The box comes a moment after the text. It is known by then that it will be over the first line. */
+.agent-note-text[data-under] { --agent-note-under: 68px; }
+.agent-note-text .md-editor-text .tiptap { padding-block: max(20px, var(--agent-note-start, var(--agent-note-under, 0px))) var(--agent-note-end, 80px); }
+/* What the user can do with the text they have selected is not to be behind the box. */
+.agent-note-text .md-editor-selection { z-index: 7; }
+/* In the note, what the user asks about looks selected, and not like a comment. */
+.agent-note-text .md-editor-comment[data-comments*='quote-'] { --md-editor-remark: var(--dsw-alias-state-business-primary); box-shadow: none; }
+/* With the column below the note there is little room for the note itself. */
+@container agent-note-view (max-width: 679px) { [data-side] > .agent-note-text { --agent-note-lines: 1; } }

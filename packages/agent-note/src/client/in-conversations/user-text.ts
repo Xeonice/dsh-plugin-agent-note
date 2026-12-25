@@ -1,6 +1,6 @@
 /** Which parts of a message the user has sent the page shows in another way: the names of notes, and what this plugin wrote around the user's sentence. */
 import type { UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { findMention, findTitle, readMessage, type Told } from '../sending/message.ts'
+import { findMention, findTitle, readMessage, type Told } from '../note-to-agent/message.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface UserTextDataMap {

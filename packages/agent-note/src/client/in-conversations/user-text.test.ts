@@ -1,7 +1,7 @@
 /** What the page shows of the messages the user has sent about notes. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { messageFor, type Outgoing } from '../sending/message.ts'
+import { messageFor, type Outgoing } from '../note-to-agent/message.ts'
 import { enTalk, zhTalk, type TalkTranslate } from '../talk-locales.ts'
 import { noteNames, sentComments } from './user-text.ts'
 

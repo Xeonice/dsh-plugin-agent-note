@@ -33,7 +33,7 @@ packages/<插件>/
 - **`shared-with-plugins/` 以外都是自己的。** 这个文件夹里的代码，构建时会复制进每个用到它的插件，所以改了它，上层的插件也要重新构建、一起发布；笔记用了批注的代码，却不需要装批注插件，也是因为这个。编辑器在网页里的那一半不复制：别的插件用的是 `packages/md-editor/src/client.ts` 导出的东西，还有它的 `md-editor-` 开头的样式，改这两样也会影响它们。
 - **测试就在它测的文件旁边。** `x.test.ts` 测 `x`，内容多的再分一份，叫 `x.某方面.test.ts`。旁边没有测试的，要么由用到它的文件顺带测到，要么没有测。改了共享的代码，请在根目录跑全部测试。
 
-下面几条由 `scripts/packages.test.ts` 检查，违反了测试会失败：下层不引用上层；上层只引用下层共享的（测试除外）；dsh 和网页两半不互相引用；每个测试旁边都有它测的文件。
+下面几条由 `scripts/packages.test.ts` 检查，违反了测试会失败：下层不引用上层；上层只引用下层共享的（测试除外）；dsh 和网页两半不互相引用；每个测试旁边都有它测的文件；笔记里的对话框和发送不认识笔记、批注和编辑器，发消息只有一条路。
 
 ### 编辑器 `packages/md-editor/src`
 
@@ -70,9 +70,10 @@ packages/<插件>/
 | `host/agent-tools/` | 给 agent 的五个工具，管住 dsh 自带的文件工具 |
 | `client/notes-page/` | 笔记页：文件夹和列表 |
 | `client/sidebar-tab/` | 会话右侧的笔记标签页 |
-| `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用 |
-| `client/quick-chat/` | 笔记上的对话框：位置和拖动，输入框，里面的对话 |
-| `client/sending/` | 把话和批注发给 agent：有哪些会话、发到哪个、写成什么样；对话框和标签页共用 |
+| `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用；标签页里批注下面的发送栏 |
+| `client/note-to-agent/` | 把一篇笔记交给对话框和发送：带上哪些批注和选段、写成什么样、发出去以后记下什么 |
+| `client/quick-chat/` | 对话框：位置和拖动，输入框，里面的对话。它不知道自己开在笔记上，只认 `subject.ts` 里说的那几样 |
+| `client/sending/` | 把一条消息发到会话：有哪些会话、发到哪个、怎么发。不管消息里写的是什么，对话框和标签页共用 |
 | `client/in-conversations/` | dsh 的会话里怎么显示笔记 |
 
 其余的见[笔记的“代码”](packages/agent-note/README.md#代码)。
@@ -90,17 +91,18 @@ packages/<插件>/
 | 批注的卡片 | 批注 | [`shared-with-plugins/client/CommentList.tsx`](packages/md-comments/src/shared-with-plugins/client/CommentList.tsx)、[`cards.css`](packages/md-comments/src/shared-with-plugins/client/cards.css) |
 | 文件改名后批注还在 | 批注 | [`host/disk/follow.ts`](packages/md-comments/src/host/disk/follow.ts) |
 | 文件的批注发给 agent 时怎么写 | 批注 | [`client/sending/file-message.ts`](packages/md-comments/src/client/sending/file-message.ts) |
-| 笔记的批注和话发给 agent 时怎么写 | 笔记 | [`client/sending/message.ts`](packages/agent-note/src/client/sending/message.ts) |
-| 笔记默认发到哪个会话 | 笔记 | [`client/sending/conversations.ts`](packages/agent-note/src/client/sending/conversations.ts) 的 `targetFor` |
+| 笔记的批注和话发给 agent 时怎么写 | 笔记 | [`client/note-to-agent/message.ts`](packages/agent-note/src/client/note-to-agent/message.ts) |
+| 默认发到哪个会话 | 笔记 | [`client/sending/conversations.ts`](packages/agent-note/src/client/sending/conversations.ts) 的 `targetFor`；和这篇笔记有关的是哪几个，在 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
 | agent 的工具，为什么被拒绝 | 批注、笔记 | [`批注 tools.ts`](packages/md-comments/src/host/agent-tools/tools.ts)、[`批注 guard.ts`](packages/md-comments/src/host/agent-tools/guard.ts)；[`笔记 tools.ts`](packages/agent-note/src/host/agent-tools/tools.ts)、[`笔记 guard.ts`](packages/agent-note/src/host/agent-tools/guard.ts) |
 | 笔记的移动、删除、图片 | 笔记 | [`host/disk/library.ts`](packages/agent-note/src/host/disk/library.ts) |
 | 页面和 dsh 之间的接口 | 各插件 | 编辑器 [`host.ts`](packages/md-editor/src/host.ts)，批注 [`host/route.ts`](packages/md-comments/src/host/route.ts)，笔记 [`host/route.ts`](packages/agent-note/src/host/route.ts) |
 | 笔记列表的数据和搜索 | 笔记 | [`client/library.ts`](packages/agent-note/src/client/library.ts) |
 | agent 挪走笔记时，页面怎么跟过去 | 笔记 | [`client/moves.ts`](packages/agent-note/src/client/moves.ts) |
 | 对话框的位置和拖动 | 笔记 | [`client/quick-chat/place.ts`](packages/agent-note/src/client/quick-chat/place.ts)、[`Movable.tsx`](packages/agent-note/src/client/quick-chat/Movable.tsx) |
-| 回答里的文件名换成标题 | 笔记 | [`client/quick-chat/titles.ts`](packages/agent-note/src/client/quick-chat/titles.ts) |
+| 让对话框开在别的东西上，要给它什么 | 笔记 | [`client/quick-chat/subject.ts`](packages/agent-note/src/client/quick-chat/subject.ts)；笔记是怎么给的，见 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
+| 回答里的文件名换成标题 | 笔记 | [`client/in-conversations/titles.ts`](packages/agent-note/src/client/in-conversations/titles.ts) |
 | 会话里的笔记工具卡片 | 笔记 | [`client/in-conversations/ToolCards.tsx`](packages/agent-note/src/client/in-conversations/ToolCards.tsx) |
-| 页面上的文字 | 各插件 | `client/locales.ts`；对话框和会话里的在 [`client/talk-locales.ts`](packages/agent-note/src/client/talk-locales.ts)，批注卡片的在 [`shared-with-plugins/client/words.ts`](packages/md-comments/src/shared-with-plugins/client/words.ts) |
+| 页面上的文字 | 各插件 | `client/locales.ts`；对话框自己的在 [`client/quick-chat/words.ts`](packages/agent-note/src/client/quick-chat/words.ts)，发送失败的在 [`client/sending/words.ts`](packages/agent-note/src/client/sending/words.ts)，会话里和笔记有关的在 [`client/talk-locales.ts`](packages/agent-note/src/client/talk-locales.ts)，批注卡片的在 [`shared-with-plugins/client/words.ts`](packages/md-comments/src/shared-with-plugins/client/words.ts) |
 
 ## 开发
 

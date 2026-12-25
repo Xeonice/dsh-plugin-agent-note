@@ -1,21 +1,24 @@
 /** What the message box says an agent is doing, or has said last. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lastWords, type LastWords } from './last-words.ts'
+import { linesOf } from '../../../../md-comments/src/shared-with-plugins/both/lines.ts'
+import { lastWords, type LastWords, type Reading } from './last-words.ts'
 
 type Chat = Parameters<typeof lastWords>[0]
 const user = { kind: 'user' }
 const said = (text: string, more: object = {}): object => ({ kind: 'assistant', blocks: [{ kind: 'reasoning', text: 'hm' }, { kind: 'text', text }], ...more })
 const call = (name: string, subCalls: object[] = []): { name: string; subCalls: object[] } => ({ name, subCalls })
 const result = (name: string, subCalls: object[] = []): object => ({ kind: 'tool-result', ...call(name, subCalls) })
+/** Says something about the calls of one plugin only. */
+const reading: Reading = { plain: markdown => linesOf(markdown).join(' '), doing: ({ name }) => name.startsWith('note_') ? name : undefined }
 /** @param end - how the last turn has ended, if it has. */
 const words = (nodes: object[], isRunning = false, { partial, running = [], end }: { partial?: string; running?: object[]; end?: string } = {}): LastWords => lastWords({
   legacy: { nodes, partial: partial === undefined ? null : said(partial), runningCalls: running },
   // Older turns are read later, and come behind the last one in the map.
   timeline: { turnOrder: [1, 2], turns: new Map([[2, end === undefined ? {} : { end: { data: { reason: { kind: end } } } }], [1, { end: { data: { reason: { kind: 'aborted' } } } }]]) },
-} as unknown as Chat, isRunning)
-/** Name of the call that is shown instead of a text. */
-const doing = (...given: Parameters<typeof words>): string | undefined => words(...given).call?.name
+} as unknown as Chat, isRunning, reading)
+/** What is said of a call instead of a text. */
+const doing = (...given: Parameters<typeof words>): string | undefined => words(...given).doing
 
 test('of a conversation, the last answer is shown, as text and without marks', () => {
   assert.deepEqual(words([user, said('Old'), user, said('Looking.'), result('read'), said('## Done\n\n**Two** things:\n\n- `a`\n- b')]), { text: 'Done Two things: a b' })
@@ -56,7 +59,7 @@ test('an answer that has not come to its end says so', () => {
 
 test('an answer is read the way the box wants it, also while it is written', () => {
   const chat = (partial: object | null): Chat => ({ legacy: { nodes: [user, said('**Two** things'), said('')], partial, runningCalls: [] }, timeline: { turnOrder: [], turns: new Map() } }) as unknown as Chat
-  const shout = (markdown: string): string => markdown.toUpperCase()
+  const shout: Reading = { ...reading, plain: markdown => markdown.toUpperCase() }
   assert.deepEqual(lastWords(chat(null), false, shout), { text: '**TWO** THINGS' })
   assert.deepEqual(lastWords(chat(said('and')), true, shout), { text: 'AND' })
 })

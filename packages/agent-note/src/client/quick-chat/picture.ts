@@ -1,21 +1,13 @@
-/** Pictures that go with a message. */
+/** Reads the pictures the user adds. */
+import type { Picture } from '../sending/conversations.ts'
 
-/** What dsh takes in one. */
-const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
-type PictureType = typeof TYPES[number]
-
-export interface Picture {
-  readonly id: string
-  readonly name: string
-  readonly mediaType: PictureType
-  /** Base64. */
-  readonly data: string
-}
+/** What dsh takes in a message. */
+const TYPES: readonly Picture['mediaType'][] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 /** For the browser, to offer these only. */
 export const PICTURES = TYPES.join(',')
 
-const isType = (type: string): type is PictureType => (TYPES as readonly string[]).includes(type)
+const isType = (type: string): type is Picture['mediaType'] => (TYPES as readonly string[]).includes(type)
 
 let count = 0
 /** @returns undefined for a file that is no such picture. */
@@ -34,3 +26,9 @@ export async function pictureOf(file: File): Promise<Picture | undefined> {
 
 /** Where the browser loads one from. */
 export const addressOf = ({ mediaType, data }: Picture): string => `data:${mediaType};base64,${data}`
+
+/** Pictures on the clipboard, unless they only show what is there as text too, as Word and Excel do it. */
+export function pastedPictures(data: Pick<DataTransfer, 'files' | 'getData'>): readonly File[] {
+  if (data.getData('text/html') !== '' && data.getData('text/plain').trim() !== '') return []
+  return [...data.files].filter(file => file.type.startsWith('image/'))
+}

@@ -1,23 +1,9 @@
 /** What the user has begun to write and not finished. Pages come and go meanwhile. */
 import type { Anchor } from 'dsh-plugin-md-editor/client'
+import { recall, remember } from './stored.ts'
 
 /** The comment the user is about to make: on a passage, or on the whole file. */
 export interface Draft { readonly passage?: Anchor }
-
-/** @returns what this browser tab still has after a reload. */
-export function recall<T>(key: string): readonly [string, T][] {
-  try {
-    return 'sessionStorage' in globalThis ? [...JSON.parse(sessionStorage.getItem(key) ?? '[]') as [string, T][]] : []
-  } catch {
-    // Whatever is there was not written by this.
-    return []
-  }
-}
-
-export function remember(key: string, kept: ReadonlyMap<string, unknown>): void {
-  // Without room for it, it is still there until the page is reloaded.
-  try { sessionStorage.setItem(key, JSON.stringify([...kept])) } catch {}
-}
 
 /** What the user has asked for and has got by now. */
 const got = new WeakSet<object>()

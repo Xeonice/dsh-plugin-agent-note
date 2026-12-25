@@ -9,6 +9,7 @@ import { Conversation, HeldConversation, type ConversationInjected, type HeldInj
 import type { NoteApi } from './api.ts'
 import type { Library } from './library.ts'
 import { NOTE_TOOLS } from './in-conversations/note-call.ts'
+import { readingFrom } from './in-conversations/reading.ts'
 import { NoteName, type NoteNameInjected } from './in-conversations/NoteName.tsx'
 import { SaveAnswer, SavedAnswers, type SaveAnswerInjected } from './in-conversations/SaveAnswer.tsx'
 import { SentComments, type SentCommentsInjected } from './in-conversations/SentComments.tsx'
@@ -58,6 +59,7 @@ export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptio
     }, HeldConversation), 'agent-note: conversation over a note')
     // How a turn went wrong is dsh's own copy.
     const say = ctx.locale.bind('chat')
+    const reading = readingFrom(library, ctx.locale.bind(NS))
     const reasons: Partial<Record<string, () => string>> = {
       AUTH: () => say('message.failure.auth'), QUOTA: () => say('message.failure.quota'), ACCOUNT_QUOTA: () => say('message.failure.quota'),
       ACCOUNT_SIGNED_OUT: () => say('message.failure.accountSignedOut'), ACCOUNT_SIGN_IN_REQUIRED: () => say('message.failure.accountSignInRequired'),
@@ -66,7 +68,7 @@ export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptio
     ctx.slots.inject('agent-note.conversation', () => ctx.slots.register({
       name: 'agent-note.conversation',
       locale: NS,
-      inject: (): ConversationInjected => ({ reasonOf: code => reasons[code]?.(), hooks: { library } }),
+      inject: (): ConversationInjected => ({ reasonOf: code => reasons[code]?.(), hooks: { reading } }),
     }, Conversation))
   })
 

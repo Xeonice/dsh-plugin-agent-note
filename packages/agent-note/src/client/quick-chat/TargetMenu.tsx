@@ -2,26 +2,25 @@
 import { useState, useSyncExternalStore } from 'react'
 import { IconChevronDownOutlineRegular, IconPlusOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
-import type { Translate } from '../locales.ts'
-import { conversationsOf, rootOf, workspaceFor, type Talk, type Target } from '../sending/conversations.ts'
+import type { ChatTranslate } from './words.ts'
+import { conversationsOf, workspaceFor, type Talk, type Target } from '../sending/conversations.ts'
 
 /** The user has more conversations than anyone would look through here. */
 const MOST_RECENT = 10
 
-export function TargetMenu({ talk, path, target, disabled, onPick, t }: {
+export function TargetMenu({ talk, root, target, disabled, onPick, t }: {
   talk: Talk
-  /** Of the note. */
-  path: string
+  /** Directory of the workspace that comes first. */
+  root: string | undefined
   target: Target
   /** While a message is on its way there. */
   disabled: boolean
   onPick: (target: Target) => void
-  t: Translate
+  t: ChatTranslate
 }) {
   const [open, setOpen] = useState(false)
   const sessions = useSyncExternalStore(talk.sessions.subscribe, talk.sessions.getSnapshot)
   const workspaces = useSyncExternalStore(talk.workspaces.subscribe, talk.workspaces.getSnapshot)
-  const root = rootOf(path)
   const home = workspaceFor(root, sessions, workspaces)
   const nameOf = (id: string | undefined): string => {
     const workspace = workspaces.items.find(({ workspaceId }) => workspaceId === id)

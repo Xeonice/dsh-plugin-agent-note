@@ -5,7 +5,7 @@ import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { titleIn } from '../begun.ts'
 import type { Library } from '../library.ts'
-import { BesideNote } from './ToolCards.tsx'
+import { OPENS_ITSELF, Over } from '../quick-chat/over.ts'
 
 /** Read the library when a note is not in it: the page may not have done so yet, or not since the note is there. */
 export function useMissing(title: string | undefined, refresh: Library['refresh']): void {
@@ -22,13 +22,13 @@ export function NoteName({ node: { data: { path, gap } }, interactive, useLibrar
   const title = useLibrary(titleIn(path))
   useMissing(title, refresh)
   const open = openNote()
-  const isBeside = useContext(BesideNote) === path
+  const isBeside = useContext(Over) === path
   // Over the note, every message starts with it.
   if (isBeside && gap !== undefined) return undefined
   return (
     <>
       {/* Tells it from dsh's own, which show files where there is no room for that over a note. */}
-      <span data-agent-note-name="">
+      <span {...{ [OPENS_ITSELF]: '' }}>
         <ReferenceChip
           appearance="file"
           label={title === undefined ? path.split(/[\\/]/).at(-1)! : title || t('chat.untitled')}

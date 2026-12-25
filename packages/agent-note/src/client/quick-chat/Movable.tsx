@@ -1,7 +1,8 @@
-/** The room over a note in which the user can move the message box about. */
+/** The room in which the user can move the box about, and what has to come out from behind it. */
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import type { Translate } from '../locales.ts'
 import { HOME, ROOM_FOR_LINE, ROOM_FOR_TITLE, place, placeAt, restOf, type Place } from './place.ts'
+import type { FindUnderneath } from './subject.ts'
+import type { ChatTranslate } from './words.ts'
 
 /** A hand is not that steady. Less is no move. */
 const LEAST_MOVE = 4
@@ -31,35 +32,7 @@ interface Hold {
   at?: Place
 }
 
-const textIn = (note: Element): HTMLElement | null => note.querySelector<HTMLElement>('.md-editor-text')
-
-/**
- * Have a passage of a note scrolled to where the box is not over it.
- * @param box - undefined when there is none over this note.
- * @param passage - what is drawn of it.
- * @param scroll - brings the passage to the middle of what the text says is free.
- */
-export function clearOf(box: Element | null | undefined, passage: Element | undefined, scroll: () => void): void {
-  const note = box?.closest('.agent-note-text')
-  const text = note && textIn(note)
-  if (!box || !text) { scroll(); return }
-  const [over, whole, at] = [box.getBoundingClientRect(), text.getBoundingClientRect(), passage?.getBoundingClientRect()]
-  const sides = [{ from: whole.top, to: over.top }, { from: over.bottom, to: whole.bottom }].sort((one, other) => other.to - other.from - one.to + one.from)
-  // The text goes no further than to its ends.
-  const fits = ({ from, to }: { from: number; to: number }): boolean => {
-    if (at === undefined) return true
-    const wanted = (at.top + at.bottom - from - to) / 2
-    const by = Math.min(Math.max(wanted, -text.scrollTop), text.scrollHeight - text.clientHeight - text.scrollTop)
-    return at.top - by >= from && at.bottom - by <= to
-  }
-  const { from, to } = sides.find(fits) ?? sides[0]!
-  // For this only: the user can still write on both sides of the box, and the text is not to go away from there.
-  text.style.scrollPadding = `${from - whole.top}px 0 ${whole.bottom - to}px`
-  scroll()
-  text.style.scrollPadding = ''
-}
-
-export function Movable({ box, children }: { box: RefObject<HTMLElement | null>; children: ReactNode }) {
+export function Movable({ box, findUnderneath, children }: { box: RefObject<HTMLElement | null>; findUnderneath: FindUnderneath; children: ReactNode }) {
   const kept = useSyncExternalStore(place.subscribe, place.getSnapshot)
   /** Where it is while the user moves it. */
   const [at, setAt] = useState<Place>()
@@ -69,13 +42,14 @@ export function Movable({ box, children }: { box: RefObject<HTMLElement | null>;
   /** Whether the box was moved by what it was held by last. */
   const hasMoved = useRef(false)
 
-  // The first and the last line of the note can be scrolled to where they are not behind the box, and what the user does
-  // in the text is not done behind it.
+  // The first and the last line of what is under the box can be scrolled to where they are not behind it, and what the user
+  // does there is not done behind it either.
   useLayoutEffect(() => {
     const [over, inside] = [room.current, box.current]
-    const note = over?.parentElement
-    const text = note && textIn(note)
-    if (over === null || inside === null || !note || !text) return
+    const frame = over?.parentElement
+    const under = frame ? findUnderneath(frame) : undefined
+    if (over === null || inside === null || !frame || under === undefined) return
+    const { scroller, contentTop } = under
     // Until the user goes on with something, the box is still about to be there, with all that belongs in it.
     let isPut = true
     const look = (): void => {
@@ -85,21 +59,18 @@ export function Movable({ box, children }: { box: RefObject<HTMLElement | null>;
       const below = over.clientHeight - top - height
       // An open box can take nearly all there is. Then the text goes on where there is more left of it.
       const isLow = below < ROOM_FOR_LINE && top >= below
-      const under = inside.getBoundingClientRect().bottom - text.getBoundingClientRect().top
+      const behind = inside.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
       const now = {
         box: isLow ? height + below : 0,
-        over: !isLow && top < ROOM_AT_TOP ? under : 0,
+        over: !isLow && top < ROOM_AT_TOP ? behind : 0,
         end: isLow ? height + below + 56 : Math.min(Math.max(below - ROOM_FOR_LINE, 0), 80),
-        start: !isLow && top < ROOM_FOR_TITLE ? under + 16 : 0,
+        start: !isLow && top < ROOM_FOR_TITLE ? behind + 16 : 0,
       }
-      // What is drawn between the blocks can be out of sight.
-      const first = text.querySelector('.tiptap > :not(.ProseMirror-widget)')
-      const placeNow = (): number => first?.getBoundingClientRect().top ?? 0
-      const [before, isAtStart] = [placeNow(), text.scrollTop === 0]
-      for (const [name, value] of Object.entries(now)) note.style.setProperty(`--agent-note-${name}`, `${value}px`)
-      const by = placeNow() - before
+      const [before, isAtStart] = [contentTop(), scroller.scrollTop === 0]
+      for (const [name, value] of Object.entries(now)) frame.style.setProperty(`--agent-note-${name}`, `${value}px`)
+      const by = contentTop() - before
       // The text stays where it is, whatever the box does. Only when it is put over the beginning, that comes out from behind it.
-      if (by !== 0 && !(isPut && isAtStart)) text.scrollTop += by
+      if (by !== 0 && !(isPut && isAtStart)) scroller.scrollTop += by
     }
     const goOn = (): void => { isPut = false }
     for (const deed of DEEDS) window.addEventListener(deed, goOn, true)
@@ -112,10 +83,10 @@ export function Movable({ box, children }: { box: RefObject<HTMLElement | null>;
       observer.disconnect()
       for (const deed of DEEDS) window.removeEventListener(deed, goOn, true)
     }
-  }, [box, kept])
+  }, [box, findUnderneath, kept])
   useLayoutEffect(() => {
-    const note = room.current?.parentElement
-    return () => { for (const name of ['box', 'over', 'end', 'start']) note?.style.removeProperty(`--agent-note-${name}`) }
+    const frame = room.current?.parentElement
+    return () => { for (const name of ['box', 'over', 'end', 'start']) frame?.style.removeProperty(`--agent-note-${name}`) }
   }, [])
 
   const isHandle = (target: EventTarget): target is Element =>
@@ -171,7 +142,7 @@ export function Movable({ box, children }: { box: RefObject<HTMLElement | null>;
 }
 
 /** Shows that the box can be moved, and moves it for those who do not drag. */
-export function Grip({ box, t }: { box: RefObject<HTMLElement | null>; t: Translate }) {
+export function Grip({ box, t }: { box: RefObject<HTMLElement | null>; t: ChatTranslate }) {
   const onKeyDown = (event: KeyboardEvent): void => {
     const direction = DIRECTIONS[event.key]
     const [inside, room] = [box.current, box.current?.parentElement]

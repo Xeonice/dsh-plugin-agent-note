@@ -4,8 +4,9 @@ import { test } from 'node:test'
 import { going, listOf, row } from '../../test-setup/lists.ts'
 import { OpenDocuments } from '../../../md-editor/src/client/open-file/document.ts'
 import type { Moved } from '../both/contract.ts'
-import { begun, drafts, dropBegun, keep, whereIn, type PlaceOf } from './begun.ts'
+import { begun, drafts, dropBegun, keep, whereIn } from './begun.ts'
 import { takeAlong } from './moves.ts'
+import type { PlaceOf } from './sending/by-subject.ts'
 
 test('what is typed and begun goes along with a note, but typing not to the trash', async () => {
   const files = new Map([['/lib/a.md', '# A'], ['/lib/b.md', '# B']])

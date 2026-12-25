@@ -4,8 +4,10 @@ import { test } from 'node:test'
 import { going, listOf, row } from '../../test-setup/lists.ts'
 import type { Anchor } from '../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import { MINE, type NoteRow } from '../both/contract.ts'
-import { ByNote, begun, drafts, dropBegun, enclosed, fieldOf, isBegun, keep, moveBegun, moveKeys, quoteOf, titleIn, unwritten, whereIn } from './begun.ts'
-import type { Picture } from './quick-chat/picture.ts'
+import { begun, drafts, dropBegun, fieldOf, isBegun, keep, moveBegun, pictures, titleIn, unwritten, whereIn } from './begun.ts'
+import { enclosed, quoteOf } from './note-to-agent/enclosed.ts'
+import { BySubject, moveKeys } from './sending/by-subject.ts'
+import type { Picture } from './sending/conversations.ts'
 
 const passage: Anchor = { exact: 'x', prefix: '', suffix: '', at: 0 }
 
@@ -37,7 +39,7 @@ test('what goes with the next message is kept for each note, and goes along with
   assert.notEqual(quote.id, other.id)
   enclosed.change('/notes/Work/a.md', { quotes: [quote] })
   enclosed.change('/notes/Work/a.md', { without: ['c1'] })
-  assert.deepEqual(enclosed.of('/notes/Work/a.md'), { quotes: [quote], pictures: [], without: ['c1'] })
+  assert.deepEqual(enclosed.of('/notes/Work/a.md'), { quotes: [quote], without: ['c1'] })
   enclosed.move(going('/notes/Work', '/notes/Done'))
   assert.deepEqual([enclosed.of('/notes/Work/a.md').quotes, enclosed.of('/notes/Done/a.md').quotes], [[], [quote]])
   enclosed.put('/notes/Done/a.md', undefined)
@@ -48,14 +50,18 @@ test('what goes with the next message is kept for each note, and goes along with
 test('of what goes with a message, only what was added after that is left', () => {
   const [sent, later] = [quoteOf({ exact: 'one', prefix: '', suffix: '', at: 0 }), quoteOf({ exact: 'two', prefix: '', suffix: '', at: 5 })]
   const picture = (id: string): Picture => ({ id, name: `${id}.png`, mediaType: 'image/png', data: '' })
-  enclosed.put('/a.md', { quotes: [sent], pictures: [picture('p')], without: ['c'] })
-  const message = enclosed.of('/a.md')
+  enclosed.put('/a.md', { quotes: [sent], without: ['c'] })
+  pictures.add('/a.md', [picture('p')])
+  const [asked, added] = [enclosed.of('/a.md').quotes, pictures.of('/a.md')]
   // Its passage is found again while the message is on its way, which makes another object of it.
-  enclosed.change('/a.md', { quotes: [{ ...sent }, later], pictures: [...message.pictures, picture('q')] })
-  enclosed.sent('/a.md', message)
-  assert.deepEqual(enclosed.of('/a.md'), { quotes: [later], pictures: [picture('q')], without: [] })
-  enclosed.sent('/a.md', enclosed.of('/a.md'))
-  assert.equal(enclosed.getSnapshot().size, 0)
+  enclosed.change('/a.md', { quotes: [{ ...sent }, later] })
+  pictures.add('/a.md', [picture('q')])
+  enclosed.sent('/a.md', asked)
+  pictures.takeOut('/a.md', added)
+  assert.deepEqual([enclosed.of('/a.md'), pictures.of('/a.md')], [{ quotes: [later], without: [] }, [picture('q')]])
+  enclosed.sent('/a.md', enclosed.of('/a.md').quotes)
+  pictures.takeOut('/a.md', pictures.of('/a.md'))
+  assert.deepEqual([enclosed.getSnapshot().size, pictures.getSnapshot().size], [0, 0])
 })
 
 test('what the user has begun is found again wherever its note went, and forgotten with it', () => {
@@ -66,14 +72,20 @@ test('what the user has begun is found again wherever its note went, and forgott
   keep('/lib/a.md', 'say')
   keep(fieldOf('/lib/a.md', 'c1', 'reply'), 'yes')
   drafts.set('/lib/a.md', {})
+  const picture: Picture = { id: 'p', name: 'p.png', mediaType: 'image/png', data: '' }
+  pictures.add('/lib/a.md', [picture])
   moveBegun(path => whereIn({ moved }, path))
   assert.deepEqual([isBegun('/lib/a.md'), isBegun('/lib/Done/a.md'), begun.get('/lib/Done/a.md'), drafts.has('/lib/Done/a.md')], [false, true, 'say', true])
+  assert.deepEqual([pictures.of('/lib/a.md'), pictures.of('/lib/Done/a.md')], [[], [picture]])
   unwritten.put('/lib/Done/a.md', row('/lib/Done/a.md'))
   dropBegun('/lib/Done/a.md')
   assert.deepEqual([isBegun('/lib/Done/a.md'), drafts.has('/lib/Done/a.md'), unwritten.getSnapshot().size], [false, false, 0])
-  enclosed.change('/lib/new.md', { pictures: [{ id: 'p', name: 'p.png', mediaType: 'image/png', data: '' }] })
-  assert.equal(isBegun('/lib/new.md'), true)
+  // Also when there is nothing else beside it.
+  pictures.add('/lib/b.md', [picture])
+  moveBegun(going('/lib/b.md', '/lib/new.md'))
+  assert.deepEqual([isBegun('/lib/b.md'), isBegun('/lib/new.md')], [false, true])
   dropBegun('/lib/new.md')
+  assert.equal(isBegun('/lib/new.md'), false)
 })
 
 test('what is begun beside a note is not written over by what comes there with another one', () => {
@@ -114,12 +126,12 @@ test('a new note without text goes along with its folder', () => {
 test('what is kept by note is there after a reload when it has a name, and nothing breaks without', () => {
   const stored = new Map<string, string>([['broken', '{"a":1}'], ['cut', '[["a",']])
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
-  const kept = new ByNote<string[]>('kept')
+  const kept = new BySubject<string[]>('kept')
   kept.put('/lib/Work/a.md', ['s'])
   kept.move(going('/lib/Work', '/lib/Done'))
-  assert.deepEqual([...new ByNote<string[]>('kept').getSnapshot()], [['/lib/Done/a.md', ['s']]])
+  assert.deepEqual([...new BySubject<string[]>('kept').getSnapshot()], [['/lib/Done/a.md', ['s']]])
   kept.put('/lib/Done/a.md', undefined)
-  for (const key of ['kept', 'broken', 'cut', undefined]) assert.equal(new ByNote(key).getSnapshot().size, 0)
+  for (const key of ['kept', 'broken', 'cut', undefined]) assert.equal(new BySubject(key).getSnapshot().size, 0)
   Reflect.deleteProperty(globalThis, 'sessionStorage')
 })
 

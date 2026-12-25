@@ -5,7 +5,7 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/c
 import { SentChip } from '../../../../md-comments/src/shared-with-plugins/client/SentChip.tsx'
 import { titleIn } from '../begun.ts'
 import { useMissing, type NoteNameInjected } from './NoteName.tsx'
-import { BesideNote } from './ToolCards.tsx'
+import { Over } from '../quick-chat/over.ts'
 
 export type SentCommentsInjected = Omit<NoteNameInjected, 'openNote'>
 type SentCommentsProps = UserTextNodeProps<'agentNote'> & InjectFace<SentCommentsInjected> & PropsLocale<'agentNote'>
@@ -15,7 +15,7 @@ export function SentComments(props: SentCommentsProps) {
 }
 
 function Comments({ node: { data: { path, comments, isAlone } }, interactive, useLibrary, refresh, t }: SentCommentsProps) {
-  const isBeside = useContext(BesideNote) === path
+  const isBeside = useContext(Over) === path
   const title = useLibrary(titleIn(path))
   useMissing(isBeside ? '' : title, refresh)
   return (
