@@ -1,5 +1,5 @@
 /** Where the user has put the message box over their notes. */
-import { Store } from './library.ts'
+import { Store } from '../../packages/md-comments/src/client/store.ts'
 
 /** As shares of the room there is, which is not always the same. */
 export interface Place {

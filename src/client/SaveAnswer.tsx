@@ -7,7 +7,7 @@ import { ApiError, Glyph } from 'dsh-plugin-md-editor/client'
 import { newNotePath } from '../shared.ts'
 import type { NoteApi } from './io.ts'
 import { noteIo } from './io.ts'
-import { Store } from './library.ts'
+import { Store } from '../../packages/md-comments/src/client/store.ts'
 import { talkFailure } from './talk-failure.ts'
 import { BesideNote } from './ToolCards.tsx'
 

@@ -74,7 +74,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts packages/md-editor/test/*.test.ts",
+    "test": "node --test test/*.test.ts packages/*/test/*.test.ts",
     "prepare": "node scripts/build.mjs"
   },
   "dependencies": {

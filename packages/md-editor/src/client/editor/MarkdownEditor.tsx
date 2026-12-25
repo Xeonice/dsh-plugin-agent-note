@@ -1,5 +1,5 @@
 /** The one editing surface: a Markdown document shown formatted while it is edited, with a toolbar above it. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Placeholder } from '@tiptap/extensions'
 import { Fragment, Slice, type Node, type Schema } from '@tiptap/pm/model'
@@ -24,6 +24,8 @@ import { slashMenu } from './SlashMenu.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { dispatchTheirs } from './undo.ts'
 
+const subscribeNothing = () => (): void => {}
+
 export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pictures, remarks: given, scrollRef, onChange, onSave, t }: {
   /** What the document says now. Text this editor did not write itself is loaded into it. */
   text: string
@@ -42,6 +44,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
   /** The document that what is not edited is written like, others that its user can get back to, and the text it all stands for. */
   const loaded = useRef<{ readonly editor: Editor; markdown: MarkdownDoc; others: readonly MarkdownDoc[]; text: string }>(undefined)
   const [remarks] = useState(given)
+  const actions = useSyncExternalStore(remarks?.subscribe ?? subscribeNothing, () => remarks?.offered())
   const chooser = useRef<HTMLInputElement>(null)
   const [failure, setFailure] = useState<{ readonly text: string; readonly id: number }>()
   const place = (files: readonly File[], at: number | 'selection'): void => {
@@ -183,7 +186,7 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     <>
       {!readOnly && <Toolbar editor={editor} onPicture={choosePictures} t={t} />}
       <EditorContent className="md-editor-text" editor={editor} {...scrollRef && { innerRef: scrollRef }} />
-      {!readOnly && remarks !== undefined && remarks.actions.length > 0 && <SelectionBar editor={editor} actions={remarks.actions} label={t('selection.label')} />}
+      {!readOnly && actions !== undefined && actions.length > 0 && <SelectionBar editor={editor} actions={actions} label={t('selection.label')} />}
       <Grammars editor={editor} />
       <input
         ref={chooser}

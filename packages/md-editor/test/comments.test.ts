@@ -578,6 +578,106 @@ test('where others moved the text from is not where an undo brings it back', () 
   assert.match(now().新!, /^\(/)
 })
 
+const PLAN = `## 步骤
+
+两套队列并行跑两周，对比数量。
+
+先切账单任务，它最容易重放。看板再留两周。
+`
+
+test('a comment on words that others have replaced is on what they wrote', () => {
+  const { editor, now, theirs } = opened(PLAN, '跑两周，对比', '先切账单任务')
+  theirs('两套队列并行跑两周，对比数量。', '两套队列并行跑满一个账期，再核对金额。')
+  theirs('先切账单任务，它最容易重放。', '邮件任务最先切，量最小。')
+  // All that was written in one go is one piece.
+  assert.deepEqual(now(), { '跑两周，对比': '~跑满一个账期，再核对金额', 先切账单任务: '~邮件任务最先切，量最小' })
+  // What is kept of it from here on says what it was, too.
+  assert.deepEqual(outdatedComments(editor.state).map(({ anchor }) => [anchor.exact, anchor.original]), [['跑满一个账期，再核对金额', '跑两周，对比'], ['邮件任务最先切，量最小', '先切账单任务']])
+  theirs('跑满一个账期，再核对金额', '跑两周，对比数量')
+  assert.equal(now()['跑两周，对比'], '跑两周，对比')
+})
+
+test('a word that is replaced in one place and still said in another is followed where it was', () => {
+  const { now, theirs } = opened(PLAN, '两周')
+  theirs('两套队列并行跑两周，对比数量。', '两套队列并行跑满一个账期，对比数量。')
+  assert.deepEqual(now(), { 两周: '~满一个账期' })
+})
+
+test('a comment on a line that others have moved does not go to the line that is there now', () => {
+  const { now, show } = opened('- 接口：待定\n- 文档：待定\n\n以后再看。待定\n', '待定')
+  show('- 命令行：完成\n- 文档：待定\n\n以后再看。待定\n\n- 接口：待定\n')
+  assert.doesNotMatch(now().待定!, /完成/)
+})
+
+test('a comment does not go to another kind of block, nor to where nothing is left', () => {
+  const { now, theirs } = opened(PLAN, '并行跑两周', '最容易重放')
+  theirs('两套队列并行跑两周，对比数量。', '- 先停旧队列\n- 再开新队列')
+  theirs('先切账单任务，它最容易重放。看板再留两周。', '')
+  assert.deepEqual(now(), { 并行跑两周: '(lost)', 最容易重放: '(lost)' })
+})
+
+test('a comment on two words does not go to all of a text that others have written anew', () => {
+  const { now, show } = opened('We move the billing jobs first.\n\nThe dashboards stay for two weeks.\n\n- Tell support\n\n## Risks\n\nSome customers may see duplicate mails.\n', 'billing jobs', 'duplicate mails')
+  show('先切账单任务，它最容易重放。\n\n看板再保留两周。\n\n- 通知客服\n\n## 风险\n\n部分客户会收到重复的邮件。\n')
+  assert.deepEqual(now(), { 'billing jobs': '(lost)', 'duplicate mails': '(lost)' })
+  const { now: after, show: write } = opened(PLAN, '并行跑两周')
+  write(PLAN.replace('两套队列并行跑两周，对比数量。', 'Run both of them.\n\n- until the month ends\n\nThen compare.'))
+  assert.deepEqual(after(), { 并行跑两周: '(lost)' })
+})
+
+test('text that others move by way of something else is found where it is in the end', () => {
+  const { now, theirs } = opened(PLAN, '账单任务')
+  theirs('先切账单任务，它最容易重放。看板再留两周。', '（这一段移到附录。）')
+  assert.deepEqual(now(), { 账单任务: '~（这一段移到附录。）' })
+  theirs(/$/, '\n## 附录\n\n先切账单任务，它最容易重放。看板再留两周。\n')
+  assert.deepEqual(now(), { 账单任务: '账单任务' })
+
+  const { now: swapped, theirs: write } = opened('- Write the tests\n- Publish the package\n- Tell the others\n', 'Write the tests', 'Publish the package')
+  write('Write the tests', 'TMP')
+  write('Publish the package', 'Write the tests')
+  write('TMP', 'Publish the package')
+  assert.deepEqual(swapped(), { 'Write the tests': 'Write the tests', 'Publish the package': 'Publish the package' })
+})
+
+test('words of a short line are followed also when other lines have them', () => {
+  for (const [text, on, from, to, expected] of [
+    ['| 谁 | 做什么 |\n| --- | --- |\n| 小王 | 接口 |\n| 小李 | 文档 |\n| 小王 | 测试 |\n', '小王', '小王', 'Anna', '~Anna'],
+    ['- 灰度\n- 全量\n\n灰度以后看一天的数据。\n', '灰度', '- 灰度', '- 内部试用', '~内部试用'],
+    ['## 风险\n\n最大的风险是丢消息。\n', '风险', '## 风险', '## 要当心的事', '~要当心的事'],
+  ] as const) {
+    const { now, theirs } = opened(text, on)
+    theirs(from, to)
+    assert.deepEqual(now(), { [on]: expected })
+  }
+})
+
+test('two pages with the same text agree on where a comment is', () => {
+  const pages = [opened(PLAN, '并行跑两周'), opened(PLAN, '并行跑两周')] as const
+  const [mine, other] = pages
+  mine.select('两周，对比')
+  mine.editor.view.dispatch(mine.editor.state.tr.insertText('一个月。对比'))
+  other.show(mine.text())
+  let writes = 0
+  // Each page writes down where it has the comment, and the other one hears of that.
+  for (let turn = 0; turn < 12; turn += 1) {
+    const renewed = outdatedComments(pages[turn % 2]!.editor.state)
+    if (renewed.length === 0) continue
+    writes += 1
+    for (const { editor } of pages) setComments(editor, kept(renewed))
+  }
+  assert.ok(writes <= 2, `${writes} writes`)
+  assert.deepEqual(mine.now(), other.now())
+})
+
+test('words that were replaced while the document was not open are followed when all around them is the same', () => {
+  const { all } = opened(PLAN, '两周')
+  for (const [instead, expected] of [['满一个账期', '~满一个账期'], ['', '(unsure)']] as const) {
+    const { editor, now } = opened(PLAN.replace('两周', instead))
+    setComments(editor, all)
+    assert.deepEqual(now(), { 两周: expected })
+  }
+})
+
 test('of equal lines that were the same as the one removed, none is sure', () => {
   const { editor, now, show } = opened('- 完成\n- 完成\n- 完成\n')
   setComments(editor, [{ id: 'c', anchor: anchorOf(editor.state.doc, { from: 9, to: 11 })! }])

@@ -1,7 +1,7 @@
 /**
  * Keeps comments with the text they are about while the document is edited. The user's own changes move them along, and
  * bring them back when undone. After someone else's changes they are looked for by their text, as an agent may have put
- * it elsewhere or in other words. A comment that has lost its place says so.
+ * it elsewhere or in other words, and then where its text was. A comment that has lost its place says so.
  *
  * Only the state of the editor holds any of this: the document, what is saved and what can be undone stay as they are.
  */
@@ -10,7 +10,7 @@ import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Selection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { isRevert } from './changes.ts'
+import { comparedWith, isRevert, type Original } from './changes.ts'
 import { FAR, Passages, isOverlapping, isSameText, type Anchor, type Found, type Range } from './passages.ts'
 
 export interface Comment {
@@ -74,7 +74,7 @@ export const comments: AnyExtension = Extension.create({
         if (!tr.docChanged && change === undefined) return was
         let marks = was.marks
         // Only what comes from elsewhere is kept out of the history.
-        if (tr.docChanged) marks = marks.map(mark => tr.getMeta('addToHistory') === false ? afterTheirs(mark, tr) : afterOwn(mark, tr))
+        if (tr.docChanged) marks = tr.getMeta('addToHistory') === false ? afterTheirs(marks, tr) : marks.map(mark => afterOwn(mark, tr))
         if (change !== undefined && 'comments' in change) marks = withComments(marks, change.comments, tr.doc)
         if (change !== undefined && 'places' in change) marks = marks.map(mark => withPlace(mark, change.places.get(mark.comment.id), tr.doc))
         const active = change !== undefined && 'active' in change ? change.active : was.active
@@ -106,6 +106,18 @@ export function findIn(doc: Node, anchor: Anchor): Found {
   if (found.state !== 'lost' || anchor.original === undefined) return found
   // Whether other text was like that is not known.
   return textOf(doc).find({ ...anchor, exact: anchor.original, alike: anchor.alike ?? 0 })
+}
+
+/**
+ * What is where the text of a comment was, in a document that has changed.
+ * @returns undefined when it was not in the original either. `isAlike` tells whether that may be the same in other words.
+ * A list in the place of a paragraph is not, nor is the whole of a new text in the place of two words.
+ */
+export function inPlaceOf(anchor: Anchor, original: Original, doc: Node): Range & { readonly isAlike: boolean } | undefined {
+  const was = findIn(original.doc, anchor)
+  if (!('from' in was)) return undefined
+  const place = original.placeOf(was)
+  return { ...place, isAlike: kindOf(original.doc, was) === kindOf(doc, place) && linesIn(doc, place) <= linesIn(original.doc, was) }
 }
 
 /** Set off the text of one comment from that of the others. */
@@ -171,14 +183,40 @@ function withComments(marks: readonly Mark[], comments: readonly Comment[], doc:
   return comments.map((comment) => {
     const mark = known.get(comment.id)
     if (mark !== undefined && isSameAnchor(mark.comment.anchor, comment.anchor)) return isSameComment(mark.comment, comment) ? mark : { ...mark, comment }
-    const found = findIn(doc, comment.anchor)
+    const found = placeFor(doc, comment.anchor)
     const isElsewhere = mark === undefined || !('from' in mark.placed) || 'from' in found && !isOverlapping(found, mark.placed)
-    // What is known from following every change is better than what a description that was just renewed says.
-    return isElsewhere ? { comment, placed: { id: comment.id, ...found }, past: undefined } : at({ ...mark, comment }, doc, mark.placed as PlacedComment & Range)
+    if (isElsewhere) return { comment, placed: { id: comment.id, ...found }, past: undefined }
+    // A description that fits to the letter was renewed where the same text is open as well: to insist on another range
+    // here would have the two renew it in turns for ever. Else, what is known from following every change is better.
+    const isExact = 'from' in found && new PlainText(doc, found).text === comment.anchor.exact
+    return at({ ...mark, comment }, doc, isExact ? found : mark.placed as PlacedComment & Range)
   })
 }
 
-/** A comment that has lost its text, now that someone else knows where it is. */
+/** Where a comment goes that nobody has followed until now. Its text may have been written anew while the document was not open. */
+function placeFor(doc: Node, anchor: Anchor): Found {
+  const found = findIn(doc, anchor)
+  const other = 'from' in found ? found : textOf(doc).replaced(anchor)
+  return 'from' in other ? other : found
+}
+
+/** What kind of block the first text in a range is in, and what kinds that is in. */
+function kindOf(doc: Node, { from, to }: Range): string | undefined {
+  let kind: string | undefined
+  doc.nodesBetween(from, to, (node, at) => {
+    if (kind === undefined && node.isTextblock) {
+      const $inside = doc.resolve(at + 1)
+      kind = Array.from({ length: $inside.depth + 1 }, (_, depth) => $inside.node(depth).type.name).join(' ')
+    }
+    return kind === undefined
+  })
+  return kind
+}
+
+/** How many lines with text there are in a range. */
+const linesIn = (doc: Node, range: Range): number => new PlainText(doc, range).text.split('\n').filter(line => LETTER.test(line)).length
+
+/** A comment that has lost its text, now that it is known where that was. */
 function withPlace(mark: Mark, range: Range | undefined, doc: Node): Mark {
   const letters = range && lettersIn(doc, range)
   return letters === undefined || 'from' in mark.placed ? mark : at(mark, doc, letters)
@@ -208,9 +246,46 @@ function afterOwn(mark: Mark, tr: Transaction): Mark {
 }
 
 /** Follow a change that someone else made. */
-function afterTheirs(mark: Mark, tr: Transaction): Mark {
+function afterTheirs(marks: readonly Mark[], tr: Transaction): Mark[] {
+  /** To compare the documents takes a while, and is only of use for text that is not to be found. */
+  let original: Original | undefined
+  return marks.map((mark) => {
+    const next = lookedFor(mark, tr)
+    if ('from' in next.placed || !('from' in mark.placed) || hasLinesOf(tr.doc, tr.before, mark.placed)) return next
+    const was = textOf(tr.before).describe(mark.placed)
+    const place = was && inPlaceOf(was, original ??= comparedWith(tr.before, tr.doc), tr.doc)
+    // Which of several texts that say the same was which is a guess here as well. Other words have come in its place.
+    const isOther = place?.isAlike === true && !isSameText(lettersIn(tr.doc, place)?.text ?? '', was!.exact)
+    return isOther ? withPlace(next, place, tr.doc) : next
+  })
+}
+
+/** The whole lines a range is in. */
+const linesAround = (doc: Node, { from, to }: Range): PlainText => new PlainText(doc, { from: doc.resolve(from).start(), to: doc.resolve(to).end() })
+
+/** Whether a document still has the whole lines a range is in. Then they may have been moved, and others came in their place. */
+function hasLinesOf(doc: Node, before: Node, range: Range): boolean {
+  const { text } = linesAround(before, range)
+  return textOf(doc).linesLike(text).length >= textOf(before).linesLike(text).length
+}
+
+/** The words a comment was on at first, when others bring back the whole line of them after it went to what stood in for that. */
+function backAgain({ placed, past }: Mark, tr: Transaction): Range | undefined {
+  const first = past?.words[0]
+  if (first === undefined || !('from' in placed) || placed.state !== 'changed') return undefined
+  const lines = linesAround(first.doc, first)
+  const [start, ...others] = textOf(tr.doc).linesLike(lines.text)
+  if (start === undefined || others.length > 0 || textOf(tr.before).linesLike(lines.text).length > 0) return undefined
+  const { from, to } = lines.offsetsOf(first)
+  return textOf(tr.doc).rangeOf({ from: start + from, to: start + to })
+}
+
+/** Look for the text of a comment after someone else's change. */
+function lookedFor(mark: Mark, tr: Transaction): Mark {
   const { comment } = mark
   const was = 'from' in mark.placed ? mark.placed : undefined
+  const back = backAgain(mark, tr)
+  if (back !== undefined) return at({ ...mark, past: undefined }, tr.doc, back)
   const range = was && follow(was, tr)
   if (range !== undefined && range.gap > FAR) return moved(mark, range, tr)
   const before = was && lettersIn(tr.before, was)
@@ -337,14 +412,12 @@ class PlainText {
     this.text = texts.join('\n')
   }
 
-  describe(range: Range): Anchor | undefined {
-    return this.#asPassages().describe({ from: this.#offsetOf(range.from), to: this.#offsetOf(range.to) })
-  }
+  describe(range: Range): Anchor | undefined { return this.#asPassages().describe(this.offsetsOf(range)) }
 
-  find(anchor: Anchor): Found {
-    const found = this.#asPassages().find(anchor)
-    return 'from' in found ? { ...found, ...this.rangeOf(found) } : found
-  }
+  find(anchor: Anchor): Found { return this.#placed(this.#asPassages().find(anchor)) }
+
+  /** What is in the place of text that is not found. */
+  replaced(anchor: Anchor): Found { return this.#placed(this.#asPassages().replaced(anchor)) }
 
   placesOf(text: string): Range[] {
     const places: Range[] = []
@@ -352,9 +425,24 @@ class PlainText {
     return places
   }
 
+  /** Where in the text these are whole lines. */
+  linesLike(lines: string): number[] {
+    const [text, wanted] = [`\n${this.text}\n`, `\n${lines}\n`]
+    const starts: number[] = []
+    for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) starts.push(at)
+    return starts
+  }
+
+  /** Where in the text a range of the document is. */
+  offsetsOf({ from, to }: Range): Range { return { from: this.#offsetOf(from), to: this.#offsetOf(to) } }
+
   /** The positions of a part of the text. It ends behind its last letter, not in the next line. */
   rangeOf({ from, to }: Range): Range {
     return { from: this.#positionOf(from), to: this.#positionOf(to - 1) + 1 }
+  }
+
+  #placed(found: Found): Found {
+    return 'from' in found ? { ...found, ...this.rangeOf(found) } : found
   }
 
   #asPassages(): Passages {

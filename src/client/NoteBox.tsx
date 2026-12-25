@@ -10,10 +10,11 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { pastedPictures, reasonText } from 'dsh-plugin-md-editor/client'
 import type { SentUpTo, Thread } from '../shared.ts'
+import { COMMENT } from '../../packages/md-comments/src/client/icons.tsx'
 import { cut } from '../summary.ts'
 import { begun, enclosed, keep, type Enclosed } from './begun.ts'
 import { useWaiting, type ConversationOver } from './Conversation.tsx'
-import { COMMENT, SEND } from './icons.tsx'
+import { SEND } from './icons.tsx'
 import type { Translate } from './locales.ts'
 import { lastOf, outboundFor } from './message.ts'
 import { Grip, Movable } from './Movable.tsx'
@@ -294,7 +295,7 @@ export function NoteBox({ talk, conversation, path, title: written, hasFile, ses
         {isInVain && (
           <p role="status">
             {t('send.noTools')}{' '}
-            <button type="button" className="agent-note-action" onClick={() => { pick({ workspace: workspaceFor(rootOf(path), sessions, workspaces) }) }}>{t('send.useNew')}</button>
+            <button type="button" className="md-comments-action" onClick={() => { pick({ workspace: workspaceFor(rootOf(path), sessions, workspaces) }) }}>{t('send.useNew')}</button>
           </p>
         )}
         {(going.length > 0 || quotes.length > 0 || pictures.length > 0) && (

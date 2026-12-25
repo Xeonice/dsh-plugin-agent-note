@@ -1,5 +1,9 @@
 /** Rules both halves agree on: where notes live, what they may be called, and what crosses the API. */
-import type { Anchor } from '../packages/md-editor/src/client/editor/passages.ts'
+import { OUTCOMES, type Thread, type ThreadChange } from '../packages/md-comments/src/threads.ts'
+
+export {
+  OUTCOMES, isGot, isUnanswered, isUnsent, isWaiting, isWithAgent, sentUpTo, type Message, type Outcome, type SentUpTo, type Thread, type ThreadChange,
+} from '../packages/md-comments/src/threads.ts'
 
 /** Agents keep their notes here, relative to the Session's workspace root. */
 export const NOTES_DIR = '.dsh/notes'
@@ -101,37 +105,6 @@ export interface MarginNow extends Margin {
   readonly version?: string
 }
 
-/** A comment on a note, and what was said about it since. */
-export interface Thread {
-  /** Short, as agents repeat it, and not used twice in a note. */
-  readonly id: string
-  /** Not set for a comment on the whole note. */
-  readonly passage?: Anchor
-  readonly messages: readonly Message[]
-  readonly resolved?: boolean
-  /**
-   * The conversation it was sent to last, with its first messages. The rest are still to be sent.
-   * `again`: nobody has answered what the user said last in them, and it is to be sent once more.
-   */
-  readonly sent?: { readonly session: string; readonly messages: number; readonly again?: boolean }
-}
-
-export interface Message {
-  readonly by: 'user' | 'agent'
-  /** Milliseconds since the epoch. */
-  readonly at: number
-  readonly text: string
-  /** Of an agent: the conversation it answers from. */
-  readonly session?: string
-  /** Of an agent: it did what the comment asks, it did not and says why, or it needs the user to decide. */
-  readonly outcome?: Outcome
-  /** Answers to a question that the user can pick. */
-  readonly options?: readonly string[]
-}
-
-export const OUTCOMES = ['changed', 'declined', 'question'] as const
-export type Outcome = typeof OUTCOMES[number]
-
 /** What is kept beside the result of a tool, for conversations to show. */
 export interface OnRecord {
   /** How many notes a list has. */
@@ -151,67 +124,16 @@ export const DEEDS = ['wrote', 'rewrote', 'edited', 'asked', 'moved', 'trashed',
 export type Deed = typeof DEEDS[number]
 
 /** What the user can do to the margin of a note. */
-/** The last message of a thread that was sent. */
-export interface SentUpTo {
-  readonly id: string
-  /** When the user wrote it. */
-  readonly at: number
-  /** Which one it was then. */
-  readonly index: number
-}
-
-export type MarginChange =
-  | { readonly kind: 'add'; readonly text: string; readonly passage?: Anchor }
-  | { readonly kind: 'reply'; readonly id: string; readonly text: string }
-  /** Say something else instead of a message that has not been sent. */
-  | { readonly kind: 'edit'; readonly id: string; readonly text: string }
-  | { readonly kind: 'resolve'; readonly id: string; readonly resolved: boolean }
-  | { readonly kind: 'delete'; readonly id: string }
-  /** A conversation has got these threads, up to these messages. */
-  | { readonly kind: 'sent'; readonly session: string; readonly threads: readonly SentUpTo[] }
-  /** What the user said last in these threads is to be sent once more, as nobody has answered it. */
-  | { readonly kind: 'again'; readonly ids: readonly string[] }
-  /** Where threads are, now that the text around them has changed. */
-  | { readonly kind: 'place'; readonly passages: Readonly<Record<string, Anchor>> }
+export type MarginChange = ThreadChange
   /** The user has seen what agents changed, up to this version of the note. */
   | { readonly kind: 'accept'; readonly version: string }
   /** The conversation that is about the note now, or the answer it was made of. */
   | { readonly kind: 'link'; readonly session?: string; readonly source?: { readonly session: string; readonly title: string } }
 
-/** Whether the user has said something in a thread that is still to be sent. */
-export function isUnsent(thread: Thread): boolean {
-  return thread.resolved !== true && thread.messages.slice(sentUpTo(thread)).some(({ by }) => by === 'user')
-}
-
-/** Whether a conversation has got the last message of a thread, though it may be sent once more. */
-export function isGot({ messages, sent }: Thread): boolean {
-  return messages.length <= (sent?.messages ?? 0)
-}
-
-/** How many messages of a thread come before what is to be sent. */
-export function sentUpTo({ messages, sent }: Thread): number {
-  return sent?.again === true ? messages.findLastIndex(({ by }) => by === 'agent') + 1 : sent?.messages ?? 0
-}
-
-/** Whether the user waits for an agent in a thread, which may not have got it yet. */
-export function isUnanswered({ messages, resolved }: Thread): boolean {
-  return resolved !== true && messages.at(-1)?.by === 'user'
-}
-
-/** Whether a conversation has got all the user said in a thread, and has not answered yet. */
-export function isWithAgent(thread: Thread): boolean {
-  return isUnanswered(thread) && !isUnsent(thread)
-}
-
-/** Whether it is the user's turn in a thread. */
-export function isWaiting({ messages, resolved }: Thread): boolean {
-  return resolved !== true && messages.at(-1)?.by === 'agent'
-}
-
 const NOTE_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 const FOLDER_NAME = /^[^./\\:\p{Cc}][^/\\:\p{Cc}]{0,79}$/u
 const NOTE_PATH = /(?:^|\/)\.dsh\/notes\/([^/]+)\.md$/
-const MARGIN_PATH = /(?:^|\/)\.dsh\/notes\/\.[^/]+\.md\.json$/
+const MARGIN_PATH = /(?:^|\/)\.dsh\/notes\/\.[^/]+\.md\.(?:json|comments)$/
 const TRASH_PATH = /(?:^|\/)\.dsh\/notes\/\.trash(?:\/|$)/
 const IMAGE_ADDRESS = /^(?:\.{1,2}\/)*\.assets\/([^/]+)$/
 const IMAGE_NAME = /^[^./\\:\p{Cc}][^/\\:\p{Cc}]*\.(?:png|jpe?g|gif|webp)$/iu

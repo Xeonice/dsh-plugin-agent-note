@@ -44,7 +44,7 @@ export async function setup() {
   const peer = { principal: { kind: 'owner' } }
   let handler: Handler | undefined
   const provide = (name: string, value: object): void => { ctx.provide(name as never, value as never) }
-  provide('tools', { register: (tool: Tool) => { tools.set(tool.name, tool) } })
+  provide('tools', { register: (tool: Tool) => { tools.set(tool.name, tool) }, get: (name: string) => tools.get(name) })
   provide('workspaceFiles', { scopeOf: async (id: string) => id === 'unknown' ? undefined : { workspaceRoot: root } })
   provide('workspaceRegistry', { list: () => workspaces })
   provide('sandboxPolicy', { resolve: () => ({ ...policy }) })
@@ -118,6 +118,8 @@ export async function setup() {
     /** What is kept beside that result, for conversations to show. */
     onRecord: (name: string, args: object, value: unknown): unknown => tools.get(name)!.output.presentationMeta!(args, value as never),
     toolNames: () => [...tools.keys()],
+    /** Another plugin adds a tool. */
+    addTool: (name: string): void => { ctx.tools.register({ name } as never) },
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/agent-note/api`,
     file: (name: string) => join(root, '.dsh/notes', `${name}.md`),
     target: (path: string) => ctx.fs.resolve(path, { cwd: root }),

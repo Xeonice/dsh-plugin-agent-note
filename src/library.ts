@@ -15,10 +15,11 @@ import { FsError, FsVersion, type FsEditRequest, type FsTarget } from '@deepseek
 import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-workspace'
+import { answerThread, askInThreads, passageIn, type Answer } from '../packages/md-comments/src/thread-changes.ts'
 import { Refusal, readMarkdown } from '../packages/md-editor/src/http.ts'
 import { ignoreMissing, replaceFile, textIn } from './files.ts'
 import { imagesIn, mapImages, unescaped } from './images.ts'
-import { Margins, answerThread, askInMargin, changeMargin, noteOfMargin, passageIn, type Answer, type KeptMargin, type Update } from './margin.ts'
+import { Margins, changeMargin, noteOfMargin, type KeptMargin, type Update } from './margin.ts'
 import { merge } from './merge.ts'
 import {
   IMAGES_DIR, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_NOTE_BYTES, MINE, NOTES_DIR, TRASH_DIR, decoded, imageAddress, imageNameOf, isFolderName, isNoteName,
@@ -355,12 +356,13 @@ export class NoteLibrary {
    * @returns how many are left to answer.
    */
   async answer(path: string, thread: string, answer: Omit<Answer, 'session'>, seen: readonly Message[], by: NoteAgent): Promise<number> {
-    const { threads } = await this.#margins.update(await this.#noted(path, by), margin => answerThread(margin, thread, { ...answer, session: by.session }, seen))
+    const { threads } = await this.#margins.update(await this.#noted(path, by), margin => ({ ...margin, threads: answerThread(margin.threads, thread, { ...answer, session: by.session }, seen) }))
     return threads.filter(isUnanswered).length
   }
 
   /**
-   * Leave a question of an agent beside a note that agents keep.
+   * Leave a question of an agent beside a note that agents keep. That the note is with another conversation, or is to be,
+   * is up to the user.
    * @param passage - what it is about, as the Markdown says it; without one, the whole note.
    */
   async ask(path: string, question: Omit<Answer, 'session' | 'outcome'>, passage: string | undefined, by: NoteAgent): Promise<string> {
@@ -373,9 +375,9 @@ export class NoteLibrary {
     await this.#margins.update(place.path, async (margin) => {
       // It may have been moved in the meantime.
       await stat(place.path)
-      const asked = askInMargin(margin, { ...question, session: by.session }, anchor)
+      const asked = askInThreads(margin.threads, { ...question, session: by.session }, anchor)
       id = asked.id
-      return asked.margin
+      return { ...margin, threads: asked.threads }
     })
     return id
   }
@@ -518,11 +520,11 @@ export class NoteLibrary {
       case 'purge': {
         /** By the directory of their shelf, as each time takes a look at all of its notes. */
         const images = new Map<string, Set<string>>()
-        await Promise.all((await Promise.all(change.paths.map(path => this.#trashed(path)))).map(({ path, shelf }) => this.#margins.during(path, async (update) => {
+        await Promise.all((await Promise.all(change.paths.map(path => this.#trashed(path)))).map(({ path, shelf }) => this.#margins.during(path, async () => {
           const names = imagesIn(await readNote(path))
           images.set(shelf.dir, new Set([...images.get(shelf.dir) ?? [], ...names]))
           await unlink(path).catch(ignoreMissing)
-          await update(() => ({ threads: [] }))
+          await this.#margins.drop(path)
         })))
         for (const [dir, names] of images) await dropImages(dir, names)
         return {}
@@ -565,7 +567,7 @@ export class NoteLibrary {
   async #mayGo(places: readonly Place[], by: NoteAgent | undefined): Promise<void> {
     if (by === undefined) return
     for (const { path } of places) {
-      if ((await this.#margins.read(path)).threads.some(isUnanswered)) throw new Refusal(409, 'UNANSWERED', `comments of the user on "${path}" wait for an answer`)
+      if (await this.#margins.isAwaited(path)) throw new Refusal(409, 'UNANSWERED', `comments of the user on "${path}" wait for an answer`)
     }
   }
 

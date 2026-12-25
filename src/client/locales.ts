@@ -1,8 +1,10 @@
 /** Copy of the notes page. The rest of what it says is the editor's own copy. */
 import type { EditorKey } from 'dsh-plugin-md-editor/client'
+import { enComments, zhComments } from '../../packages/md-comments/src/client/words.ts'
 import { enTalk, zhTalk } from './talk-locales.ts'
 
 export const zh = {
+  ...zhComments,
   'panel': '笔记',
 
   'view.mine': '我的笔记',
@@ -60,36 +62,12 @@ export const zh = {
   'side.changes': '改动',
   'side.ask': '问 Agent',
 
-  'comment.add': '批注',
-  'comment.placeholder': '写下你的意见',
   'comment.none': '还没有批注。选中一段文字，或者直接批注整篇。',
-  'comment.noText': '还没有内容。写几句，就可以批注了。',
   'comment.whole': '批注整篇笔记',
   'comment.onWhole': '整篇笔记',
-  'comment.lost': '原文已经改掉，找不到位置',
-  'comment.showResolved': '已解决 {count} 条',
-  'comment.hideResolved': '收起已解决的',
-  'comment.resolve': '解决',
-  'comment.reopen': '重新打开',
-  'comment.edit': '修改',
-  'comment.delete': '删除',
-  'comment.save': '保存',
-  'comment.unfinished': '上一条批注还没写完，先写完它或取消。',
-  'comment.reply': '回复',
-  'comment.replyMore': '回复…',
-  'comment.replyPlaceholder': '写下你的回复',
-  'comment.unsent': '还没发送',
-  'comment.waiting': '已发送，等 Agent 答复',
-  'comment.ignored': 'Agent 没有答复',
-  'comment.again': '待重新发送',
-
-  'outcome.changed': '已改',
-  'outcome.declined': '没改',
-  'outcome.question': '要你定',
 
   'change.none': 'Agent 没有改动这篇笔记。',
   'change.count': '改了 {count} 处',
-  'change.revert': '退回',
   'change.revertAll': '全部退回',
   'change.accept': '知道了',
   'change.format': '只改了格式',
@@ -106,7 +84,6 @@ export const zh = {
   'done.trashed': '已移到“最近删除”',
   'done.kept': '已移到“我的笔记”',
   'done.undo': '撤销',
-  'dialog.cancel': '取消',
   'dialog.close': '关闭',
 
   'error.NOT_LATEST': 'Agent 刚刚又改了这篇笔记，请再看一眼。',
@@ -118,7 +95,6 @@ export const zh = {
   'error.NOT_AN_IMAGE': '只能放 PNG、JPEG、GIF 和 WebP 图片。',
   'error.IMAGE_TOO_LARGE': '图片不能超过 20 MB。',
   'error.FOLDER_HAS_FILES': '文件夹里还有不是笔记的文件，所以保留了文件夹。其中的笔记已移到“最近删除”。',
-
 
   // What the editor says of a file, said of a note.
   'file.missing': '这份笔记不存在或已被删除。',
@@ -136,6 +112,7 @@ export type NoteKey = EditorKey | keyof typeof zh
 export type Translate = (key: NoteKey, params?: Record<string, string | number>) => string
 
 export const en: Record<keyof typeof zh, string> = {
+  ...enComments,
   'panel': 'Notes',
 
   'view.mine': 'My notes',
@@ -193,36 +170,12 @@ export const en: Record<keyof typeof zh, string> = {
   'side.changes': 'Changes',
   'side.ask': 'Ask agent',
 
-  'comment.add': 'Comment',
-  'comment.placeholder': 'Say what you think',
   'comment.none': 'No comments yet. Select some text, or comment on the whole note.',
-  'comment.noText': 'There is nothing here yet. Write something to comment on it.',
   'comment.whole': 'Comment on the whole note',
   'comment.onWhole': 'The whole note',
-  'comment.lost': 'The text these were on is gone',
-  'comment.showResolved': 'Resolved ({count})',
-  'comment.hideResolved': 'Hide resolved',
-  'comment.resolve': 'Resolve',
-  'comment.reopen': 'Reopen',
-  'comment.edit': 'Edit',
-  'comment.delete': 'Delete',
-  'comment.save': 'Save',
-  'comment.unfinished': 'You are still writing a comment. Finish or cancel that one first.',
-  'comment.reply': 'Reply',
-  'comment.replyMore': 'Reply…',
-  'comment.replyPlaceholder': 'Write a reply',
-  'comment.unsent': 'Not sent yet',
-  'comment.waiting': 'Sent, waiting for the agent',
-  'comment.ignored': 'Not answered',
-  'comment.again': 'To be sent again',
-
-  'outcome.changed': 'Changed',
-  'outcome.declined': 'Not changed',
-  'outcome.question': 'Your call',
 
   'change.none': 'Agents have not changed this note.',
   'change.count': 'Changes: {count}',
-  'change.revert': 'Revert',
   'change.revertAll': 'Revert all',
   'change.accept': 'Got it',
   'change.format': 'Formatting only',
@@ -239,7 +192,6 @@ export const en: Record<keyof typeof zh, string> = {
   'done.trashed': 'Moved to Recently deleted',
   'done.kept': 'Moved to My notes',
   'done.undo': 'Undo',
-  'dialog.cancel': 'Cancel',
   'dialog.close': 'Close',
 
   'error.NOT_LATEST': 'An agent has just changed this note again. Have another look.',
@@ -251,7 +203,6 @@ export const en: Record<keyof typeof zh, string> = {
   'error.NOT_AN_IMAGE': 'Only PNG, JPEG, GIF and WebP pictures can be added.',
   'error.IMAGE_TOO_LARGE': 'A picture can have at most 20 MB.',
   'error.FOLDER_HAS_FILES': 'The folder also holds files that are not notes, so it was kept. Its notes moved to Recently deleted.',
-
 
   // What the editor says of a file, said of a note.
   'file.missing': 'This note does not exist or was deleted.',

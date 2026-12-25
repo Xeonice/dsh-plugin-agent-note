@@ -10,6 +10,7 @@ import css from './style.css'
 import { EXTENSIONS } from '../shared.ts'
 import { OpenDocuments } from './document.ts'
 import { FileStatus, FileView, type FileInjected } from './FileView.tsx'
+export type { OpenFileOwner } from './FileView.tsx'
 import { fileIo } from './files.ts'
 import { en, zh, type EditorKey } from './locales.ts'
 import { addStyles, saveOnLeave } from './page.ts'
@@ -55,7 +56,7 @@ export function apply(ctx: Context): void {
     ctx.effect(() => saveOnLeave(documents), 'md-editor: save on leave')
     // Ahead of dsh's own preview, which stays among the ways to open the file.
     ctx.effect(() => ctx.documentPreviews.register({ id: ID, extensions: EXTENSIONS, title: () => t('viewer'), loading: 'renderer' }), 'md-editor: file type')
-    ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({ name: 'sidebar.right.tab.document', key: ID, locale: NS, inject: injected }, FileView))
-    ctx.slots.inject('sidebar.right.tab.document.action', () => ctx.slots.register({ name: 'sidebar.right.tab.document.action', key: ID, locale: NS, inject: injected }, FileStatus))
+    ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({ name: 'sidebar.right.tab.document', key: ID, locale: NS, inject: injected, children: { 'md-editor.file.side': { kind: 'list', scope: 'session' } } }, FileView))
+    ctx.slots.inject('sidebar.right.tab.document.action', () => ctx.slots.register({ name: 'sidebar.right.tab.document.action', key: ID, locale: NS, inject: injected, children: { 'md-editor.file.action': { kind: 'list', scope: 'session' } } }, FileStatus))
   })
 }

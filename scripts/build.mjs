@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const top = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const directories = process.argv.length > 2 ? process.argv.slice(2) : ['packages/md-editor', '.']
+const directories = process.argv.length > 2 ? process.argv.slice(2) : ['packages/md-editor', 'packages/md-comments', '.']
 
 /** Bundle an imported stylesheet, its own `@import`s included, into a string export. */
 const cssText = {

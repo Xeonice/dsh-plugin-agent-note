@@ -52,7 +52,7 @@ export function SendBar({ talk, beside, path, title, threads, prepare, onSent, t
     <Button variant={variant} size="sm" disabled={isSending} onClick={() => { void send(target) }}>{label}</Button>
   )
   return (
-    <footer className="agent-note-foot">
+    <footer className="md-comments-foot">
       {state?.isGoing === false && <p role="alert">{state.failure}</p>}
       {isInVain ? <p role="status">{t('send.noTools')}</p> : <span>{t('send.beside')}</span>}
       {isInVain && !isSending && button('outline', t('send.anyway'), { session: beside })}

@@ -6,9 +6,9 @@ import { DEFAULT_WORKSPACE_DIRECTORY } from '@deepseek-ai/dsh-api-workspace-cont
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { Store } from './library.ts'
+import { Store } from '../../packages/md-comments/src/client/store.ts'
 import { ByNote, type PlaceOf } from './begun.ts'
-import { isUnsent, isWithAgent, type Thread } from '../shared.ts'
+import { isUnsent, type Thread } from '../shared.ts'
 import { mentionOf, questionAbout, type Asked } from './message.ts'
 import type { Picture } from './picture.ts'
 
@@ -143,23 +143,6 @@ export function askersOf(threads: readonly Thread[]): string[] {
     .sort((a, b) => Number(isUnsent(b)) - Number(isUnsent(a)) || b.messages.at(-1)!.at - a.messages.at(-1)!.at)
   return [...new Set(asked.flatMap(({ sent }) => sent?.session ?? []))]
 }
-
-/** The threads whose conversation has got what the user said, and has come to rest without an answer to it. */
-export function ignoredIn(threads: readonly Thread[], sessions: SessionListState): string[] {
-  return threads.filter(thread => isWithAgent(thread) && !isStillOn(thread.sent?.session as SessionId, sessions)).map(({ id }) => id)
-}
-
-/** Whether something may still come of what a conversation was sent. */
-function isStillOn(session: SessionId, { byId, projectionsBySession }: SessionListState): boolean {
-  const { subagentCatalog, inbox } = projectionsBySession[session]?.values ?? {}
-  return byId[session]?.running === true
-    // It goes on once those are done that it has given the work to.
-    || subagentCatalog?.some(({ id }) => byId[id]?.running === true) === true
-    || inbox?.['next-step'].some(isFromUser) === true
-}
-
-/** Of what waits in a conversation: the user has added it while the agent was at work. It goes along with their next message. */
-export const isFromUser = (message: unknown): boolean => (message as { readonly source?: { readonly kind?: unknown } } | null)?.source?.kind === 'user'
 
 /**
  * Where a message goes when the user has not said.

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { ignoredIn } from '../packages/md-comments/src/client/ignored.ts'
 import { mentionOf, outboundFor } from '../src/client/message.ts'
 import { noteCall } from '../src/client/note-call.ts'
-import { Talk, TalkError, askersOf, conversationsOf, ignoredIn, isThere, isWithoutTools, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
+import { Talk, TalkError, askersOf, conversationsOf, isThere, isWithoutTools, rootOf, stateOf, targetFor, waitingIn, workspaceFor, type Services } from '../src/client/talk.ts'
 import type { Thread } from '../src/shared.ts'
 
 interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; refuses?: { code: string; message: string; details?: unknown } }

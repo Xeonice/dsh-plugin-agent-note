@@ -2,10 +2,10 @@
 import { useRef, type ReactNode } from 'react'
 import { IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemarksState } from 'dsh-plugin-md-editor/client'
+import { CommentList } from '../../packages/md-comments/src/client/CommentList.tsx'
 import type { MarginChange, MarginNow } from '../shared.ts'
 import { ChangeBar, ChangeList } from './ChangeList.tsx'
-import type { Draft } from './begun.ts'
-import { CommentList } from './CommentList.tsx'
+import { begun, type Draft } from './begun.ts'
 import type { Translate } from './locales.ts'
 
 export type Side = 'comments' | 'changes'
@@ -41,7 +41,7 @@ export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, rem
   ]
   const list = useRef<HTMLDivElement>(null)
   return (
-    <aside className="agent-note-side" aria-label={t('side.label')}>
+    <aside className="md-comments-side agent-note-side" aria-label={t('side.label')}>
       <header>
         <div
           ref={list}
@@ -66,7 +66,7 @@ export function SidePane({ path, isEmpty, isRewritten, side, onSide, margin, rem
           <IconCloseOutlineRegular size={16} />
         </button>
       </header>
-      {side === 'comments' && <CommentList path={path} isEmpty={isEmpty} threads={threads} remarks={remarks} ignored={ignored} draft={draft} onDraft={onDraft} onChange={onChange} onPoint={onPoint} onRevert={onRevert} t={t} />}
+      {side === 'comments' && <CommentList file={path} begun={begun} isEmpty={isEmpty} threads={threads} remarks={remarks} ignored={ignored} draft={draft} onDraft={onDraft} onChange={onChange} onPoint={onPoint} onRevert={onRevert} t={t} />}
       {side === 'changes' && <ChangeList remarks={remarks} onPoint={onPoint} onRevert={onRevert} t={t} />}
       {(changes.length > 0 || isRewritten) && <ChangeBar count={changes.length} onRevert={() => { onRevert() }} onAccept={onAccept} t={t} />}
       {side === 'comments' && foot}

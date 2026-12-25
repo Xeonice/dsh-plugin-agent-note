@@ -6,7 +6,8 @@ import type { PlacedComment } from '../packages/md-editor/src/client/editor/comm
 import type { Anchor } from '../packages/md-editor/src/client/editor/passages.ts'
 import type { Picture } from '../src/client/picture.ts'
 import { ByNote, begun, drafts, dropBegun, enclosed, fieldOf, isBegun, keep, movedTo, moveBegun, moveKeys, quoteOf, unwritten, whereIn, type PlaceOf } from '../src/client/begun.ts'
-import { NoteMargin, changesFor, listed } from '../src/client/margin.ts'
+import { changesFor, listed } from '../packages/md-comments/src/client/placed.ts'
+import { NoteMargin } from '../src/client/margin.ts'
 import { MINE, type MarginChange, type MarginNow, type Message, type NoteRow, type Thread } from '../src/shared.ts'
 
 const going = (from: string, to: string): PlaceOf => path => movedTo(path, from, to)

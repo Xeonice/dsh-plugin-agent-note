@@ -1,3 +1,4 @@
+@import '../../packages/md-comments/src/client/cards.css';
 @import './talk.css';
 
 /* Above a list and above a note. */
@@ -89,23 +90,19 @@ button.agent-notes-place[aria-expanded='true'] { background: var(--dsw-alias-int
 .agent-notes-badge:empty { align-self: center; width: 8px; min-width: 8px; height: 8px; padding: 0; }
 
 /* A note and what is beside it. Where there is no room for a column, that is the lower half. */
-.agent-note-view { --agent-note-remark: #f0b429; position: relative; display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; container: agent-note-view / size; }
+.agent-note-view { position: relative; display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; container: agent-note-view / size; }
 .agent-note-text { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .agent-note-text > .md-editor { flex: 1; }
-.agent-note-side { display: flex; flex: none; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 19px; white-space: normal; }
+/* The look of it comes with the comments, and may come once more with their own plugin: this has to win over both. */
+.agent-note-view > .agent-note-side > header { min-height: calc(52px + var(--agent-note-top, 0px)); padding-top: calc(8px + var(--agent-note-top, 0px)); }
 @container agent-note-view (min-width: 680px) {
   .agent-note-side { position: absolute; inset: 0 0 0 auto; width: clamp(360px, 30cqw, 440px); border-left: 0.5px solid var(--dsw-alias-border-l3); }
   .agent-note-view[data-side] > .agent-note-text { margin-right: clamp(360px, 30cqw, 440px); }
 }
 @container agent-note-view (max-width: 679px) {
   .agent-note-side { height: 50%; border-top: 0.5px solid var(--dsw-alias-border-l3); }
-  .agent-note-side > header { min-height: 44px; padding-block: 8px; }
+  .agent-note-view > .agent-note-side > header { min-height: 44px; padding-block: 8px; }
 }
-.agent-note-side > header { display: flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; min-height: calc(52px + var(--agent-note-top, 0px)); padding: calc(8px + var(--agent-note-top, 0px)) 12px 8px 10px; }
-.agent-note-side > header > [role='tablist'] { display: flex; flex: 1; gap: 2px; min-width: 0; }
-.agent-note-side [role='tab'] { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 28px; padding: 0 9px; border: 0; border-radius: var(--dsw-radius-sm); background: none; color: var(--dsw-alias-label-secondary); font: inherit; white-space: nowrap; cursor: pointer; }
-.agent-note-side [role='tab'] > b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.agent-note-side [role='tab'][aria-selected='true'] { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary); }
 
 .agent-note-toggle { position: relative; }
 .agent-note-toggle[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary); }
@@ -118,44 +115,8 @@ button.agent-notes-place[aria-expanded='true'] { background: var(--dsw-alias-int
 .agent-note-view:not([data-side]) .md-editor-removed { display: none; }
 .agent-note-view:not([data-side]) :is(.md-editor-added, .md-editor-added-block, .md-editor-restyled) { background: none; box-shadow: none; }
 
-.agent-note-cards { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; padding: 2px 12px 12px; }
-.agent-note-cards > * { flex: none; }
-.agent-note-empty { margin: 0; padding: 6px 2px; color: var(--dsw-alias-label-tertiary); }
-.agent-note-cards-title { margin: 6px 2px 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 600; line-height: 18px; }
-.agent-note-more { align-self: flex-start; padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
-.agent-note-card { box-sizing: border-box; padding: 9px 11px; border-radius: 10px; background: var(--dsw-specific-input-major); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2); cursor: pointer; }
-.agent-note-card[data-active] { box-shadow: 0 0 0 1.5px var(--agent-note-remark); }
-.agent-note-card[data-resolved] { opacity: 0.7; }
-.agent-note-card blockquote { overflow: hidden; margin: 0 0 3px; padding-left: 7px; border-left: 2px solid var(--agent-note-remark); color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-card blockquote[data-whole] { border-left-color: var(--dsw-alias-border-l1); }
-.agent-note-card p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.agent-note-said + .agent-note-said { margin-top: 7px; padding-top: 7px; border-top: 0.5px solid var(--dsw-alias-border-l3); }
-.agent-note-said[data-by='agent'] { color: var(--dsw-alias-label-secondary); }
-.agent-note-said > header, .agent-note-change { display: flex; align-items: center; gap: 6px; min-height: 24px; margin-bottom: 2px; }
-.agent-note-said > header > span, .agent-note-card > footer > span { display: flex; flex: 1; justify-content: flex-end; gap: 2px; }
+.agent-note-change { display: flex; align-items: center; gap: 6px; min-height: 24px; margin-bottom: 2px; }
 .agent-note-change > small { flex: 1; overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-card b[data-outcome] { height: 18px; padding: 0 6px; border-radius: 5px; background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 500; line-height: 18px; }
-.agent-note-card b[data-outcome='changed'] { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 20%, transparent); color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 75%, var(--dsw-alias-label-primary)); }
-.agent-note-card b[data-outcome='question'] { background: color-mix(in srgb, var(--agent-note-remark) 24%, transparent); color: color-mix(in srgb, var(--agent-note-remark) 60%, var(--dsw-alias-label-primary)); }
-.agent-note-card :is(del, ins) { padding: 1px 2px; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.agent-note-card ins { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 24%, transparent); text-decoration: none; }
-.agent-note-card del { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent); color: var(--dsw-alias-label-tertiary); }
-.agent-note-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-.agent-note-options > [aria-pressed='true'] { border-color: var(--agent-note-remark); }
-.agent-note-card > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 24px; margin: 4px -5px -4px; }
-/* Buttons with a border stand where the text does, others with their words. */
-.agent-note-card > footer:has(> [aria-pressed]) { margin-left: 0; }
-.agent-note-card > footer > small { padding: 0 5px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
-.agent-note-action { display: inline-flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; height: 24px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
-.agent-note-action > svg { flex: none; width: 14px; height: 14px; }
-.agent-note-field { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
-.agent-note-field > textarea { box-sizing: border-box; width: 100%; min-height: 52px; max-height: 40cqh; padding: 7px 9px; border: 1px solid var(--dsw-alias-state-business-primary); border-radius: 8px; outline: none; background: var(--dsw-alias-bg-base); color: inherit; font: inherit; resize: none; }
-.agent-note-field > div { display: flex; justify-content: flex-end; gap: 6px; }
 .agent-note-bar { display: flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; min-height: 46px; padding: 8px 12px; border-top: 0.5px solid var(--dsw-alias-border-l3); }
 .agent-note-bar > span { flex: 1; color: var(--dsw-alias-label-secondary); }
-:is(.agent-note-side [role='tab'], .agent-note-action, .agent-note-more, .agent-note-source button):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
-@media (hover: hover) {
-  .agent-note-side [role='tab']:not([aria-selected='true']):hover, .agent-note-action:hover, .agent-note-more:hover { background: var(--dsw-alias-interactive-bg-hover); }
-  /* What is rarely needed shows on the card that is looked at. */
-  .agent-note-card:not([data-active], :hover, :focus-within) > footer > span { opacity: 0; }
-}
+.agent-note-source button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }

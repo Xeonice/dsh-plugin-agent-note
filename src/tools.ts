@@ -1,10 +1,11 @@
 /** The model-facing tools. Between them, agents can do what the notes page offers people, except delete for good. */
-import { basename } from 'node:path'
+import { basename, parse } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError, FsVersion, type FsObservation, type FsTarget } from '@deepseek-ai/dsh-fs'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { ToolArgsError, defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { TOOL as FILE_COMMENTS } from '../packages/md-comments/src/shared.ts'
 import { Refusal, readMarkdown } from '../packages/md-editor/src/http.ts'
 import type { LastSeen } from './guard.ts'
 import type { NoteAgent, NoteLibrary, Saved } from './library.ts'
@@ -510,6 +511,10 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
         }
         return { ...await titled(note.path), id: await library.ask(note.path, { text, options }, passage, by) }
       } catch (error: unknown) {
+        // Comments on any other Markdown file are for the tool of the comments plugin, if there is one. It leaves alone what would be a note in another workspace.
+        if (error instanceof Refusal && error.code === 'NOT_A_NOTE' && !couldBeNote(path) && ctx.tools.get(FILE_COMMENTS) !== undefined) {
+          throw new HarnessError(`${error.message}. The comments on it are read and answered with ${FILE_COMMENTS}.`, error.code, { cause: error })
+        }
         throw explain(error, path)
       } finally {
         if (action !== 'list') changed()
@@ -527,6 +532,9 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
     }
   }
 }
+
+/** Whether a path has the place and the name of a note in some workspace, which need not be one that is known. */
+const couldBeNote = (path: string): boolean => /(?:^|\/)\.dsh\/notes\/(?:\.trash\/)?[^/]+\.md$/.test(path.replaceAll('\\', '/')) && isNoteName(parse(path).name)
 
 /** What conversations show of a call, which is kept with its result. Leaves out what is not known. */
 function record(facts: { readonly [Key in keyof OnRecord]: OnRecord[Key] | undefined }): Record<string, string | number> {

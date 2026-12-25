@@ -1,6 +1,8 @@
 /** Copy of everything that has to do with conversations. */
+import { enMessage, zhMessage } from '../../packages/md-comments/src/client/words.ts'
 
 export const zhTalk = {
+  ...zhMessage,
   'send.to': '发到：{name}',
   'send.new': '新会话',
   'send.newIn': '新会话（{workspace}）',
@@ -28,12 +30,7 @@ export const zhTalk = {
   'open.error.missing': '这个会话已经不在了。',
   'open.error.archived': '这个会话已归档，恢复后才能打开。',
   // What an agent reads around the comments. The page takes it off again when it shows the message.
-  'send.comment': '批注',
   'send.whole': '整篇笔记',
-  'send.original': '批注时这里写的是：{text}',
-  'send.user': '我：{text}',
-  'send.agent': 'Agent：{text}',
-  'send.options': '（可选：{options}）',
   'send.title': '（这篇笔记的标题是《{title}》。回答里提到它时请写标题，链接的文字也一样，不要写文件名。）',
   'send.closing': '（共 {count} 条批注。请逐条处理，每条都用 note_comment 按编号答复：改好了用 changed，不改用 declined 并说明理由，需要我来定用 question。）',
 
@@ -157,6 +154,7 @@ export type TalkKey = keyof typeof zhTalk
 export type TalkTranslate = (key: TalkKey, params?: Record<string, string | number>) => string
 
 export const enTalk: Record<TalkKey, string> = {
+  ...enMessage,
   'send.to': 'To: {name}',
   'send.new': 'New conversation',
   'send.newIn': 'New conversation ({workspace})',
@@ -183,12 +181,7 @@ export const enTalk: Record<TalkKey, string> = {
   'send.error.unnoted': 'The message was sent. Which comments went with it could not be noted, so they still show as not sent.',
   'open.error.missing': 'This conversation no longer exists.',
   'open.error.archived': 'This conversation is archived. Restore it to open it.',
-  'send.comment': 'Comment',
   'send.whole': 'Whole note',
-  'send.original': 'When I commented, this read: {text}',
-  'send.user': 'Me: {text}',
-  'send.agent': 'Agent: {text}',
-  'send.options': ' (options: {options})',
   'send.title': '(This note is titled "{title}". Call it by its title in your answer, in the text of links too, and not by the name of its file.)',
   'send.closing': '(Comments: {count}. Work through them one by one, and answer each by its id with note_comment: changed once you have made the change, declined with your reason if you do not make it, question if I have to decide.)',
 

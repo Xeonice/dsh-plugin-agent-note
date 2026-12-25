@@ -1,5 +1,6 @@
 /** Where the address of a note tab leads. That stays as it was opened, while the note goes elsewhere. */
-import { Store, isInTrash } from './library.ts'
+import { Store } from '../../packages/md-comments/src/client/store.ts'
+import { isInTrash } from './library.ts'
 
 /** What a tab was opened with. */
 export interface Opened {

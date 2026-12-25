@@ -39,10 +39,15 @@ interface Difference extends Range {
   readonly restyled: boolean
 }
 
-interface Hunk {
-  readonly change: TextChange
+/** Where something else is now, and what was there. */
+interface Replaced {
+  readonly change: Range
   readonly kind: Kind
   readonly was: Fragment
+}
+
+interface Hunk extends Replaced {
+  readonly change: TextChange
 }
 
 interface Changes {
@@ -110,14 +115,25 @@ export function revertChanges(editor: Editor): boolean {
   return revert(editor, key.getState(editor.state)!.hunks)
 }
 
-/**
- * The document without the changes, and where a part of that one is now, along with all that has come in its place.
- * @returns undefined when nothing has changed.
- */
-export function withoutChanges(state: EditorState): { readonly doc: Node; readonly placeOf: (range: Range) => Range } | undefined {
+/** A document without some changes, and where a part of it is with them, along with all that has come in its place. */
+export interface Original {
+  readonly doc: Node
+  readonly placeOf: (range: Range) => Range
+}
+
+/** The document without the changes. @returns undefined when nothing has changed. */
+export function withoutChanges(state: EditorState): Original | undefined {
   const { hunks } = key.getState(state)!
-  if (hunks.length === 0) return undefined
-  const { doc, mapping } = putBack(new Transform(state.doc), hunks)
+  return hunks.length === 0 ? undefined : originalOf(state.doc, hunks)
+}
+
+/** The same for all that differs between two documents of one schema, whether or not any of it is shown. */
+export function comparedWith(before: Node, doc: Node): Original {
+  return originalOf(doc, differencesOf(before, doc).map(({ kind, was, from, to }) => ({ kind, was, change: { from, to } })))
+}
+
+function originalOf(changed: Node, changes: readonly Replaced[]): Original {
+  const { doc, mapping } = putBack(new Transform(changed), changes)
   const forward = mapping.invert()
   /** Only a place in the middle of what was replaced goes to the edge of what is there instead. */
   const map = (position: number, inwards: -1 | 1): number => forward.mapResult(position, inwards).deletedAcross ? forward.map(position, -inwards) : forward.map(position, inwards)
@@ -137,9 +153,9 @@ function revert({ state, view }: Editor, hunks: readonly Hunk[]): boolean {
   return true
 }
 
-function putBack<T extends Transform>(tr: T, hunks: readonly Hunk[]): T {
+function putBack<T extends Transform>(tr: T, changes: readonly Replaced[]): T {
   // From the end, so that the places of the others stay as they are.
-  for (const { kind, change: { from, to }, was } of [...hunks].reverse()) {
+  for (const { kind, change: { from, to }, was } of [...changes].reverse()) {
     if (kind === 'attributes') tr.setNodeMarkup(from, undefined, was.firstChild!.attrs)
     else tr.replaceWith(from, to, was)
   }

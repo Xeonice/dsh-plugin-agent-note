@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Markdown Comments",
+    "description": "Comment on any .md file in the sidebar, send the comments to the agent together, and have each one answered. They are kept beside the file, not in its text."
+  }
+}

@@ -1,20 +1,22 @@
-/** The comments on a note, each with what was said about it, and what the user can do next. */
+/** The comments on a file, each with what was said about it, and what the user can do next. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { Glyph, type Anchor, type RemarksState } from 'dsh-plugin-md-editor/client'
-import { isGot, isUnsent, type MarginChange, type Message, type Thread } from '../shared.ts'
-import { begun, fieldOf, keep, type Draft } from './begun.ts'
-import type { Translate } from './locales.ts'
-import { changesFor, listed, type Placed } from './margin.ts'
+import type { Anchor, RemarksState } from 'dsh-plugin-md-editor/client'
+import { isGot, isUnsent, type Message, type Thread, type ThreadChange } from '../threads.ts'
+import { fieldOf, takesKeyboard, type Draft, type Fields } from './fields.ts'
+import { UNDO } from './icons.tsx'
+import { changesFor, listed, type Placed } from './placed.ts'
+import type { CommentTranslate } from './words.ts'
 
 /** The id a passage has in the text while the user writes the comment on it. */
 export const DRAFT = 'draft'
 
-export const UNDO = <Glyph draw="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6" />
-
-export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, onDraft, onChange, onPoint, onRevert, t }: {
-  path: string
-  /** The note has no file, and gets none before it has text. */
+export function CommentList({ file, begun, isEmpty, threads, remarks, ignored, draft, onDraft, onChange, onPoint, onRevert, t }: {
+  /** Tells the fields of this file from those of all others. */
+  file: string
+  /** What the user has begun to write in them. */
+  begun: Fields
+  /** There is nothing to comment on yet. */
   isEmpty: boolean
   threads: readonly Thread[]
   remarks: RemarksState
@@ -23,11 +25,11 @@ export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, o
   draft: Draft | undefined
   onDraft: (draft: Draft | undefined) => void
   /** @returns whether it was done. */
-  onChange: (change: MarginChange) => Promise<boolean>
+  onChange: (change: ThreadChange) => Promise<boolean>
   onPoint: (id: string) => void
-  /** Take changes back that agents made in the text. */
-  onRevert: (ids: readonly string[]) => void
-  t: Translate
+  /** Take changes back that agents made in the text, where these are kept track of. */
+  onRevert?: ((ids: readonly string[]) => void) | undefined
+  t: CommentTranslate
 }) {
   const open = listed(threads, remarks.placed)
   const lost = open.findIndex(({ isLost }) => isLost)
@@ -36,9 +38,11 @@ export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, o
   const card = (placed: Placed): ReactNode => (
     <CommentCard
       key={placed.thread.id}
-      path={path}
+      file={file}
+      begun={begun}
       placed={placed}
       active={remarks.active === placed.thread.id}
+      pointed={remarks.pointed}
       changes={changesFor(placed, remarks).map(({ id }) => id)}
       isIgnored={ignored.includes(placed.thread.id)}
       onChange={onChange}
@@ -48,12 +52,13 @@ export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, o
     />
   )
   return (
-    <div className="agent-note-cards">
+    <div className="md-comments-cards">
       {draft !== undefined && (
-        <article className="agent-note-card" data-active="">
+        <article className="md-comments-card" data-active="">
           <Quote passage={draft.passage} t={t} />
           <Field
-            name={fieldOf(path, DRAFT)}
+            begun={begun}
+            name={fieldOf(file, DRAFT)}
             occasion={draft}
             placeholder={t('comment.placeholder')}
             answer={t('comment.add')}
@@ -66,19 +71,19 @@ export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, o
           />
         </article>
       )}
-      {open.length === 0 && draft === undefined && <p className="agent-note-empty">{t(isEmpty ? 'comment.noText' : 'comment.none')}</p>}
+      {open.length === 0 && draft === undefined && <p className="md-comments-empty">{t(isEmpty ? 'comment.noText' : 'comment.none')}</p>}
       {(lost === -1 ? open : open.slice(0, lost)).map(card)}
       {lost !== -1 && (
         <>
-          <h3 className="agent-note-cards-title">{t('comment.lost')}</h3>
+          <h3 className="md-comments-cards-title">{t('comment.lost')}</h3>
           {open.slice(lost).map(card)}
         </>
       )}
       {draft === undefined && !isEmpty && (
-        <button type="button" className="agent-note-more" onClick={() => { onDraft({}) }}>{t('comment.whole')}</button>
+        <button type="button" className="md-comments-more" onClick={() => { onDraft({}) }}>{t('comment.whole')}</button>
       )}
       {resolved.length > 0 && (
-        <button type="button" className="agent-note-more" aria-expanded={showsResolved} onClick={() => { setShowsResolved(!showsResolved) }}>
+        <button type="button" className="md-comments-more" aria-expanded={showsResolved} onClick={() => { setShowsResolved(!showsResolved) }}>
           {t(showsResolved ? 'comment.hideResolved' : 'comment.showResolved', { count: resolved.length })}
         </button>
       )}
@@ -87,59 +92,74 @@ export function CommentList({ path, isEmpty, threads, remarks, ignored, draft, o
   )
 }
 
-function CommentCard({ path, placed: { thread }, active, changes, isIgnored, onChange, onPoint, onRevert, t }: {
-  path: string
+function CommentCard({ file, begun, placed: { thread }, active, pointed, changes, isIgnored, onChange, onPoint, onRevert, t }: {
+  file: string
+  begun: Fields
   placed: Placed
   active: boolean
+  /** Goes up with every click on commented text. */
+  pointed: number
   /** The changes in the text it is about. */
   changes: readonly string[]
   isIgnored: boolean
-  onChange: (change: MarginChange) => Promise<boolean>
+  onChange: (change: ThreadChange) => Promise<boolean>
   onPoint: () => void
-  onRevert: (ids: readonly string[]) => void
-  t: Translate
+  onRevert: ((ids: readonly string[]) => void) | undefined
+  t: CommentTranslate
 }) {
   const { id, messages, resolved, passage } = thread
   const card = useRef<HTMLElement>(null)
-  const [writing, setWriting] = useState(() => (['reply', 'edit'] as const).find(kind => begun.has(fieldOf(path, id, kind))))
-  // It was clicked in the text.
-  useEffect(() => { if (active) card.current?.scrollIntoView({ block: 'nearest' }) }, [active])
+  /** What the user is writing, and the object for the click that has asked for it. */
+  const [{ writing, occasion }, setField] = useState<{ readonly writing?: 'reply' | 'edit'; readonly occasion?: object }>(() => {
+    const writing = (['reply', 'edit'] as const).find(kind => begun.has(fieldOf(file, id, kind)))
+    return writing === undefined ? {} : { writing }
+  })
+  const write = (writing: 'reply' | 'edit'): void => { setField({ writing, occasion: {} }) }
+  // It was clicked in the text, maybe once more after the user has gone on to others.
+  useEffect(() => { if (active) card.current?.scrollIntoView({ block: 'nearest' }) }, [active, pointed])
   const unsent = isUnsent(thread)
   /** No conversation has got the last word yet, so that it can still be another one. */
   const isNew = unsent && !isGot(thread)
   const last = messages.length - 1
-  const { by, outcome } = messages[last]!
+  const { by, outcome, text: lastText } = messages[last]!
+  const canEdit = isNew && by === 'user'
+  // It was sent while the user was changing it. What they have written is for the next message then.
+  useEffect(() => {
+    if (writing === 'edit' && !canEdit) setField(begun.move(fieldOf(file, id, 'edit'), fieldOf(file, id, 'reply')) ? { writing: 'reply' } : {})
+  }, [writing, canEdit])
   const isOpen = resolved !== true
   /** An agent has dealt with it, and what the user may do about that is in one line with it. */
   const isAnswered = isOpen && by === 'agent' && outcome !== 'question'
   /** The question the last word is about: still open, or answered with something that has not been sent. */
   const asked = messages.findLastIndex(({ by }) => by === 'agent')
   const question = asked >= last - 1 && asked !== -1 && (asked === last || unsent) ? messages[asked] : undefined
-  const say = async (text: string): Promise<void> => { await onChange({ kind: isNew && by === 'user' ? 'edit' : 'reply', id, text }) }
+  const say = async (text: string): Promise<void> => { await onChange({ kind: canEdit ? 'edit' : 'reply', id, text }) }
   const done = async (text: string | undefined): Promise<boolean> => {
     if (text !== undefined && !await onChange({ kind: writing === 'edit' ? 'edit' : 'reply', id, text })) return false
-    setWriting(undefined)
+    setField({})
     return true
   }
   const resolve = (resolved: boolean): void => { void onChange({ kind: 'resolve', id, resolved }) }
-  const options = isOpen && writing === undefined && question?.options?.map(option => (
-    <Button key={option} size="sm" variant="outline" aria-pressed={unsent && messages[last]!.text === option} onClick={(event) => { event.stopPropagation(); void say(option) }}>{option}</Button>
+  /** An answer the user has written is not to be gone with a click on another one. */
+  const canPick = isOpen && writing === undefined && (by === 'agent' || question?.options?.includes(lastText) === true)
+  const options = canPick && question?.options?.map(option => (
+    <Button key={option} size="sm" variant="outline" aria-pressed={unsent && lastText === option} onClick={(event) => { event.stopPropagation(); void say(option) }}>{option}</Button>
   ))
   return (
-    <article ref={card} className="agent-note-card" data-active={active ? '' : undefined} data-resolved={resolved === true ? '' : undefined} onClick={onPoint}>
+    <article ref={card} className="md-comments-card" data-active={active ? '' : undefined} data-resolved={resolved === true ? '' : undefined} onClick={onPoint}>
       <Quote passage={passage} t={t} />
       {messages.map((message, at) => {
         const isLast = at === last
-        if (isLast && writing === 'edit') return <Field key={at} name={fieldOf(path, id, 'edit')} text={message.text} answer={t('comment.save')} onDone={done} t={t} />
+        if (isLast && writing === 'edit' && canEdit) return <Field key={at} begun={begun} name={fieldOf(file, id, 'edit')} occasion={occasion} text={message.text} answer={t('comment.save')} onDone={done} t={t} />
         return (
-          <div key={at} className="agent-note-said" data-by={message.by}>
+          <div key={at} className="md-comments-said" data-by={message.by}>
             {message.by === 'agent' && (
               <header>
                 <Outcome message={message} t={t} />
                 {isLast && isAnswered && (
                   <span>
-                    {writing === undefined && <Action label={t('comment.reply')} onClick={() => { setWriting('reply') }} />}
-                    {outcome === 'changed' && changes.length > 0 && <Action icon={UNDO} label={t('change.revert')} onClick={() => { onRevert(changes) }} />}
+                    {writing === undefined && <Action label={t('comment.reply')} onClick={() => { write('reply') }} />}
+                    {outcome === 'changed' && changes.length > 0 && onRevert !== undefined && <Action icon={UNDO} label={t('change.revert')} onClick={() => { onRevert(changes) }} />}
                     <Action icon={<IconCheckOutlineRegular size={14} />} label={t('comment.resolve')} onClick={() => { resolve(true) }} />
                   </span>
                 )}
@@ -149,17 +169,17 @@ function CommentCard({ path, placed: { thread }, active, changes, isIgnored, onC
           </div>
         )
       })}
-      {options && by === 'user' && <div className="agent-note-options">{options}</div>}
-      {writing === 'reply' && <Field name={fieldOf(path, id, 'reply')} placeholder={t('comment.replyPlaceholder')} answer={t('comment.reply')} onDone={done} t={t} />}
+      {options && by === 'user' && <div className="md-comments-options">{options}</div>}
+      {writing === 'reply' && <Field begun={begun} name={fieldOf(file, id, 'reply')} occasion={occasion} placeholder={t('comment.replyPlaceholder')} answer={t('comment.reply')} onDone={done} t={t} />}
       {writing === undefined && !isAnswered && (
         <footer>
           {!isOpen ? <Action label={t('comment.reopen')} onClick={() => { resolve(false) }} />
-            : by === 'agent' ? <>{options}<Action label={t('comment.replyMore')} onClick={() => { setWriting('reply') }} /></>
+            : by === 'agent' ? <>{options}<Action label={t('comment.replyMore')} onClick={() => { write('reply') }} /></>
             : <small>{t(isNew ? 'comment.unsent' : unsent ? 'comment.again' : isIgnored ? 'comment.ignored' : 'comment.waiting')}</small>}
           <span>
             {isOpen && by === 'user' && (isNew
-              ? <Action icon={<IconEditOutlineRegular size={14} />} title={t('comment.edit')} onClick={() => { setWriting('edit') }} />
-              : <Action label={t('comment.replyMore')} onClick={() => { setWriting('reply') }} />)}
+              ? <Action icon={<IconEditOutlineRegular size={14} />} title={t('comment.edit')} onClick={() => { write('edit') }} />
+              : <Action label={t('comment.replyMore')} onClick={() => { write('reply') }} />)}
             {isOpen && !isNew && <Action icon={<IconCheckOutlineRegular size={14} />} title={t('comment.resolve')} onClick={() => { resolve(true) }} />}
             <Action icon={<IconTrashOutlineRegular size={14} />} title={t('comment.delete')} onClick={() => { void onChange({ kind: 'delete', id }) }} />
           </span>
@@ -169,18 +189,18 @@ function CommentCard({ path, placed: { thread }, active, changes, isIgnored, onC
   )
 }
 
-function Quote({ passage, t }: { passage: Anchor | undefined; t: Translate }) {
+function Quote({ passage, t }: { passage: Anchor | undefined; t: CommentTranslate }) {
   return passage === undefined ? <blockquote data-whole="">{t('comment.onWhole')}</blockquote> : <blockquote title={passage.exact}>{passage.original ?? passage.exact}</blockquote>
 }
 
-function Outcome({ message: { outcome }, t }: { message: Message; t: Translate }) {
+function Outcome({ message: { outcome }, t }: { message: Message; t: CommentTranslate }) {
   return outcome === undefined ? null : <b data-outcome={outcome}>{t(`outcome.${outcome}`)}</b>
 }
 
 /** A small button of a card; the card behind it does not hear the click. */
 export function Action({ icon, label, title, onClick }: { icon?: ReactNode; label?: string; title?: string; onClick: () => void }) {
   return (
-    <button type="button" className="agent-note-action" title={title} aria-label={title} onClick={(event) => { event.stopPropagation(); onClick() }}>
+    <button type="button" className="md-comments-action" title={title} aria-label={title} onClick={(event) => { event.stopPropagation(); onClick() }}>
       {icon}
       {label}
     </button>
@@ -188,23 +208,25 @@ export function Action({ icon, label, title, onClick }: { icon?: ReactNode; labe
 }
 
 /** Where the user writes a comment or an answer. What they have begun is still there when it comes back. */
-function Field({ name, occasion, text = '', placeholder, answer, onDone, t }: {
+function Field({ begun, name, occasion, text = '', placeholder, answer, onDone, t }: {
+  begun: Fields
   /** Tells it from all other fields. */
   name: string
-  /** Another one each time the user asks for the field, which may be there already. */
-  occasion?: object
+  /** Another one each time the user asks for the field, which may be there already. None when it is only back. */
+  occasion?: object | undefined
   text?: string
   placeholder?: string
   /** What the button says that is done with it. */
   answer: string
   /** With what the user wrote, or without anything when they changed their mind. @returns whether that was done. */
   onDone: (text: string | undefined) => Promise<boolean>
-  t: Translate
+  t: CommentTranslate
 }) {
   const [value, setValue] = useState(begun.get(name) ?? text)
   const [busy, setBusy] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
+    if (!takesKeyboard(occasion)) return
     const element = field.current!
     element.focus()
     element.setSelectionRange(element.value.length, element.value.length)
@@ -222,14 +244,16 @@ function Field({ name, occasion, text = '', placeholder, answer, onDone, t }: {
     void onDone(text).then((isDone) => { if (isDone) begun.delete(name) }).finally(() => { setBusy(false) })
   }
   return (
-    <div className="agent-note-field" onClick={(event) => { event.stopPropagation() }}>
+    <div className="md-comments-field" onClick={(event) => { event.stopPropagation() }}>
       <textarea
         ref={field}
         value={value}
         placeholder={placeholder}
         aria-label={placeholder ?? answer}
         rows={2}
-        onChange={(event) => { setValue(event.target.value); keep(name, event.target.value, text) }}
+        // What is written while it is being sent would be in neither.
+        readOnly={busy}
+        onChange={(event) => { setValue(event.target.value); begun.keep(name, event.target.value, text) }}
         onKeyDown={(event) => {
           // Enter also ends a word that is being composed.
           if (event.nativeEvent.isComposing) return

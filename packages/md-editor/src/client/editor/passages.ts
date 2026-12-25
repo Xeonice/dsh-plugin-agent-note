@@ -153,6 +153,21 @@ export class Passages {
     return { state: starts.length > 0 ? 'unsure' : 'lost' }
   }
 
+  /**
+   * What someone has put in the place of a passage that `find` does not find, whatever that says now: all that is around
+   * it, and nowhere else, is as it was. Text of several lines in the place of a part of one is not taken for it.
+   */
+  replaced(anchor: Anchor): Found {
+    const around = new Around(anchor)
+    const isInLine = !anchor.exact.includes('\n')
+    const [place, ...others] = this.#placesBetween(around.before, around.behind, FAR)
+      .filter(({ from, to }) => isUnchanged(this.#placeAt(from, to, around)))
+      .map(({ from, to }) => this.#found(anchor, ...this.#wholeWords(from, to)))
+    const isKnown = anchor.alike !== 1 && lettersOf(anchor.prefix + anchor.suffix).length >= BESIDE
+    if (!isKnown || place === undefined || !('from' in place) || others.length > 0) return { state: 'lost' }
+    return isInLine && this.#text.slice(place.from, place.to).includes('\n') ? { state: 'lost' } : place
+  }
+
   /** Whether a place with the same text is where the passage was, `next` being the next best one. */
   #isIt({ alike }: Anchor, best: Place, next: Place | undefined): boolean {
     if (next?.around === best.around) return false
@@ -165,7 +180,9 @@ export class Passages {
   #rewritten(anchor: Anchor, exact: string, around: Around): Rewritten | undefined {
     const scoreOf = ({ like, around }: Rewritten): number => like + around
     const aligned = exact.length > LONG ? this.#longPlaces(exact, around) : this.#alignedPlaces(around.before, exact, around.behind)
-    const places = [...aligned, ...this.#placesBetween(around.before, exact, around.behind)]
+    const between = this.#placesBetween(around.before, around.behind, exact.length * 4, PLACES)
+      .map(({ from, to }) => ({ from, to, like: likeness(exact, this.#letters.slice(from, to)) }))
+    const places = [...aligned, ...between]
       .map(({ from, to, like }): Rewritten => ({ ...this.#placeAt(...this.#wholeWords(from, to), around), like }))
       .sort((a, b) => scoreOf(b) - scoreOf(a))
     const best = places.find(isRewritten)
@@ -174,13 +191,13 @@ export class Passages {
     return places.some(place => !isOverlapping(place, best) && scoreOf(place) > scoreOf(best) - CLEAR * 2) ? undefined : best
   }
 
-  /** The places right between the text that was before a passage and the text that was behind it. */
-  #placesBetween(before: string, exact: string, behind: string): (Range & { like: number })[] {
+  /** The places right between the text that was before a passage and the text that was behind it, with less than `most` letters in them. */
+  #placesBetween(before: string, behind: string, most: number, count = Infinity): Range[] {
     const [head, tail] = [before.replace(EDGE, '').slice(-NEAR), behind.replace(EDGE, '').slice(0, NEAR)]
-    return (head === '' ? [0] : this.#placesOf(head).slice(0, PLACES)).flatMap((at) => {
+    return (head === '' ? [0] : this.#placesOf(head).slice(0, count)).flatMap((at) => {
       const from = at + head.length
       const to = tail === '' ? this.#letters.length : this.#letters.indexOf(tail, from)
-      return to > from && to - from < exact.length * 4 ? [{ from, to, like: likeness(exact, this.#letters.slice(from, to)) }] : []
+      return to > from && to - from < most ? [{ from, to }] : []
     })
   }
 

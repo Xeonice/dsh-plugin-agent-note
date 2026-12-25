@@ -9,7 +9,7 @@ import { withoutChanges } from '../src/client/editor/changes.ts'
 import { anchorOf, hasText, selectedIn, type Comment } from '../src/client/editor/comments.ts'
 import { MarkdownDoc } from '../src/client/editor/markdown.ts'
 import type { Anchor } from '../src/client/editor/passages.ts'
-import { Remarks, remarksIn } from '../src/client/editor/remarks.ts'
+import { Remarks, remarksIn, shortcutsOf } from '../src/client/editor/remarks.ts'
 import { editorExtensions } from '../src/client/editor/schema.ts'
 import { showBlocks } from '../src/client/editor/show.ts'
 import { dispatchTheirs } from '../src/client/editor/undo.ts'
@@ -62,10 +62,9 @@ function commented(text: string, ...on: string[]) {
     let anchor: Anchor | undefined
     const { doc } = editor.state
     const probe = new Remarks([{ id: 'x', label: () => '', icon: null, shortcut: 'x', run: (passage) => { anchor = passage } }])
-    const shortcuts = remarksIn(probe).at(-1)!.config.addKeyboardShortcuts as unknown as (this: { editor: object }) => { x: () => boolean }
     doc.descendants((node, at) => {
       const start = node.isTextblock ? node.textContent.indexOf(id) : -1
-      if (start !== -1 && anchor === undefined) shortcuts.call({ editor: { state: { doc, selection: TextSelection.create(doc, at + 1 + start, at + 1 + start + id.length) } } }).x()
+      if (start !== -1 && anchor === undefined) shortcutsOf(probe).x!({ doc, selection: TextSelection.create(doc, at + 1 + start, at + 1 + start + id.length) })
     })
     assert.ok(anchor !== undefined, id)
     return { id, anchor }
@@ -380,9 +379,8 @@ test('a second click at the same place is told once', () => {
 
 test('with nothing selected the key is left to others', () => {
   const { editor } = opened(NOTE)
-  const extension = remarksIn(new Remarks([{ id: 'x', label: () => '', icon: null, shortcut: 'x', run: () => {} }])).at(-1)!
-  const shortcuts = extension.config.addKeyboardShortcuts as unknown as (this: { editor: object }) => { x: () => boolean }
-  assert.equal(shortcuts.call({ editor: { state: { doc: editor.state.doc, selection: TextSelection.create(editor.state.doc, 1) } } }).x(), false)
+  const { x } = shortcutsOf(new Remarks([{ id: 'x', label: () => '', icon: null, shortcut: 'x', run: () => {} }]))
+  assert.equal(x!({ doc: editor.state.doc, selection: TextSelection.create(editor.state.doc, 1) }), false)
 })
 
 test('who has stopped listening hears nothing', () => {

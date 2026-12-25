@@ -5,10 +5,11 @@
 import type { ReactNode } from 'react'
 import { Extension, type AnyExtension, type Editor } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
-import { Plugin } from '@tiptap/pm/state'
+import { keydownHandler } from '@tiptap/pm/keymap'
+import { Plugin, type EditorState } from '@tiptap/pm/state'
 import { activateChange, changeAt, changes, changesIn, revertChange, revertChanges, setBefore, withoutChanges, type TextChange } from './changes.ts'
 import {
-  anchorOf, comments, commentsAt, commentsIn, findIn, outdatedComments, placeComments, selectedIn, setActiveComment, setComments, type Comment, type PlacedComment,
+  anchorOf, comments, commentsAt, commentsIn, inPlaceOf, outdatedComments, placeComments, selectedIn, setActiveComment, setComments, type Comment, type PlacedComment,
 } from './comments.ts'
 import { MarkdownDoc } from './markdown.ts'
 import type { Anchor } from './passages.ts'
@@ -38,7 +39,7 @@ export interface RemarksState {
 const NONE: RemarksState = { placed: [], changes: [], active: undefined, pointed: 0 }
 
 export class Remarks {
-  readonly actions: readonly SelectionAction[]
+  #actions: readonly SelectionAction[]
   #editor: Editor | undefined
   #comments: readonly Comment[] = []
   #before: string | undefined
@@ -51,7 +52,20 @@ export class Remarks {
   #state = NONE
   readonly #listeners = new Set<() => void>()
 
-  constructor(actions: readonly SelectionAction[] = []) { this.actions = actions }
+  constructor(actions: readonly SelectionAction[] = []) { this.#actions = actions }
+
+  /** What is offered for selected text now. */
+  readonly offered = (): readonly SelectionAction[] => this.#actions
+
+  /** Offer something more, until the returned function is called. */
+  offer(...actions: readonly SelectionAction[]): () => void {
+    this.#actions = [...this.#actions, ...actions]
+    this.#tell()
+    return () => {
+      this.#actions = this.#actions.filter(action => !actions.includes(action))
+      this.#tell()
+    }
+  }
 
   readonly getSnapshot = (): RemarksState => this.#state
 
@@ -95,11 +109,8 @@ export class Remarks {
     const lost = commentsIn(editor.state).filter(comment => !('from' in comment)).map(({ id }) => id)
     const without = lost.length === 0 ? undefined : withoutChanges(editor.state)
     const places = new Map(without === undefined ? [] : this.#comments.flatMap(({ id, anchor }) => {
-      const found = lost.includes(id) ? findIn(without.doc, anchor) : undefined
-      if (found === undefined || !('from' in found)) return []
-      const place = without.placeOf(found)
-      // A list in the place of a paragraph is not that paragraph in other words.
-      return [[id, { ...place, isAlike: kindOf(without.doc, found) === kindOf(doc, place) }] as const]
+      const place = lost.includes(id) ? inPlaceOf(anchor, without, doc) : undefined
+      return place === undefined ? [] : [[id, place] as const]
     }))
     placeComments(editor, new Map([...places].filter(([, { isAlike }]) => isAlike)))
     const left = new Set(commentsIn(editor.state).filter(comment => !('from' in comment)).map(({ id }) => id))
@@ -189,34 +200,33 @@ export class Remarks {
 
   #set(state: RemarksState): void {
     this.#state = state
+    this.#tell()
+  }
+
+  #tell(): void {
     for (const listener of [...this.#listeners]) listener()
   }
 }
 
-/** What kind of block the first text in a range is in, and what kinds that is in. */
-function kindOf(doc: Node, { from, to }: { readonly from: number; readonly to: number }): string | undefined {
-  let kind: string | undefined
-  doc.nodesBetween(from, to, (node, at) => {
-    if (kind === undefined && node.isTextblock) {
-      const $inside = doc.resolve(at + 1)
-      kind = Array.from({ length: $inside.depth + 1 }, (_, depth) => $inside.node(depth).type.name).join(' ')
-    }
-    return kind === undefined
-  })
-  return kind
+/** The keys of what is offered for selected text. With nothing selected they are left to others. */
+export function shortcutsOf(remarks: Remarks): Record<string, (state: Pick<EditorState, 'doc' | 'selection'>) => boolean> {
+  return Object.fromEntries(remarks.offered().flatMap(({ shortcut, run }) => shortcut === undefined ? [] : [[shortcut, ({ doc, selection }) => {
+    const passage = anchorOf(doc, selectedIn(selection))
+    if (passage !== undefined) run(passage)
+    return passage !== undefined
+  }]]))
 }
 
 /** What an editor needs to show them. */
 export function remarksIn(remarks: Remarks): AnyExtension[] {
   return [comments, changes, Extension.create({
     name: 'remarks',
-    addKeyboardShortcuts() {
-      return Object.fromEntries(remarks.actions.flatMap(({ shortcut, run }) => shortcut === undefined ? [] : [[shortcut, () => {
-        const passage = anchorOf(this.editor.state.doc, selectedIn(this.editor.state.selection))
-        if (passage !== undefined) run(passage)
-        return passage !== undefined
-      }]]))
-    },
-    addProseMirrorPlugins: () => [new Plugin({ props: { handleClick: (_view, position) => { remarks.point(position); return false } } })],
+    addProseMirrorPlugins: () => [new Plugin({
+      props: {
+        handleClick: (_view, position) => { remarks.point(position); return false },
+        // What is offered can change while the text is open.
+        handleKeyDown: (view, event) => keydownHandler(shortcutsOf(remarks))(view, event),
+      },
+    })],
   })]
 }

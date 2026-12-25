@@ -2,7 +2,8 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemarksState, TextChange } from 'dsh-plugin-md-editor/client'
-import { Action, UNDO } from './CommentList.tsx'
+import { Action } from '../../packages/md-comments/src/client/CommentList.tsx'
+import { UNDO } from '../../packages/md-comments/src/client/icons.tsx'
 import type { Translate } from './locales.ts'
 
 export function ChangeList({ remarks: { changes, active }, onPoint, onRevert, t }: {
@@ -12,8 +13,8 @@ export function ChangeList({ remarks: { changes, active }, onPoint, onRevert, t 
   t: Translate
 }) {
   return (
-    <div className="agent-note-cards">
-      {changes.length === 0 && <p className="agent-note-empty">{t('change.none')}</p>}
+    <div className="md-comments-cards">
+      {changes.length === 0 && <p className="md-comments-empty">{t('change.none')}</p>}
       {changes.map(change => (
         <ChangeCard key={change.id} change={change} active={change.id === active} onPoint={() => { onPoint(change.id) }} onRevert={() => { onRevert([change.id]) }} t={t} />
       ))}
@@ -27,7 +28,7 @@ function ChangeCard({ change: { heading, removed, added, restyled }, active, onP
   const card = useRef<HTMLElement>(null)
   useEffect(() => { if (active) card.current?.scrollIntoView({ block: 'nearest' }) }, [active])
   return (
-    <article ref={card} className="agent-note-card" data-active={active ? '' : undefined} onClick={onPoint}>
+    <article ref={card} className="md-comments-card" data-active={active ? '' : undefined} onClick={onPoint}>
       <header className="agent-note-change">
         <small>{heading}</small>
         <Action icon={UNDO} label={t('change.revert')} onClick={onRevert} />

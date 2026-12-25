@@ -1,52 +1,20 @@
 /** What the user has begun beside notes, by note. Pages come and go while it is not finished, and notes go elsewhere. */
 import type { Anchor } from 'dsh-plugin-md-editor/client'
+import { Fields, recall, remember, type Draft } from '../../packages/md-comments/src/client/fields.ts'
+import { Store } from '../../packages/md-comments/src/client/store.ts'
 import type { NoteList, NoteRow } from '../shared.ts'
-import { Store, type LibraryState } from './library.ts'
+import type { LibraryState } from './library.ts'
 import type { Picture } from './picture.ts'
 
-/** The comment the user is about to make: on a passage, or on the whole note. */
-export interface Draft { readonly passage?: Anchor }
+export { fieldOf, type Draft } from '../../packages/md-comments/src/client/fields.ts'
 
 export const drafts = new Map<string, Draft>()
 
-/** @returns what this browser tab still has after a reload. */
-function recall<T>(key: string): readonly [string, T][] {
-  try {
-    return 'sessionStorage' in globalThis ? [...JSON.parse(sessionStorage.getItem(key) ?? '[]') as [string, T][]] : []
-  } catch {
-    // Whatever is there was not written by this.
-    return []
-  }
-}
-
-function remember(key: string, kept: ReadonlyMap<string, unknown>): void {
-  // Without room for it, it is still there until the page is reloaded.
-  try { sessionStorage.setItem(key, JSON.stringify([...kept])) } catch {}
-}
-
-class Kept extends Map<string, string> {
-  static readonly #KEY = 'agent-notes.begun'
-
-  constructor() {
-    super()
-    for (const [name, text] of recall<string>(Kept.#KEY)) super.set(name, text)
-  }
-
-  override set(name: string, text: string): this {
-    super.set(name, text)
-    remember(Kept.#KEY, this)
-    return this
-  }
-
-  override delete(name: string): boolean {
-    const had = super.delete(name)
-    if (had) remember(Kept.#KEY, this)
-    return had
-  }
-}
-
 /** What is in the fields. Their names start with the path of the note, and that of the message box is the path itself. */
-export const begun: Map<string, string> = new Kept()
+export const begun = new Fields('agent-notes.begun')
+
+/** @param unchanged - what the field says when nobody has written in it. */
+export const keep = (name: string, text: string, unchanged?: string): void => { begun.keep(name, text, unchanged) }
 
 /** A passage the user asks about. */
 export interface Quote {
@@ -143,15 +111,6 @@ export function quoteOf(passage: Anchor): Quote {
   quotes += 1
   return { id: `quote-${quotes}`, passage }
 }
-
-/** @param unchanged - what the field says when nobody has written in it. */
-export function keep(name: string, text: string, unchanged = ''): void {
-  if (text === unchanged) begun.delete(name)
-  else begun.set(name, text)
-}
-
-/** Name of the field for a comment, for something else about it, or for a new one. */
-export const fieldOf = (path: string, id: string, kind = 'add'): string => [path, id, kind].join('\0')
 
 /** The path a name starts with. */
 const pathIn = (name: string): string => name.split('\0', 1)[0]!

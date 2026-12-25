@@ -7,14 +7,15 @@
 
 页面左边只有一栏：上面是文件夹、Agent 的笔记和最近删除，下面是选中那一项里的笔记。点标题可以收起上面的文件夹，下次打开还是你上次的样子；要专心写时，整栏也能收起来，只留正文。
 
-## 两个插件
+## 三个插件
 
-仓库里有两个插件，笔记建立在编辑器之上：
+仓库里有三个插件，另外两个都建立在编辑器之上：
 
 | 插件 | 作用 |
 | --- | --- |
 | [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) | 编辑器。工作区里的 `.md` 文件点开就能改，自动保存；不管新建、移动和删除，也没有给 agent 的工具 |
-| `dsh-plugin-agent-note` | 包含上面这个，再加上笔记的存放、管理页和给 agent 的工具 |
+| [`dsh-plugin-md-comments`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md) | 包含编辑器，再加上给工作区里任意 `.md` 写批注、发给 agent、收它的答复 |
+| `dsh-plugin-agent-note` | 包含编辑器，再加上笔记的存放、管理页和给 agent 的工具。笔记的批注它自己就有；想给普通 `.md` 写批注，另外装上面那个 |
 
 装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页的“包含的组件”里能看到这两个，停用编辑器时笔记也会一起停用；两个都单独装了的话，那里的编辑器开关点不了，请用各自插件顶部的开关，只关编辑器不会停，因为笔记还要用它。
 
@@ -79,7 +80,7 @@ dsh plugin --profile web add "$PWD"
 | 我的笔记 | `<dsh 主目录>/data/dsh-plugin-agent-note/notes/`，文件夹就是目录 |
 | Agent 的笔记 | `<工作区>/.dsh/notes/<名字>.md`；不想提交进 git 的话，请自行忽略这个目录 |
 | 图片 | 上面两处各自的 `.assets/`，正文里写的是相对地址。永久删除笔记时，它正文里的图如果没有别处用到，会一起删掉；先前就从正文里拿掉的图，文件会留下 |
-| 批注、agent 改动之前的正文 | 笔记旁边的隐藏文件 `.<笔记文件名>.json`，跟着笔记一起移动和删除；没有批注、改动也看过了就会删掉，不过记着这篇在和哪个会话聊、是从哪次会话存下来的时候，它会留着。内容坏了读不出来时，原文件改名成 `.<笔记文件名>.damaged-<数字>` 留下，另起一个新的 |
+| 批注、agent 改动之前的正文 | 笔记旁边的隐藏文件 `.<笔记文件名>.json`，跟着笔记一起移动和删除（从项目里挪进来的文件，批注在 `.<文件名>.comments` 里，下次改动时并过来，有读不出来的部分就把那个文件改名成 `.<文件名>.comments.damaged-<数字>` 留下）；没有批注、改动也看过了就会删掉，不过记着这篇在和哪个会话聊、是从哪次会话存下来的时候，它会留着。内容坏了读不出来时，原文件改名成 `.<笔记文件名>.damaged-<数字>` 留下，另起一个新的 |
 | 最近删除 | 前两处各自的 `.trash/`；不会自动清空 |
 | 置顶、出现过 agent 笔记的工作区、最近挪过哪些笔记 | `<dsh 主目录>/state/dsh-plugin-agent-note/index.json` |
 
@@ -130,7 +131,7 @@ pnpm build            # 改完要重启 dsh
 | `src/tools.ts`、`src/replies.ts` | 给 agent 的五个工具，和它们做完后回的话 |
 | `src/guard.ts` | 防覆盖，管住 dsh 自带的文件工具 |
 | `src/library.ts` | 笔记库：列表、文件夹、图片、移动、删除、恢复 |
-| `src/margin.ts`、`src/merge.ts`、`src/record.ts` | 批注和答复；记下 agent 改动之前的正文，并把你后来写的合进去 |
+| `src/margin.ts`、`src/merge.ts`、`src/record.ts` | 笔记旁边的批注文件；记下 agent 改动之前的正文，并把你后来写的合进去 |
 | `src/route.ts`、`src/changes.ts` | 页面用的接口，文件变化的通知 |
 | `src/client/` | 笔记页、会话右侧的标签页，两处共用的右栏 |
 | `src/client/NoteBox.tsx`、`Conversation.tsx` | 笔记上的对话框，和里面的那一行或整段对话 |
@@ -138,6 +139,7 @@ pnpm build            # 改完要重启 dsh
 | `src/client/talk*`、`message.ts`、`user-text.ts` | 发到哪个会话、把批注写成一条消息、会话里怎么显示它，还有卡片和“存成笔记” |
 | `src/client/titles.ts` | 把回答里的文件名换成标题 |
 | `packages/md-editor/` | 编辑器插件，[文件说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#给别的插件用) |
+| `packages/md-comments/` | 批注插件，[文件说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md#代码)。批注的规则、卡片和消息的写法，笔记用的也是这里的，打包时各带一份 |
 
 ## 许可
 

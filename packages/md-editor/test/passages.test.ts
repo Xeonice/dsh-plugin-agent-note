@@ -89,6 +89,36 @@ test('keeps what was said at first', () => {
   check(after, before, 'found', '发布之前更新文档')
 })
 
+test('tells what has come in the place of a passage, when all around it is as it was', () => {
+  const replaced = (source: string, after: string): string | undefined => {
+    const { passages, text } = marked(after)
+    const [found, other] = [passages.find(describe(source)), passages.replaced(describe(source))]
+    assert.ok(!('from' in found), `${source} is found`)
+    if ('from' in other) assert.equal(other.state, 'changed')
+    return 'from' in other ? text.slice(other.from, other.to) : undefined
+  }
+  const [before, behind] = ['# 步骤\n旧队列在工作进程重启时会丢消息，九月有客户遇到过两次。两套队列并行跑', '，对比数量。先切账单任务，它最容易重放。账单稳定三天后，再切邮件任务。']
+  assert.equal(replaced(`${before}[两周]${behind}`, `${before}满一个账期${behind}`), '满一个账期')
+  // At the start and at the end of a text there is nothing on one side.
+  assert.equal(replaced(`[两周]${behind}`, `满一个账期${behind}`), '满一个账期')
+  assert.equal(replaced(`${before}[两周]`, `${before}满一个账期`), '满一个账期')
+  // Another place says the same, but this one does not any more.
+  assert.equal(replaced(`${before}[两周]${behind}\n看板再留两周`, `${before}满一个账期${behind}\n看板再留两周`), '满一个账期')
+  // Whole words, as elsewhere.
+  assert.equal(replaced('Before you go home on Friday evening, please run all the [test]s and tell the others about it.', 'Before you go home on Friday evening, please run all the checks and tell the others about it.'), 'checks')
+
+  // Nothing is there now, or something else around it has changed as well.
+  assert.equal(replaced(`${before}[两周]${behind}`, `${before}${behind}`), undefined)
+  assert.equal(replaced(`${before}[两周]${behind}`, `${before}满一个账期${behind.replace('对比', '核对')}`), undefined)
+  assert.equal(replaced(`${before}[两周]${behind}`, `${before.replace('步骤', '做法')}满一个账期${behind}`), undefined)
+  // A part of a line is no other lines.
+  assert.equal(replaced(`${before}[两周]${behind}`, `${before}满一个账期。\n\n另起一段${behind}`), undefined)
+  // Two places look like it.
+  assert.equal(replaced(`${before}[两周]${behind}`, `${before}一个月${behind}\n${before}三个月${behind}`), undefined)
+  // Next to nothing is known of it.
+  assert.equal(replaced('[两周]', '满一个账期'), undefined)
+})
+
 /** So much that what is around a passage in it tells nothing. */
 const part = 'x'.repeat(600)
 

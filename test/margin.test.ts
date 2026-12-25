@@ -1,6 +1,6 @@
 /** Comments on notes, the answers of agents, and what a note said before agents changed it. */
 import assert from 'node:assert/strict'
-import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -384,6 +384,19 @@ test('what agents change in their own notes counts once the user has opened them
   await settled(undefined)
 })
 
+test('about a file that is no note, an agent hears which tool has its comments', async () => {
+  const { addTool, agent, root } = await start()
+  await writeFile(join(root, 'README.md'), 'text')
+  const refusal = async (): Promise<string> => agent.comment('list', 'README.md').then(() => '', (error: Error) => error.message)
+  assert.match(await refusal(), /note_list/)
+  addTool('md_comment')
+  assert.match(await refusal(), /md_comment/)
+  // That tool takes this one for a note, and would send the agent back.
+  await mkdir(join(root, 'packages/app/.dsh/notes'), { recursive: true })
+  await writeFile(join(root, 'packages/app/.dsh/notes/plan.md'), 'text')
+  await assert.rejects(agent.comment('list', 'packages/app/.dsh/notes/plan.md'), ({ message }: Error) => !message.includes('md_comment'))
+})
+
 test('the built-in file tools stay out of the margins', async () => {
   const { agent, change, target } = await start()
   const { path } = await agent.write('plan', 'text')
@@ -406,6 +419,136 @@ test('a margin that was damaged is read as far as it makes sense', async () => {
   await writeFile(beside, JSON.stringify({ threads: [1, null, {}, { id: 'b', messages: [{ by: 'x' }] }, good], before: 3, source: { session: 's' } }))
   assert.deepEqual(plain(await margin(path)), { threads: [good] })
   assert.equal((await change(path, { kind: 'add', text: 'and this' })).threads.length, 2)
+})
+
+test('comments that came along with a file from elsewhere in the workspace are those of the note', async () => {
+  const { agent, change, margin, row, target } = await start()
+  const { path } = await agent.write('plan', 'text')
+  const [beside, brought] = [join(dirname(path), '.plan.md.json'), join(dirname(path), '.plan.md.comments')]
+  const comment = (id: string, at: number): Thread => ({ id, messages: [{ by: 'user', at, text: 'why?' }] })
+  const [first, second] = [comment('a', 1), comment('b', 2)]
+  await writeFile(brought, JSON.stringify({ form: 1, threads: [first] }))
+  assert.deepEqual(plain(await margin(path)), { threads: [first] })
+  assert.equal((await row(path))?.unanswered, 1)
+  await assert.rejects(agent.writeIntent(await target(brought)), /note_comment/)
+  // They stay where they are until something changes.
+  await access(brought)
+  await agent.comment('reply', path, { id: 'a', outcome: 'changed', text: 'done' })
+  await assert.rejects(access(brought), code('ENOENT'))
+  assert.equal(JSON.parse(await readFile(beside, 'utf8')).threads[0].messages.length, 2)
+
+  // It has comments of its own by now.
+  await writeFile(brought, JSON.stringify({ form: 1, threads: [first, second] }))
+  assert.deepEqual((await margin(path)).threads.map(({ id, messages }) => [id, messages.length]), [['a', 2], ['b', 1]])
+  await assert.rejects(agent.manage('trash', { path }), code('UNANSWERED'))
+  await change(path, { kind: 'resolve', id: 'b', resolved: true })
+  await assert.rejects(access(brought), code('ENOENT'))
+  assert.equal((await margin(path)).threads.length, 2)
+
+  // Another version of that plugin, or git, has left something this one cannot tell.
+  for (const [name, text] of [['newer', JSON.stringify({ form: 2, threads: [second] })], ['conflict', '<<<<<<< HEAD']] as const) {
+    const { path: other } = await agent.write(name, 'text')
+    const theirs = join(dirname(other), `.${name}.md.comments`)
+    await writeFile(theirs, text)
+    assert.deepEqual(plain(await margin(other)), { threads: [] })
+    await change(other, { kind: 'add', text: 'x' })
+    assert.equal(await readFile(theirs, 'utf8'), text)
+  }
+})
+
+test('what was said about a file elsewhere is added to what was said about the note', async () => {
+  const { agent, change, margin } = await start()
+  const { path } = await agent.write('plan', 'text')
+  const brought = join(dirname(path), '.plan.md.comments')
+  const { id } = await change(path, { kind: 'add', text: 'why?' })
+  const asked = (await margin(path)).threads[0]!
+  const answer = { by: 'agent', at: asked.messages[0]!.at + 1, text: 'because', session: 's', outcome: 'declined' }
+  const more = { by: 'user', at: asked.messages[0]!.at + 2, text: 'I see' }
+  // It has gone on there, and another comment happens to have the same id.
+  await writeFile(brought, JSON.stringify({ form: 1, threads: [{ ...asked, messages: [asked.messages[0], answer, more] }] }))
+  assert.deepEqual((await margin(path)).threads.map(({ messages }) => messages.map(({ text }) => text)), [['why?', 'because', 'I see']])
+  await change(path, { kind: 'resolve', id: id!, resolved: true })
+  await assert.rejects(access(brought), code('ENOENT'))
+  assert.equal((await margin(path)).threads[0]!.messages.length, 3)
+
+  await writeFile(brought, JSON.stringify({ form: 1, threads: [{ id, messages: [{ by: 'user', at: 1, text: 'something else' }] }] }))
+  const { threads } = await margin(path)
+  assert.deepEqual(threads.map(({ messages }) => messages[0]!.text), ['why?', 'something else'])
+  assert.equal(new Set(threads.map(({ id }) => id)).size, 2)
+  const other = threads[1]!.id
+  await change(path, { kind: 'reply', id: other, text: 'and this' })
+  assert.deepEqual((await margin(path)).threads.map(({ id, messages }) => [id, messages.length]), [[id, 3], [other, 2]])
+})
+
+test('what came along and cannot be read as a whole is put aside, and what can be is there', async () => {
+  const { agent, change, margin, row } = await start()
+  const thread = (id: string, text: string): object => ({ id, messages: [{ by: 'user', at: 1, text }] })
+  const [ours, theirs] = [thread('a', 'ours'), thread('b', 'theirs')].map(thread => JSON.stringify(thread))
+  for (const [name, text, said] of [
+    ['conflict', `{"form":1,"threads":[\n<<<<<<< HEAD\n${ours}\n=======\n${theirs}\n>>>>>>> x\n]}\n`, ['ours', 'theirs']],
+    ['cut', `{"form":1,"threads":[\n${ours},\n{"id":"b","mess`, ['ours']],
+    ['more', `{"form":1,"view":{"side":true},"threads":[\n${ours}\n]}\n`, ['ours']],
+  ] as const) {
+    const { path } = await agent.write(name, 'text')
+    const brought = join(dirname(path), `.${name}.md.comments`)
+    await writeFile(brought, text)
+    assert.deepEqual((await margin(path)).threads.map(({ messages }) => messages[0]!.text), said, name)
+    assert.equal((await row(path))?.unanswered, said.length, name)
+    await assert.rejects(agent.manage('trash', { path }), code('UNANSWERED'), name)
+    await change(path, { kind: 'add', text: 'new' })
+    await assert.rejects(access(brought), code('ENOENT'))
+    assert.equal((await margin(path)).threads.length, said.length + 1, name)
+    const aside = (await readdir(dirname(path))).filter(file => file.startsWith(`.${name}.md.comments.damaged-`))
+    // Nothing is missing after a clean merge of both sides.
+    assert.deepEqual(await Promise.all(aside.map(file => readFile(join(dirname(path), file), 'utf8'))), name === 'conflict' ? [] : [text], name)
+  }
+})
+
+test('comments only a later version can change keep an agent from deleting the note, and go with it for good', async () => {
+  const { agent, fetched, margin } = await start()
+  const { path } = await agent.write('plan', 'text')
+  const brought = join(dirname(path), '.plan.md.comments')
+  await writeFile(brought, JSON.stringify({ form: 2, threads: [{ id: 'a', messages: [{ by: 'user', at: 1, text: 'why?' }] }] }))
+  assert.deepEqual((await margin(path)).threads, [])
+  await assert.rejects(agent.manage('trash', { path }), code('UNANSWERED'))
+  await access(brought)
+  const trashed = await fetched<{ path: string }>('change', {}, { method: 'POST', body: { kind: 'trash', path } })
+  await fetched('change', {}, { method: 'POST', body: { kind: 'purge', paths: [trashed.path] } })
+  for (const folder of [dirname(path), dirname(trashed.path)]) assert.deepEqual((await readdir(folder)).filter(name => name.includes('plan')), [])
+})
+
+test('what a link beside a note leads to is neither read nor copied', { skip: process.platform === 'win32' }, async () => {
+  const { agent, base, fetched, library, margin } = await start()
+  const { path } = await agent.write('plan', 'text')
+  const secret = join(base, 'secret')
+  await writeFile(secret, JSON.stringify({ form: 1, threads: [{ id: 'a', messages: [{ by: 'user', at: 1, text: 'secret' }] }] }))
+  await symlink(secret, join(dirname(path), '.plan.md.comments'))
+  assert.deepEqual((await margin(path)).threads, [])
+  await fetched('change', {}, { method: 'POST', body: { kind: 'move', path, folder: '' } })
+  assert.deepEqual(await readdir(library), ['plan.md'])
+  await access(secret)
+})
+
+test('a note can have a name that leaves no room for more hidden files', { skip: process.platform === 'win32' }, async () => {
+  const { change, fetched, margin, mine } = await start()
+  const path = await mine(`${'n'.repeat(245)}.md`, 'text')
+  await change(path, { kind: 'add', text: 'x' })
+  assert.equal((await margin(path)).threads.length, 1)
+  const trashed = await fetched<{ path: string }>('change', {}, { method: 'POST', body: { kind: 'trash', path } })
+  assert.equal((await margin(trashed.path)).threads.length, 1)
+  await fetched('change', {}, { method: 'POST', body: { kind: 'purge', paths: [trashed.path] } })
+  assert.deepEqual(await readdir(dirname(trashed.path)), [])
+})
+
+test('comments that came along with a file go where the note goes', async () => {
+  const { agent, fetched, library, margin } = await start()
+  const { path } = await agent.write('plan', 'text')
+  const thread = { id: 'a', messages: [{ by: 'user', at: 1, text: 'why?' }] }
+  await writeFile(join(dirname(path), '.plan.md.comments'), JSON.stringify({ form: 1, threads: [thread] }))
+  const { path: moved } = await fetched<{ path: string }>('change', {}, { method: 'POST', body: { kind: 'move', path, folder: '' } })
+  assert.equal(dirname(moved), library)
+  assert.deepEqual(plain(await margin(moved)), { threads: [thread] })
+  assert.deepEqual((await readdir(dirname(path))).filter(name => name.endsWith('.comments')), [])
 })
 
 test('comments made at the same time are all kept', async () => {

@@ -2,12 +2,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button, IconSparkleRegular, IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { DocumentView, Remarks, SaveStatus, type Anchor, type OpenDocument, type Pictures } from 'dsh-plugin-md-editor/client'
+import { DRAFT } from '../../packages/md-comments/src/client/CommentList.tsx'
+import { COMMENT } from '../../packages/md-comments/src/client/icons.tsx'
+import { useIgnored } from '../../packages/md-comments/src/client/ignored.ts'
 import { isUnsent, isWaiting, type MarginChange, type MarginNow } from '../shared.ts'
 import { summaryOf } from '../summary.ts'
 import { begun, drafts, enclosed, fieldOf, quoteOf, type Draft } from './begun.ts'
-import { DRAFT } from './CommentList.tsx'
-import { COMMENT } from './icons.tsx'
-import { useIgnored } from './ignored.ts'
 import type { NoteApi } from './io.ts'
 import type { Translate } from './locales.ts'
 import { NewsBadge } from './ListPane.tsx'
@@ -286,17 +286,17 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
           foot={(
             <>
               {ignored.length > 0 && (
-                <footer className="agent-note-foot">
+                <footer className="md-comments-foot">
                   <span>{t('send.ignored', { count: ignored.length })}</span>
-                  <button type="button" className="agent-note-action" onClick={() => { void sendAgain() }}>{t('send.again')}</button>
+                  <button type="button" className="md-comments-action" onClick={() => { void sendAgain() }}>{t('send.again')}</button>
                 </footer>
               )}
               {unsent.length === 0 || talking === undefined ? undefined
                 : 'sendBar' in talking ? talking.sendBar(sending)
                 : unsent.some(({ id }) => without.includes(id)) && (
-                  <footer className="agent-note-foot">
+                  <footer className="md-comments-foot">
                     <span>{t('box.leftOut', { count: unsent.filter(({ id }) => without.includes(id)).length })}</span>
-                    <button type="button" className="agent-note-action" onClick={() => { enclosed.change(path, { without: [] }) }}>{t('box.include')}</button>
+                    <button type="button" className="md-comments-action" onClick={() => { enclosed.change(path, { without: [] }) }}>{t('box.include')}</button>
                   </footer>
                 )}
             </>

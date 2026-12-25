@@ -1,30 +1,11 @@
 /** What the notes page shows: the list as the Host last reported it, and what the user selected in it. */
+import { Store } from '../../packages/md-comments/src/client/store.ts'
 import { MINE, type NoteChange, type NoteList, type NoteRow } from '../shared.ts'
 import type { NoteApi } from './io.ts'
 import { isKeptByAgents } from './note-call.ts'
 import type { Side } from './SidePane.tsx'
 
 const SEARCH_DELAY_MS = 150
-
-/** A value components can subscribe to. */
-export class Store<T> {
-  #value: T
-  readonly #listeners = new Set<() => void>()
-
-  constructor(value: T) { this.#value = value }
-
-  readonly getSnapshot = (): T => this.#value
-
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener)
-    return () => { this.#listeners.delete(listener) }
-  }
-
-  protected set(value: T): void {
-    this.#value = value
-    for (const listener of [...this.#listeners]) listener()
-  }
-}
 
 export interface LibraryState {
   /** Undefined until the first answer. */

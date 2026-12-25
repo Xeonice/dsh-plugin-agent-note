@@ -2,7 +2,7 @@
 
 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）可以直接编辑工作区里的 `.md` 文件。在右侧的文件树、会话里的文件链接等处点开 `.md`，看到的就是编辑器。
 
-它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md)建立在它之上，装笔记插件时会一起装上。
+它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md)和[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md)建立在它之上，装它们时会一起装上。
 
 ## 编辑
 
@@ -71,6 +71,15 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 这不会替你装上编辑器。要么像笔记插件那样把它一起带上：写进自己的 `dependencies`，并在自己的 [`cordis.patch.yml`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/cordis.patch.yml) 里加上 `id: md-editor`、`name: dsh-plugin-md-editor` 这一项；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
 
 读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。想在正文里显示批注、标出别人改了哪里、在选中文字旁边加按钮，把一个 `Remarks` 交给 `DocumentView`：它只负责画和定位，批注和改动之前的正文存在哪里由你决定。笔记插件的 [`src/client/`](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/src/client) 就是例子。
+
+想在编辑器打开的普通 `.md` 上加东西，不用自己开标签页，注册到这两个位置（slot）就行，类型从 `dsh-plugin-md-editor/client` 引入。没有插件用到时，编辑器和原来一样：
+
+| 位置 | 在哪儿 | 能拿到 |
+| --- | --- | --- |
+| `md-editor.file.action` | 路径那一行，“已保存”和刷新之间 | `address`、`document` |
+| `md-editor.file.side` | 正文旁边，放在哪、多大由你的样式决定；外层是名为 `md-editor-file` 的 container，可以按标签页的宽度换布局 | `address`、`path`、`document`、`remarks` |
+
+`remarks` 是这个标签页的 `Remarks`；用 `remarks.offer()` 在选中文字旁边加按钮。[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/packages/md-comments/src/client)就是这么做的。
 
 | 文件 | 内容 |
 | --- | --- |

@@ -1,0 +1,38 @@
+/* Comments beside the text of a file, in the page of the editor, and what conversations show of them. */
+@import './cards.css';
+
+/* A column beside the text, or the lower half where there is no room for one. The file is the container, and knows how wide it is. */
+.md-comments-note { display: flex; flex: none; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; padding: 2px 14px 10px; color: var(--dsw-alias-label-secondary); }
+@container md-editor-file (min-width: 680px) {
+  .md-comments-beside { position: absolute; inset: 0 0 0 auto; width: clamp(360px, 30cqw, 440px); border-left: 0.5px solid var(--dsw-alias-border-l3); }
+  .md-editor-file:has(.md-comments-beside) :is(.md-comments-stray, .md-editor) { margin-right: clamp(360px, 30cqw, 440px); }
+}
+@container md-editor-file (width < 680px) {
+  .md-comments-beside { height: 50%; border-top: 0.5px solid var(--dsw-alias-border-l3); }
+}
+/* An answer to pick can be a whole sentence. */
+.md-comments-beside .md-comments-card button[aria-pressed] { max-width: 100%; height: auto; min-height: 28px; padding-block: 5px; overflow-wrap: anywhere; text-align: left; }
+/* A later version keeps more than this one knows of. Its comments can be read, and what would change them is not there. */
+.md-comments-beside[data-read-only] :is(.md-comments-card > footer > :not(small), .md-comments-said > header > span, .md-comments-options, .md-comments-more:not([aria-expanded])) { display: none; }
+
+.md-comments-toggle { position: relative; }
+.md-comments-toggle[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary); }
+.md-comments-toggle > b { position: absolute; top: -3px; right: -4px; box-sizing: border-box; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #f0b429; color: #151517; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 16px; text-align: center; }
+
+/* Above the tools for the text, though it comes after them in the page. */
+.md-comments-stray { display: flex; flex: none; flex-wrap: wrap; order: -1; align-items: center; gap: 6px; padding: 10px 12px 10px 24px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: color-mix(in srgb, #f0b429 12%, var(--dsw-alias-bg-base)); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 19px; white-space: normal; }
+.md-comments-stray > span { flex: 1 1 200px; min-width: 0; margin-right: 6px; overflow-wrap: anywhere; }
+.md-comments-stray b { font-weight: 600; }
+
+/* A row in a conversation, in the look of dsh's own. Its parts stand side by side, where the spaces around the name of the file are lost. */
+.md-comments-call-name { overflow: hidden; min-width: 0; margin: 0 0 0 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--dsh-content-font-size-secondary, 13px); line-height: calc(24px + var(--dsh-content-font-delta, 0px)); text-overflow: ellipsis; white-space: nowrap; }
+button.md-comments-call-name { cursor: pointer; }
+.md-comments-call-rest { flex: none; margin-left: 4px; font-size: var(--dsh-content-font-size-secondary, 13px); }
+.md-comments-call-detail { flex: none; margin-left: 10px; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); }
+.md-comments-call-body { max-height: 240px; margin: 4px 0 8px 22px; overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.md-comments-call-body[data-failed] { color: var(--dsw-alias-state-error-primary); }
+
+button.md-comments-call-name:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+@media (hover: hover) {
+  button.md-comments-call-name:hover { color: var(--dsw-alias-label-primary); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+}
