@@ -1,6 +1,6 @@
 /** Copy of the page. The rest of what it says is the editor's own copy. */
 import type { EditorKey } from 'dsh-plugin-md-editor/client'
-import { enComments, enMessage, zhComments, zhMessage } from './words.ts'
+import { enComments, enMessage, zhComments, zhMessage } from '../shared-with-plugins/client/words.ts'
 
 export const zh = {
   ...zhComments,

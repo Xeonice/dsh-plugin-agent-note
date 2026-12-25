@@ -1,5 +1,5 @@
 /* Comments beside the text of a file, in the page of the editor, and what conversations show of them. */
-@import './cards.css';
+@import '../shared-with-plugins/client/cards.css';
 
 /* A column beside the text, or the lower half where there is no room for one. The file is the container, and knows how wide it is. */
 .md-comments-note { display: flex; flex: none; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; padding: 2px 14px 10px; color: var(--dsw-alias-label-secondary); }

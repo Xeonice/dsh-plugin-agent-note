@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const top = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const directories = process.argv.length > 2 ? process.argv.slice(2) : ['packages/md-editor', 'packages/md-comments', '.']
+const directories = process.argv.length > 2 ? process.argv.slice(2) : ['packages/md-editor', 'packages/md-comments', 'packages/agent-note']
 
 /** Bundle an imported stylesheet, its own `@import`s included, into a string export. */
 const cssText = {
@@ -51,7 +51,7 @@ await Promise.all(directories.flatMap((directory) => {
   rmSync(resolve(root, 'lib'), { recursive: true, force: true })
   return [
     build({
-      entryPoints: [resolve(root, 'src/index.ts')],
+      entryPoints: [resolve(root, 'src/host.ts')],
       outfile: resolve(root, 'lib/index.js'),
       absWorkingDir: top,
       bundle: true,
@@ -62,7 +62,7 @@ await Promise.all(directories.flatMap((directory) => {
       logLevel: 'warning',
     }),
     build({
-      entryPoints: [resolve(root, 'src/client/index.ts')],
+      entryPoints: [resolve(root, 'src/client.ts')],
       outfile: resolve(root, 'lib/client.js'),
       bundle: true,
       minify: true,

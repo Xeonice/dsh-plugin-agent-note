@@ -1,6 +1,6 @@
 /** Puts a failure into words for the user. */
 import { ApiError } from './api.ts'
-import { ConflictError } from './document.ts'
+import { ConflictError } from './open-file/document.ts'
 import type { EditorKey, Translate } from './locales.ts'
 
 /** Why something failed, as a part of a sentence. */

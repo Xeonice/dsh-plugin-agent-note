@@ -15,7 +15,7 @@
     "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "paths": { "dsh-plugin-md-editor/client": ["./packages/md-editor/src/client/index.ts"] }
+    "paths": { "dsh-plugin-md-editor/client": ["./packages/md-editor/src/client.ts"] }
   },
-  "include": ["src", "test", "packages/*/src", "packages/*/test"]
+  "include": ["css.d.ts", "scripts", "packages/*/src", "packages/*/test-setup"]
 }

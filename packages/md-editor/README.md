@@ -2,7 +2,7 @@
 
 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）可以直接编辑工作区里的 `.md` 文件。在右侧的文件树、会话里的文件链接等处点开 `.md`，看到的就是编辑器。
 
-它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md)和[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md)建立在它之上，装它们时会一起装上。
+它只管打开、编辑和保存已有的文件；新建、移动、删除仍用 dsh 或你自己的工具。[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md)和[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/agent-note/README.md)建立在它之上，装它们时会一起装上。
 
 ## 编辑
 
@@ -68,9 +68,9 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 { "dsh": { "client": { "external": ["dsh-plugin-md-editor/client"] } } }
 ```
 
-这不会替你装上编辑器。要么像笔记插件那样把它一起带上：写进自己的 `dependencies`，并在自己的 [`cordis.patch.yml`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/cordis.patch.yml) 里加上 `id: md-editor`、`name: dsh-plugin-md-editor` 这一项；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
+这不会替你装上编辑器。要么像笔记插件那样把它一起带上：写进自己的 `dependencies`，并在自己的 [`cordis.patch.yml`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/agent-note/cordis.patch.yml) 里加上 `id: md-editor`、`name: dsh-plugin-md-editor` 这一项；要么请用户另外安装。服务端和页面两边的 `inject` 里都写上 `mdEditor`，编辑器停用时你的插件会跟着停下。
 
-读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。想在正文里显示批注、标出别人改了哪里、在选中文字旁边加按钮，把一个 `Remarks` 交给 `DocumentView`：它只负责画和定位，批注和改动之前的正文存在哪里由你决定。笔记插件的 [`src/client/`](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/src/client) 就是例子。
+读写哪里由使用者提供（`DocumentIo`），是否能添加图片也是（`Pictures`）。想在正文里显示批注、标出别人改了哪里、在选中文字旁边加按钮，把一个 `Remarks` 交给 `DocumentView`：它只负责画和定位，批注和改动之前的正文存在哪里由你决定。笔记插件的 [`client/open-note/`](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/packages/agent-note/src/client/open-note) 就是例子。
 
 想在编辑器打开的普通 `.md` 上加东西，不用自己开标签页，注册到这两个位置（slot）就行，类型从 `dsh-plugin-md-editor/client` 引入。没有插件用到时，编辑器和原来一样：
 
@@ -81,14 +81,20 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 
 `remarks` 是这个标签页的 `Remarks`；用 `remarks.offer()` 在选中文字旁边加按钮。[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/packages/md-comments/src/client)就是这么做的。
 
-| 文件 | 内容 |
+## 代码
+
+怎么分文件夹、怎么构建和测试，见[仓库说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md#代码怎么放)。`src/` 里：
+
+| 位置 | 内容 |
 | --- | --- |
-| `src/index.ts` | 读写工作区里的 `.md` |
-| `src/http.ts` | 接口的公共部分：检查请求、报错、读文本，笔记插件也用 |
-| `src/client/FileView.tsx` | 接进 dsh 的文件标签页 |
-| `src/client/document.ts` | 自动保存和冲突 |
-| `src/client/editor/` | 编辑器、`/` 菜单和颜色，Markdown 的读入和写回 |
-| `src/client/editor/remarks.ts` | 批注和改动：`comments.ts`、`passages.ts` 让批注跟着它那段文字走，`changes.ts` 比较并退回 |
+| `host.ts` | 读写工作区里的 `.md` |
+| `client.ts` | 接进 dsh；它导出的，就是别的插件能用的编辑器 |
+| `both/` | 页面用的接口叫什么 |
+| `shared-with-plugins/` | 另外两个插件也用、打包时各带一份的：检查请求、报错、读文本，按路径找文件，哪些算 Markdown 文件，按文字找回一段话 |
+| `client/open-file/` | 文件标签页，自动保存和冲突 |
+| `client/editor/`、`client/menus/`、`client/code-blocks/` | 编辑器；工具栏、`/` 菜单和颜色；代码块 |
+| `client/markdown/` | Markdown 的读入和写回 |
+| `client/comments-and-changes/` | 批注和改动：`remarks.ts` 是给别的插件用的，`comments.ts` 让批注跟着它那段文字走，`changes.ts` 比较并退回 |
 
 ## 许可
 

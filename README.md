@@ -1,146 +1,120 @@
-# dsh-plugin-agent-note
+# DeepSeek Harness 的 Markdown 插件
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）用的 Markdown 笔记插件，Web 版和桌面版都能装。左边栏多一个“笔记”页，里面分两类：
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）用的三个插件，Web 版和桌面版都能装。后面的建立在前面的之上：
 
-- **我的笔记**：你自己的笔记库，有文件夹、置顶、搜索和最近删除。你让 agent 帮忙时，它也能在这里写和整理。
-- **Agent 的笔记**：agent 自己写、自己清理的草稿，按工作区分开。你可以看、可以改；想长期留下的，移到“我的笔记”。
-
-页面左边只有一栏：上面是文件夹、Agent 的笔记和最近删除，下面是选中那一项里的笔记。点标题可以收起上面的文件夹，下次打开还是你上次的样子；要专心写时，整栏也能收起来，只留正文。
-
-## 三个插件
-
-仓库里有三个插件，另外两个都建立在编辑器之上：
-
-| 插件 | 作用 |
-| --- | --- |
-| [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) | 编辑器。工作区里的 `.md` 文件点开就能改，自动保存；不管新建、移动和删除，也没有给 agent 的工具 |
-| [`dsh-plugin-md-comments`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md) | 包含编辑器，再加上给工作区里任意 `.md` 写批注、发给 agent、收它的答复 |
-| `dsh-plugin-agent-note` | 包含编辑器，再加上笔记的存放、管理页和给 agent 的工具。笔记的批注它自己就有；想给普通 `.md` 写批注，另外装上面那个 |
-
-装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页的“包含的组件”里能看到这两个，停用编辑器时笔记也会一起停用；两个都单独装了的话，那里的编辑器开关点不了，请用各自插件顶部的开关，只关编辑器不会停，因为笔记还要用它。
-
-怎么写、怎么存成 Markdown，见[编辑器的说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#编辑)。
-
-笔记里多一样：可以添加图片。有四种放法：工具栏的图片按钮、`/图片`、粘贴截图、把文件拖进正文。支持 PNG、JPEG、GIF 和 WebP，单张不超过 20 MB。
-
-## 和 agent 一起改
-
-笔记上一直浮着一个对话框，平时只有一行：写一句话，按回车就发给 agent，这篇笔记和它的标题会自动带上。它默认在正文下方，挡住字了就拖开：抓住它的上沿或空白处拖，换一篇笔记、下次打开都还在那儿，双击上沿放回原处。
-
-- **带上什么**：选中文字点“问 Agent”，这段话会变成输入框上的一个标签，跟着下一句一起发；还没发的批注也是。图片可以用加号选、粘贴，或者拖进来。不想带的，点标签上的叉。
-- **发给谁**：发送键左边可以选新会话，或已有的某个会话。发过一次，笔记就记住它，下次接着聊。没发过的，默认开新会话；哪个会话的 agent 在笔记旁留了问题，就默认回给它。你自己选了别的，就以你选的为准。从笔记开的新会话都用标准模式，不管你平时默认用哪个：PTC 模式里有些模型用不上笔记工具，标准模式没有这个限制（通过别的插件接进来的模型，还要先在那个插件里打开工具桥，见“给 agent 的工具”）。
-- **看结果**：发出去后，对话框展开成整段对话，agent 边做边显示，发送键变成停止键。不想看就点右上角收起（光标在输入框里时按 Esc 也行），只留一行进度，做完后这一行换成它的回答，点一下再展开。收起时它要问你什么、要你授权，这一行会提醒你，展开就能答；还没答就写了别的，会先留在框里，等你答完再发。它交了计划等你批，点这一行就到会话页看全文。选模型、看用量这些，点展开后右上角的箭头，到会话页里做。
-- **说标题，不说文件名**：你的笔记按新建时间命名，agent 光看路径不知道该怎么称呼它，所以消息里会告诉它标题，请它在回答里写标题（这段说明不显示在会话里，但复制你发过的消息时会带出来）。收起时的那一行里，它写了文件名的，也会换成标题。
-
-笔记右上角的气泡按钮打开右栏。里面有“批注”，agent 改过这篇之后还会多一个“改动”：
-
-- **批注**：选中一段文字点“批注”，或者批注整篇。攒几条，再从对话框一起发给 agent。agent 改完逐条答复：已改、没改（附原因）、要你定（附选项，点一下就选好了，跟着下一条消息发出去）。agent 停下了却没有答复的，卡片上会写明，点对话框上的“重新带上”可以再发一次。批注只有你能关掉，正文里不会多出任何标记。
-- **改动**：agent 改了哪里，正文里直接标出来，新加的绿色、删掉的红色划线。可以退回其中一处，也可以全部退回；看完点“知道了”，标记就收掉。你自己后来写的字不受影响。
-
-另外还有几处：
-
-- agent 写自己的笔记时，拿不准的可以在旁边留个问题给你，列表里会显示有几条等你看。
-- 会话里 agent 动过笔记的话，回答下面会列出是哪几篇、做了什么（改了几处、答复了几条，挪走或删掉也算），点一下就打开。
-- 回答下面还有“存成笔记”，存下的笔记顶上有回到那次会话的链接。
-- 点回答里的笔记链接，会在会话右侧的标签页里打开，两类笔记都能直接改；后来挪了位置的也找得到，在“最近删除”里的可以当场恢复。要看列表、搜别的笔记，点标签页右上角的箭头到笔记页。
-- 标签页里没有这个对话框：批注直接发到左边这个会话，“问 Agent”的话进那边的输入框。
-
-agent 自己的笔记，要等你打开过，之后的改动才会标出来；你从没看过的，没有“改了哪里”可言。
-
-能标出来的，是 agent 用笔记工具和 dsh 自带的 `write`、`edit`、`apply_patch` 做的改动。它用 `bash` 或者模型自带的文件工具改的，和你用别的编辑器改的一样，都当成你自己写的，不会标，也不能在这里退回。
-
-## 安装
-
-需要 dsh 0.3（0.3.0 的预览版也行，0.4 还不行）和 pnpm，Node.js 按 dsh 要求的版本就行。
-
-```sh
-dsh plugin --profile web add dsh-plugin-agent-note
-dsh --profile web
-```
-
-装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
-
-更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.3.3`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
-
-桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
-
-或者从源码装：
-
-```sh
-pnpm install          # 顺带构建 lib/
-dsh plugin --profile web add "$PWD"
-```
-
-卸载：`dsh plugin --profile web remove dsh-plugin-agent-note`。笔记文件会留下。
-
-## 文件在哪
-
-| 内容 | 位置 |
-| --- | --- |
-| 我的笔记 | `<dsh 主目录>/data/dsh-plugin-agent-note/notes/`，文件夹就是目录 |
-| Agent 的笔记 | `<工作区>/.dsh/notes/<名字>.md`；不想提交进 git 的话，请自行忽略这个目录 |
-| 图片 | 上面两处各自的 `.assets/`，正文里写的是相对地址。永久删除笔记时，它正文里的图如果没有别处用到，会一起删掉；先前就从正文里拿掉的图，文件会留下 |
-| 批注、agent 改动之前的正文 | 笔记旁边的隐藏文件 `.<笔记文件名>.json`，跟着笔记一起移动和删除（从项目里挪进来的文件，批注在 `.<文件名>.comments` 里，下次改动时并过来，有读不出来的部分就把那个文件改名成 `.<文件名>.comments.damaged-<数字>` 留下）；没有批注、改动也看过了就会删掉，不过记着这篇在和哪个会话聊、是从哪次会话存下来的时候，它会留着。内容坏了读不出来时，原文件改名成 `.<笔记文件名>.damaged-<数字>` 留下，另起一个新的 |
-| 最近删除 | 前两处各自的 `.trash/`；不会自动清空 |
-| 置顶、出现过 agent 笔记的工作区、最近挪过哪些笔记 | `<dsh 主目录>/state/dsh-plugin-agent-note/index.json` |
-
-用别的编辑器改这些文件也可以，打开着的页面会跟着更新。
-
-## 给 agent 的工具
-
-你在笔记页能做的整理和编辑，agent 用下面五个工具也能做，两类笔记都行：
-
-| 工具 | 参数 | 作用 |
+| 插件 | 作用 | 文件夹 |
 | --- | --- | --- |
-| `note_list` | `in`, `folder`, `query`, `limit`, `offset` | 列出和搜索笔记，包括最近删除里的 |
-| `note_write` | `content`，加上 `name`、`folder`、`path` 三选一 | 按名字写自己的草稿；在“我的笔记”里新建；整篇替换已有的笔记，或者写进你刚新建、还空着的那篇 |
-| `note_edit` | `path`, `old_string`, `new_string`, `replace_all` | 改笔记里的一段 |
-| `note_manage` | `action`，再按动作给 `path`、`folder`、`name`、`file` | 整理，见下 |
-| `note_comment` | `action`，再按动作给 `path`、`id`、`outcome`、`text`、`options`、`passage` | 读批注（`list`）、逐条答复（`reply`）、在 agent 的笔记旁边留问题（`ask`） |
+| [`dsh-plugin-md-editor`](packages/md-editor/README.md) | 编辑器：工作区里的 `.md` 文件点开就能改，自动保存 | `packages/md-editor` |
+| [`dsh-plugin-md-comments`](packages/md-comments/README.md) | 批注：给任意 `.md` 写批注，发给 agent，每一条都有答复 | `packages/md-comments` |
+| [`dsh-plugin-agent-note`](packages/agent-note/README.md) | 笔记：笔记页、给 agent 的笔记工具，和笔记上的对话框 | `packages/agent-note` |
 
-`note_manage` 的动作：置顶（`pin`）、取消置顶（`unpin`）、移动（`move`）、删到最近删除（`trash`）、恢复（`restore`）、新建文件夹（`create_folder`）、重命名文件夹（`rename_folder`）、删除文件夹（`delete_folder`，里面的笔记进最近删除；还放着别的文件时，文件夹会留下）、添加图片（`add_picture`，返回写进正文的地址）。
+怎么安装、更新和卸载，见各插件的说明。编辑器不用单独装，另外两个会带上它。
 
-有两件事留给你：**永久删除和清空最近删除**，因为删了就找不回来；**关掉批注、确认改动**，因为看没看过只有你知道。
+## 代码怎么放
 
-- 有些模型是通过别的插件接进来的，默认拿不到这些工具，只能回答，改不了笔记，批注也会停在“Agent 没有答复”。比如 Antigravity，要在它的插件里打开工具桥，并且会话用标准模式。从笔记页的对话框发消息、在标签页里发批注时，要去的如果是 PTC 模式的这种会话，发送前会提醒，可以直接换成新会话。
-- dsh 的聊天模式只给 agent 联网工具，哪家模型都用不上笔记工具。
-- 和笔记页一样，`note_list` 会列出所有工作区的 agent 笔记，不只是当前会话的。
-- 工具说明里要求 agent 只在你需要时才动“我的笔记”。这是一句嘱咐，不是权限开关；只读会话里则什么都改不了。
-- 读笔记直接用 dsh 自带的 `read`，看图用 `read_image`。
+`packages/` 下一个文件夹是一个插件。根目录本身不发布，只放三个插件共用的东西：配置、构建脚本 `scripts/build.mjs`、检查下面这些规则的 `scripts/packages.test.ts`。每个插件里面都一样分：
 
-## 谁也不会覆盖谁
+```
+packages/<插件>/
+  src/
+    host.ts                 跑在 dsh 里的那一半，从这里开始
+    client.ts               跑在网页里的那一半，从这里开始
+    host/                   只在 dsh 里跑
+    client/                 只在网页里跑
+    both/                   两边都用
+    shared-with-plugins/    上层插件也会用的，里面同样分 host、client、both
+  test-setup/               测试的公用搭建
+  locale/  icon.svg  cordis.patch.yml    dsh 装插件时读的
+```
 
-- 笔记在 agent 上次看过之后变了，它要改、要删都会被拒绝，同时拿到最新的全文，看过再决定；太长的（四万字以上）要先用 `read` 重新读取，用不了 `read` 的模型改不了这么长的笔记。两类笔记都一样。
-- dsh 自带的 `write`、`edit`、`apply_patch` 只能改 agent 的笔记；“我的笔记”和两处最近删除里的文件，它们改不了，也不能用它们直接删掉、挪走任何一篇笔记，或者去改批注文件。读取不受限制。
-- 笔记上还有你的批注没答复时，agent 不能把它删到最近删除，连着所在的文件夹一起删也不行。
-- 你正在编辑时文件被别人改了：没有未保存的内容就直接显示新版本，光标不动；有的话停止自动保存，由你选保留哪一版。
-- 你正在写的笔记被 agent 挪到别处、或者它的文件夹改了名：页面跟过去接着存，光标、撤销、写了一半的话都在。
+用不着的文件夹就没有。
 
-对 agent 的限制只管笔记，不管工作区里的其他 `.md` 文件；你在编辑那些文件时遇到冲突，同样会停下来让你选。`bash` 只受 dsh 沙箱限制，在“完全权限”模式下可以绕过这些限制。
+- **一个文件夹是屏幕上的一处，或者一件事。** 直接放在 `host/`、`client/` 下面的，要么几个文件夹都用，要么把它们接起来，比如页面接口 `route.ts`、样式和文字。
+- **`shared-with-plugins/` 以外都是自己的。** 这个文件夹里的代码，构建时会复制进每个用到它的插件，所以改了它，上层的插件也要重新构建、一起发布；笔记用了批注的代码，却不需要装批注插件，也是因为这个。编辑器在网页里的那一半不复制：别的插件用的是 `packages/md-editor/src/client.ts` 导出的东西，还有它的 `md-editor-` 开头的样式，改这两样也会影响它们。
+- **测试就在它测的文件旁边。** `x.test.ts` 测 `x`，内容多的再分一份，叫 `x.某方面.test.ts`。旁边没有测试的，要么由用到它的文件顺带测到，要么没有测。改了共享的代码，请在根目录跑全部测试。
+
+下面几条由 `scripts/packages.test.ts` 检查，违反了测试会失败：下层不引用上层；上层只引用下层共享的（测试除外）；dsh 和网页两半不互相引用；每个测试旁边都有它测的文件。
+
+### 编辑器 `packages/md-editor/src`
+
+| 文件夹 | 内容 |
+| --- | --- |
+| `client/open-file/` | 一个打开的文件：标签页、自动保存、冲突 |
+| `client/editor/` | 正文本身：显示、撤销、图片、链接 |
+| `client/menus/` | 工具栏、`/` 菜单、颜色面板 |
+| `client/code-blocks/` | 代码块的按键、语言和颜色 |
+| `client/markdown/` | Markdown 的读入和写回 |
+| `client/comments-and-changes/` | 画在正文里的批注和别人的改动，选中文字时的按钮 |
+| `shared-with-plugins/` | 接口的公共部分、找文件、按文字找回一段话 |
+
+其余的见[编辑器的“代码”](packages/md-editor/README.md#代码)。
+
+### 批注 `packages/md-comments/src`
+
+| 文件夹 | 内容 |
+| --- | --- |
+| `host/disk/` | 文件旁边的批注文件，文件改名、挪走后把批注找回来 |
+| `host/agent-tools/` | 给 agent 的 `md_comment`，管住 dsh 自带的文件工具 |
+| `client/beside-file/` | 文件旁边的气泡按钮、批注栏、“这是不是原来那个文件” |
+| `client/sending/` | 把批注发给 agent |
+| `client/in-conversations/` | dsh 的会话里怎么显示 |
+| `shared-with-plugins/` | 一条批注是什么、能怎么改，批注列表和卡片；笔记上的批注用的也是这些 |
+
+其余的见[批注的“代码”](packages/md-comments/README.md#代码)。
+
+### 笔记 `packages/agent-note/src`
+
+| 文件夹 | 内容 |
+| --- | --- |
+| `host/disk/` | 笔记库和图片；笔记旁边的隐藏文件，记着批注和 agent 改动之前的正文（代码里叫 `margin`） |
+| `host/agent-tools/` | 给 agent 的五个工具，管住 dsh 自带的文件工具 |
+| `client/notes-page/` | 笔记页：文件夹和列表 |
+| `client/sidebar-tab/` | 会话右侧的笔记标签页 |
+| `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用 |
+| `client/quick-chat/` | 笔记上的对话框：位置和拖动，输入框，里面的对话 |
+| `client/sending/` | 把话和批注发给 agent：有哪些会话、发到哪个、写成什么样；对话框和标签页共用 |
+| `client/in-conversations/` | dsh 的会话里怎么显示笔记 |
+
+其余的见[笔记的“代码”](packages/agent-note/README.md#代码)。
+
+### 想改什么，去哪儿找
+
+| 想改 | 插件 | 文件 |
+| --- | --- | --- |
+| 自动保存，“文件被别人改了” | 编辑器 | [`client/open-file/document.ts`](packages/md-editor/src/client/open-file/document.ts) |
+| 一种格式在 Markdown 里怎么写 | 编辑器 | [`client/markdown/schema.ts`](packages/md-editor/src/client/markdown/schema.ts) |
+| 没动过的地方保持原来的写法 | 编辑器 | [`client/markdown/markdown.ts`](packages/md-editor/src/client/markdown/markdown.ts)、[`lines.ts`](packages/md-editor/src/client/markdown/lines.ts) |
+| `/` 菜单里有什么 | 编辑器 | [`client/menus/blocks.ts`](packages/md-editor/src/client/menus/blocks.ts) |
+| agent 改动的红绿标记 | 编辑器 | [`client/comments-and-changes/changes.ts`](packages/md-editor/src/client/comments-and-changes/changes.ts)，颜色在 [`client/style.css`](packages/md-editor/src/client/style.css) |
+| 批注跟着它那段文字走 | 编辑器 | [`client/comments-and-changes/comments.ts`](packages/md-editor/src/client/comments-and-changes/comments.ts)、[`shared-with-plugins/both/passages.ts`](packages/md-editor/src/shared-with-plugins/both/passages.ts) |
+| 批注的卡片 | 批注 | [`shared-with-plugins/client/CommentList.tsx`](packages/md-comments/src/shared-with-plugins/client/CommentList.tsx)、[`cards.css`](packages/md-comments/src/shared-with-plugins/client/cards.css) |
+| 文件改名后批注还在 | 批注 | [`host/disk/follow.ts`](packages/md-comments/src/host/disk/follow.ts) |
+| 文件的批注发给 agent 时怎么写 | 批注 | [`client/sending/file-message.ts`](packages/md-comments/src/client/sending/file-message.ts) |
+| 笔记的批注和话发给 agent 时怎么写 | 笔记 | [`client/sending/message.ts`](packages/agent-note/src/client/sending/message.ts) |
+| 笔记默认发到哪个会话 | 笔记 | [`client/sending/conversations.ts`](packages/agent-note/src/client/sending/conversations.ts) 的 `targetFor` |
+| agent 的工具，为什么被拒绝 | 批注、笔记 | [`批注 tools.ts`](packages/md-comments/src/host/agent-tools/tools.ts)、[`批注 guard.ts`](packages/md-comments/src/host/agent-tools/guard.ts)；[`笔记 tools.ts`](packages/agent-note/src/host/agent-tools/tools.ts)、[`笔记 guard.ts`](packages/agent-note/src/host/agent-tools/guard.ts) |
+| 笔记的移动、删除、图片 | 笔记 | [`host/disk/library.ts`](packages/agent-note/src/host/disk/library.ts) |
+| 页面和 dsh 之间的接口 | 各插件 | 编辑器 [`host.ts`](packages/md-editor/src/host.ts)，批注 [`host/route.ts`](packages/md-comments/src/host/route.ts)，笔记 [`host/route.ts`](packages/agent-note/src/host/route.ts) |
+| 笔记列表的数据和搜索 | 笔记 | [`client/library.ts`](packages/agent-note/src/client/library.ts) |
+| agent 挪走笔记时，页面怎么跟过去 | 笔记 | [`client/moves.ts`](packages/agent-note/src/client/moves.ts) |
+| 对话框的位置和拖动 | 笔记 | [`client/quick-chat/place.ts`](packages/agent-note/src/client/quick-chat/place.ts)、[`Movable.tsx`](packages/agent-note/src/client/quick-chat/Movable.tsx) |
+| 回答里的文件名换成标题 | 笔记 | [`client/quick-chat/titles.ts`](packages/agent-note/src/client/quick-chat/titles.ts) |
+| 会话里的笔记工具卡片 | 笔记 | [`client/in-conversations/ToolCards.tsx`](packages/agent-note/src/client/in-conversations/ToolCards.tsx) |
+| 页面上的文字 | 各插件 | `client/locales.ts`；对话框和会话里的在 [`client/talk-locales.ts`](packages/agent-note/src/client/talk-locales.ts)，批注卡片的在 [`shared-with-plugins/client/words.ts`](packages/md-comments/src/shared-with-plugins/client/words.ts) |
 
 ## 开发
 
+需要 Node.js 22 以上和 pnpm。
+
 ```sh
+pnpm install          # 顺带构建三个插件的 lib/
 pnpm typecheck
 pnpm test
 pnpm build            # 改完要重启 dsh
 ```
 
-| 文件 | 内容 |
-| --- | --- |
-| `src/tools.ts`、`src/replies.ts` | 给 agent 的五个工具，和它们做完后回的话 |
-| `src/guard.ts` | 防覆盖，管住 dsh 自带的文件工具 |
-| `src/library.ts` | 笔记库：列表、文件夹、图片、移动、删除、恢复 |
-| `src/margin.ts`、`src/merge.ts`、`src/record.ts` | 笔记旁边的批注文件；记下 agent 改动之前的正文，并把你后来写的合进去 |
-| `src/route.ts`、`src/changes.ts` | 页面用的接口，文件变化的通知 |
-| `src/client/` | 笔记页、会话右侧的标签页，两处共用的右栏 |
-| `src/client/NoteBox.tsx`、`Conversation.tsx` | 笔记上的对话框，和里面的那一行或整段对话 |
-| `src/client/Movable.tsx`、`place.ts` | 拖着对话框走，记住它在哪儿 |
-| `src/client/talk*`、`message.ts`、`user-text.ts` | 发到哪个会话、把批注写成一条消息、会话里怎么显示它，还有卡片和“存成笔记” |
-| `src/client/titles.ts` | 把回答里的文件名换成标题 |
-| `packages/md-editor/` | 编辑器插件，[文件说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#给别的插件用) |
-| `packages/md-comments/` | 批注插件，[文件说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md#代码)。批注的规则、卡片和消息的写法，笔记用的也是这里的，打包时各带一份 |
+只构建或只测一个插件，在它的文件夹里运行 `pnpm build`、`pnpm test`。改了 `shared-with-plugins/` 里的，或者准备发布，请在根目录全部构建、全部测一遍。
 
 ## 许可
 
-[MIT](LICENSE)。构建出的 `client.js` 里包含的第三方代码，许可证在它旁边的 `THIRD-PARTY-LICENSES.txt`。
+[MIT](LICENSE)

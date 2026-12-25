@@ -1,5 +1,5 @@
 /** A Host API as the page uses it. */
-import type { DocumentIo, DocumentSnapshot } from './document.ts'
+import type { DocumentIo, DocumentSnapshot } from './open-file/document.ts'
 
 /** Browsers refuse keepalive requests with a larger body. */
 const KEEPALIVE_BYTES = 60 * 1024

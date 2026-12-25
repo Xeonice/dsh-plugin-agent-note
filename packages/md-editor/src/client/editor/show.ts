@@ -5,7 +5,7 @@
  */
 import { Fragment, type Node } from '@tiptap/pm/model'
 import { Selection, type TextSelection, type Transaction } from '@tiptap/pm/state'
-import { isBlank } from './markdown.ts'
+import { isBlank } from '../markdown/markdown.ts'
 
 /** How much is compared for one change, about 50 ms. Beyond that only the node with the caret is looked for. */
 const MOST = 1_000_000

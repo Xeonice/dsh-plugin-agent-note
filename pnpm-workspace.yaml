@@ -1,7 +1,7 @@
 packages:
   - packages/*
 
-# The notes depend on the editor by its version on npm; here that is the one in packages/.
+# Comments and notes depend on the editor by its version on npm; here that is the one in packages/.
 linkWorkspacePackages: true
 
 # Both ship prebuilt binaries; their install scripts are not needed here.

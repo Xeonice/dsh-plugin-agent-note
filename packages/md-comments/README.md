@@ -2,7 +2,7 @@
 
 在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）里给工作区的任意 `.md` 文件写批注，攒几条一起发给 agent，它改完逐条答复。
 
-它建立在 [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) 之上，会把编辑器一起装上；只装编辑器是没有批注的。[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md)自带笔记的批注，两个可以都装，各管各的文件。
+它建立在 [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) 之上，会把编辑器一起装上；只装编辑器是没有批注的。[笔记插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/agent-note/README.md)自带笔记的批注，两个可以都装，各管各的文件。
 
 ## 写批注
 
@@ -101,14 +101,19 @@ dsh plugin --profile web add "$PWD/packages/md-comments"
 
 ## 代码
 
-| 文件 | 内容 |
+怎么分文件夹、怎么构建和测试，见[仓库说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md#代码怎么放)。`src/` 里：
+
+| 位置 | 内容 |
 | --- | --- |
-| `src/threads.ts`、`src/thread-changes.ts` | 一条批注是什么、轮到谁、能怎么改。笔记插件打包时带的是同一份 |
-| `src/record.ts`、`src/record-text.ts` | 批注文件的读写；里面写着什么，包括 git 冲突和坏掉的，两份怎么并成一份。后一个文件笔记插件也用 |
-| `src/follow.ts`、`src/memory.ts` | 文件改名、挪走后把批注找回来；记住哪些文件有批注 |
-| `src/files.ts` | 哪些文件能批注 |
-| `src/comments.ts`、`src/route.ts`、`src/tools.ts`、`src/guard.ts` | 一个文件的批注，页面用的接口，给 agent 的工具，不让自带的文件工具改批注文件 |
-| `src/client/` | 批注栏、气泡按钮、发送、会话里的标签和工具记录。`CommentList.tsx`、`cards.css`、`message.ts` 等也给笔记插件用 |
+| `host/disk/record.ts`、`comments.ts` | 批注文件的读写，一个文件的批注 |
+| `host/disk/follow.ts`、`memory.ts` | 文件改名、挪走后把批注找回来；记住哪些文件有批注 |
+| `host/agent-tools/` | 给 agent 的工具，不让自带的文件工具改批注文件 |
+| `host/files.ts`、`host/route.ts` | 哪些文件能批注，页面用的接口 |
+| `both/` | 页面用的接口叫什么、传什么 |
+| `client/beside-file/` | 气泡按钮、批注栏、“这是不是原来那个文件”；把批注现在的位置报给 dsh 那一半（`report-places.ts`） |
+| `client/sending/` | 发到旁边的会话，写成一条什么样的消息 |
+| `client/in-conversations/` | 会话里的标签和工具记录 |
+| `shared-with-plugins/` | 笔记插件也用、打包时各带一份的：一条批注是什么、轮到谁（`both/`），能怎么改，批注文件里写着什么，包括 git 冲突和坏掉的（`host/`），批注列表、卡片和消息里的写法（`client/`） |
 
 ## 许可
 
