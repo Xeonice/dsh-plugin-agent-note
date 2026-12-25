@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-md-comments",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Comment on any Markdown file in DeepSeek Harness, send the comments to the agent, and have each one answered.",
   "keywords": [
     "deepseek-harness",
@@ -73,7 +73,7 @@
     "prepare": "node ../../scripts/build.mjs packages/md-comments"
   },
   "dependencies": {
-    "dsh-plugin-md-editor": "0.3.3"
+    "dsh-plugin-md-editor": "0.4.0"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-atomic-write": ">=0.3.0-0 <0.4.0-0",

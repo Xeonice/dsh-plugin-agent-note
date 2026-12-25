@@ -21,7 +21,7 @@ importers:
   packages/agent-note:
     dependencies:
       dsh-plugin-md-editor:
-        specifier: 0.3.3
+        specifier: 0.4.0
         version: link:../md-editor
     devDependencies:
       '@deepseek-ai/cordis':
@@ -130,7 +130,7 @@ importers:
   packages/md-comments:
     dependencies:
       dsh-plugin-md-editor:
-        specifier: 0.3.3
+        specifier: 0.4.0
         version: link:../md-editor
     devDependencies:
       '@deepseek-ai/cordis':
