@@ -1,7 +1,7 @@
-/** What the user has gathered to go with the next message from the box over the window. It is still there after a reload. */
+/** What the user has gathered to go with the next message from the box over the window. It is still there after a reload, and after the user has quit dsh, as what they have written about it is. */
 import { MAX_PASSAGE, short } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { recall, remember } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
+import { isText, listFrom, partsOf, recall, remember, type Parts } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
 import type { InFront, Origin, Piece, Where } from '../looking-at/piece.ts'
 
 /** Something as a whole, or a piece that the user has selected. */
@@ -47,10 +47,10 @@ export interface Opening {
 const KEY = 'agent-notes.gathered'
 
 export class GatheredStore extends Store<Gathered> {
-  constructor() { super(gatheredFrom(recall<unknown>(KEY))) }
+  constructor() { super(gatheredFrom(recall(KEY, value => value, true))) }
 
   protected override set(value: Gathered): void {
-    remember(KEY, new Map(Object.entries(value)))
+    remember(KEY, new Map(Object.entries(value)), true)
     super.set(value)
   }
 
@@ -98,29 +98,24 @@ export class GatheredStore extends Store<Gathered> {
   #put(change: Partial<Gathered>): void { this.set({ ...this.getSnapshot(), ...change }) }
 }
 
-type Fields = Partial<Record<string, unknown>>
-
-const fieldsOf = (value: unknown): Fields => typeof value === 'object' && value !== null ? value as Fields : {}
-const listOf = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : []
-const isText = (value: unknown): value is string => typeof value === 'string'
 const isNumber = (value: unknown): value is number => typeof value === 'number'
 
 /** What the browser has kept can be from another version. */
 function gatheredFrom(kept: readonly (readonly [string, unknown])[]): Gathered {
-  const { things, own, had } = Object.fromEntries(kept) as Fields
-  const { session, wholes } = fieldsOf(had)
+  const { things, own, had } = Object.fromEntries(kept) as Parts
+  const { session, wholes } = partsOf(had)
   return {
-    things: listOf(things).flatMap(value => thingFrom(value) ?? []),
+    things: listFrom(things).flatMap(value => thingFrom(value) ?? []),
     own: isText(own) ? own : undefined,
-    had: { session: isText(session) ? session : undefined, wholes: listOf(wholes).filter(isText) },
+    had: { session: isText(session) ? session : undefined, wholes: listFrom(wholes).filter(isText) },
   }
 }
 
 function thingFrom(value: unknown): Thing | undefined {
-  const { kind, path, address, url, piece } = fieldsOf(value)
+  const { kind, path, address, url, piece } = partsOf(value)
   if (kind === 'file' && isText(path) && isText(address)) return { kind, path, address }
   if (kind === 'site' && isText(url)) return { kind, url }
-  const { origin, text, where } = fieldsOf(piece)
+  const { origin, text, where } = partsOf(piece)
   const from = originFrom(origin)
   if (kind !== 'piece' || from === undefined || !isText(text)) return undefined
   const at = whereFrom(where)
@@ -128,14 +123,14 @@ function thingFrom(value: unknown): Thing | undefined {
 }
 
 function originFrom(value: unknown): Origin | undefined {
-  const { kind, path, address, session, title } = fieldsOf(value)
+  const { kind, path, address, session, title } = partsOf(value)
   if (kind === 'file' && isText(path) && isText(address)) return { kind, path, address }
   if (kind === 'conversation' && isText(session) && isText(title)) return { kind, session, title }
   return kind === 'other' && isText(title) ? { kind, title } : undefined
 }
 
 function whereFrom(value: unknown): Where | undefined {
-  const { kind, from, to, isAbout, sheet, range, heading } = fieldsOf(value)
+  const { kind, from, to, isAbout, sheet, range, heading } = partsOf(value)
   if (kind === 'lines' && isNumber(from) && isNumber(to)) return { kind, from, to, ...isAbout === true ? { isAbout } : {} }
   if (kind === 'pages' && isNumber(from) && isNumber(to)) return { kind, from, to }
   if (kind === 'cells' && isText(sheet) && isText(range)) return { kind, sheet, range }

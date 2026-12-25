@@ -27,6 +27,8 @@ export { Remarks, type RemarksState, type SelectionAction } from './client/comme
 export { failureText, reasonText } from './client/failure.ts'
 export type { EditorKey } from './client/locales.ts'
 export { addStyles, saveOnLeave } from './client/whole-page.ts'
+/** Where other plugins can put something beside a file. One that is built on these can tell by this that it has got an editor from before there were any. */
+export const PLACES = ['md-editor.file.side', 'md-editor.file.action'] as const
 /** Copy of the editor, for the copy of a plugin that shows it. */
 export const copy = { zh, en }
 

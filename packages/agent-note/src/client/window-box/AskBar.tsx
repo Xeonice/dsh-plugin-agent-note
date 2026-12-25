@@ -14,7 +14,7 @@ export function AskBar({ selected, onAsk, t }: { selected: Selected; onAsk: () =
     const [at, page] = [selected.rect(), { width: innerWidth, height: innerHeight }]
     style.visibility = at === undefined ? 'hidden' : ''
     if (at === undefined) return
-    const { left, top } = besideOf(at, selected.scroller?.getBoundingClientRect() ?? new DOMRect(0, 0, page.width, page.height), { width, height }, page, ownNow()?.getBoundingClientRect())
+    const { left, top } = besideOf(at, (selected.scroller ?? selected.room)?.getBoundingClientRect() ?? new DOMRect(0, 0, page.width, page.height), { width, height }, page, ownNow()?.getBoundingClientRect())
     style.left = `${left}px`
     style.top = `${top}px`
   })

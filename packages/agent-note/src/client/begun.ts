@@ -1,17 +1,25 @@
 /** What the user has begun beside notes, by note. Pages come and go while it is not finished, and notes go elsewhere. */
-import { Fields, type Draft } from '../../../md-comments/src/shared-with-plugins/client/fields.ts'
+import { DRAFT, Fields, draftFrom, fieldOf, takesKeyboard, type Draft } from '../../../md-comments/src/shared-with-plugins/client/fields.ts'
+import { Lasting, isText, partsOf } from '../../../md-comments/src/shared-with-plugins/client/stored.ts'
 import type { NoteList, NoteRow } from '../both/contract.ts'
 import type { LibraryState } from './library.ts'
 import { enclosed } from './note-to-agent/enclosed.ts'
 import { PictureStore } from './quick-chat/kept.ts'
 import { BySubject, idIn, moveKeys, type PlaceOf } from './sending/by-subject.ts'
 
-export { fieldOf, type Draft } from '../../../md-comments/src/shared-with-plugins/client/fields.ts'
+export { DRAFT, fieldOf, type Draft } from '../../../md-comments/src/shared-with-plugins/client/fields.ts'
 
-export const drafts = new Map<string, Draft>()
+/** The comments the user is about to make, by note. What they have written there is in the fields. */
+export const drafts = new Lasting<Draft>('agent-notes.drafts', draftFrom)
 
 /** What is in the fields. Their names start with the path of the note, and that of the message box is the path itself. */
 export const begun = new Fields('agent-notes.begun')
+
+for (const [path, draft] of [...drafts]) {
+  // With nothing written in it, it was only a click. The others are back without the user asking for them now.
+  if (begun.has(fieldOf(path, DRAFT))) takesKeyboard(draft)
+  else drafts.delete(path)
+}
 
 /** @param unchanged - what the field says when nobody has written in it. */
 export const keep = (name: string, text: string, unchanged?: string): void => { begun.keep(name, text, unchanged) }
@@ -38,7 +46,14 @@ function folderAt(path: string, { path: before, folder }: NoteRow): string {
 }
 
 /** New notes without text. They have no file, so the Host does not list them. */
-export const unwritten = new NewNotes('agent-notes.new')
+export const unwritten = new NewNotes({
+  key: 'agent-notes.new',
+  read(value) {
+    const { path, shelf, folder, title, snippet, updatedAt, pinned } = partsOf(value)
+    return isText(path) && isText(shelf) && isText(folder) && isText(title) && isText(snippet) && typeof updatedAt === 'number' && typeof pinned === 'boolean'
+      ? { path, shelf, folder, title, snippet, updatedAt, pinned } : undefined
+  },
+})
 
 /** The path of a note after the note, or a folder it was in, has gone from one place to another. */
 export function movedTo(path: string, from: string, to: string): string {

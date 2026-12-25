@@ -7,8 +7,8 @@ import { parseFileAddress, sessionFileAddress } from '@deepseek-ai/dsh-util-work
 import type { FileChange, FileComments } from '../../both/contract.ts'
 import { isUnsent, type SentUpTo, type Thread } from '../../shared-with-plugins/both/threads.ts'
 import { SendError, newRequest, until, type Conversations, type RequestId, type Source } from '../sending/conversation.ts'
-import { takesKeyboard, type Draft } from '../../shared-with-plugins/client/fields.ts'
-import { recall, remember } from '../../shared-with-plugins/client/stored.ts'
+import { draftFrom, takesKeyboard, type Draft } from '../../shared-with-plugins/client/fields.ts'
+import { partsOf, recall, remember } from '../../shared-with-plugins/client/stored.ts'
 import { messageFor } from '../sending/file-message.ts'
 import type { Translate } from '../locales.ts'
 import { lastOf } from '../../shared-with-plugins/client/message.ts'
@@ -29,7 +29,7 @@ export interface CommentsApi {
 /** How far the sending is. `cause` says why the last try has failed. */
 export type SendState = { readonly isGoing: true } | { readonly isGoing: false; readonly cause: unknown }
 
-/** What the user has beside the text. They find it again after a reload. */
+/** What the user has beside the text. They find it again after a reload, and after they have quit dsh, as what they have written there is. */
 interface Beside {
   readonly isOpen: boolean
   /** The comment they are about to make. */
@@ -327,7 +327,7 @@ export class CommentedFile extends Store<FileState> {
   #keep(beside: Beside): void {
     if (beside.isOpen || beside.draft !== undefined) this.#kept.set(this.#address, beside)
     else this.#kept.delete(this.#address)
-    remember(KEPT, this.#kept)
+    remember(KEPT, this.#kept, true)
     this.#put(beside)
   }
 
@@ -336,15 +336,20 @@ export class CommentedFile extends Store<FileState> {
   }
 }
 
+function besideFrom(value: unknown): Beside | undefined {
+  const { isOpen, draft } = partsOf(value)
+  return typeof isOpen === 'boolean' ? { isOpen, draft: draftFrom(draft) } : undefined
+}
+
 /** The files the page has shown, by their address. One that is shown again goes on where it was. */
 export class CommentedFiles {
   readonly #files = new Map<string, CommentedFile>()
-  readonly #kept = new Map(recall<Beside>(KEPT))
+  readonly #kept = new Map(recall(KEPT, besideFrom, true))
   readonly #around: Surroundings
 
   constructor(around: Surroundings) {
     this.#around = around
-    // The user has asked for these before the reload.
+    // The user has asked for these before that.
     for (const { draft } of this.#kept.values()) takesKeyboard(draft)
   }
 

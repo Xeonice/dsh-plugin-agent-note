@@ -309,6 +309,26 @@ test('several conversations can be at work for a note, and each is put away by i
   assert.equal(talk.isAbout('/a.md'), false)
 })
 
+test('dsh is told of what the user has read, as long as it has that as unread', () => {
+  const { talk } = dsh([])
+  const [unread, told] = [new Map([['x', { completionUnread: true }], ['y', { completionUnread: false }]]), [] as unknown[]]
+  talk.read('x')
+  talk.unread = {
+    getSnapshot: () => unread,
+    subscribe: () => () => {},
+    mark: async (...mark) => {
+      told.push(mark)
+      throw new Error('no answer')
+    },
+  }
+  // That they are done with it here does not say that they have read it.
+  talk.follow('/a.md', 'x')
+  talk.leave('/a.md', 'x')
+  assert.deepEqual(told, [])
+  for (const session of ['x', 'y', 'gone']) talk.read(session)
+  assert.deepEqual(told, [['x', false]])
+})
+
 test('once the user is done with a conversation, the next message starts another one, unless they have chosen where it goes', () => {
   const { talk } = dsh([])
   const sent = (session: string): void => {

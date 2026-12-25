@@ -85,3 +85,18 @@ export function isWithAgent(thread: Thread): boolean {
 export function isWaiting({ messages, resolved }: Thread): boolean {
   return resolved !== true && messages.at(-1)?.by === 'agent'
 }
+
+/** What a file, a page or the browser gave, as far as it is a passage. */
+export function anchorFrom(value: unknown): Anchor | undefined {
+  const { exact, prefix, suffix, heading, at, line, alike, original } = (value ?? {}) as Partial<Record<keyof Anchor, unknown>>
+  if (typeof exact !== 'string' || typeof prefix !== 'string' || typeof suffix !== 'string' || typeof at !== 'number') return undefined
+  return {
+    exact, prefix, suffix, at,
+    ...typeof heading === 'string' ? { heading } : {},
+    ...isPair(line) ? { line } : {},
+    ...typeof alike === 'number' ? { alike } : {},
+    ...typeof original === 'string' ? { original } : {},
+  }
+}
+
+const isPair = (value: unknown): value is readonly [number, number] => Array.isArray(value) && value.length === 2 && value.every(item => typeof item === 'number')

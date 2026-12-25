@@ -1,9 +1,18 @@
 /** What the user has begun to write and not finished. Pages come and go meanwhile. */
 import type { Anchor } from 'dsh-plugin-md-editor/client'
-import { recall, remember } from './stored.ts'
+import { anchorFrom } from '../both/threads.ts'
+import { Lasting, partsOf, textFrom } from './stored.ts'
 
 /** The comment the user is about to make: on a passage, or on the whole file. */
 export interface Draft { readonly passage?: Anchor }
+
+/** Without the passage it was begun on, what is written in it would be about something else. */
+export function draftFrom(value: unknown): Draft | undefined {
+  const { passage } = partsOf(value)
+  const anchor = anchorFrom(passage)
+  if (passage !== undefined && anchor === undefined || typeof value !== 'object' || value === null) return undefined
+  return anchor === undefined ? {} : { passage: anchor }
+}
 
 /** What the user has asked for and has got by now. */
 const got = new WeakSet<object>()
@@ -19,28 +28,10 @@ export function takesKeyboard(occasion: object | undefined): boolean {
   return true
 }
 
-/** What is in the fields, by the name of the field. */
-export class Fields extends Map<string, string> {
-  readonly #key: string
-
-  /** @param key - what the browser keeps it under. Every plugin has its own, as each has its own of these. */
-  constructor(key: string) {
-    super()
-    this.#key = key
-    for (const [name, text] of recall<string>(key)) super.set(name, text)
-  }
-
-  override set(name: string, text: string): this {
-    super.set(name, text)
-    remember(this.#key, this)
-    return this
-  }
-
-  override delete(name: string): boolean {
-    const had = super.delete(name)
-    if (had) remember(this.#key, this)
-    return had
-  }
+/** What is in the fields, by the name of the field. Nobody has to write that twice, so it is still there after the user has quit dsh. */
+export class Fields extends Lasting<string> {
+  /** @param key - as for all that lasts. */
+  constructor(key: string) { super(key, textFrom) }
 
   /**
    * Put down what is in a field.
@@ -65,3 +56,6 @@ export class Fields extends Map<string, string> {
 
 /** Name of the field for a comment, for something else about it, or for a new one. */
 export const fieldOf = (file: string, id: string, kind = 'add'): string => [file, id, kind].join('\0')
+
+/** The id a passage has in the text while the user writes the comment on it. */
+export const DRAFT = 'draft'

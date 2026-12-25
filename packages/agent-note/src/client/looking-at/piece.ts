@@ -31,6 +31,8 @@ export interface Selected {
   readonly ranges: readonly Range[]
   /** What it scrolls in. */
   readonly scroller: HTMLElement | undefined
+  /** What it shows in, where that scrolls by itself. */
+  readonly room?: HTMLElement | undefined
 }
 
 /** What a tab in the right sidebar shows, when that can go with a message as a whole. */

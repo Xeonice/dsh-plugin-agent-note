@@ -123,16 +123,22 @@ test('a new note without text goes along with its folder', () => {
   for (const path of [...unwritten.getSnapshot().keys()]) unwritten.put(path, undefined)
 })
 
-test('what is kept by note is there after a reload when it has a name, and nothing breaks without', () => {
-  const stored = new Map<string, string>([['broken', '{"a":1}'], ['cut', '[["a",']])
-  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
-  const kept = new BySubject<string[]>('kept')
+test('what is kept by note is there after a reload or a new start when it has a name, and nothing breaks without', () => {
+  const [tab, all] = [new Map<string, string>([['broken', '{"a":1}'], ['cut', '[["a",']]), new Map<string, string>()]
+  for (const [name, stored] of [['sessionStorage', tab], ['localStorage', all]] as const) {
+    Object.defineProperty(globalThis, name, { configurable: true, value: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
+  }
+  const own = (key: string) => ({ key, read: (value: unknown) => Array.isArray(value) ? value as string[] : undefined })
+  const kept = new BySubject<string[]>(own('kept'))
   kept.put('/lib/Work/a.md', ['s'])
   kept.move(going('/lib/Work', '/lib/Done'))
-  assert.deepEqual([...new BySubject<string[]>('kept').getSnapshot()], [['/lib/Done/a.md', ['s']]])
+  assert.deepEqual([...new BySubject<string[]>(own('kept')).getSnapshot()], [['/lib/Done/a.md', ['s']]])
+  // The user has quit dsh.
+  tab.delete('kept')
+  assert.deepEqual([...new BySubject<string[]>(own('kept')).getSnapshot()], [['/lib/Done/a.md', ['s']]])
   kept.put('/lib/Done/a.md', undefined)
-  for (const key of ['kept', 'broken', 'cut', undefined]) assert.equal(new BySubject(key).getSnapshot().size, 0)
-  Reflect.deleteProperty(globalThis, 'sessionStorage')
+  for (const key of ['kept', 'broken', 'cut', undefined]) assert.equal(new BySubject(key === undefined ? key : own(key)).getSnapshot().size, 0)
+  for (const name of ['sessionStorage', 'localStorage']) Reflect.deleteProperty(globalThis, name)
 })
 
 test('a note is found by a path from before it was moved, and by the one its address has', () => {

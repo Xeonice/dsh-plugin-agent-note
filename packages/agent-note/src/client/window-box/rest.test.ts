@@ -35,7 +35,7 @@ test('a field elsewhere on the page is not in the way', () => {
 })
 
 test('with all of a conversation, it goes over a field in the middle that it would cover', () => {
-  assert.deepEqual(restOver([field(280, 1273, 392, 508)], window, open), { below: 422, room: 362 })
+  assert.deepEqual(restOver([field(280, 1273, 392, 508)], window, open), { below: 422, room: 334 })
   assert.equal(below([field(280, 1273, 392, 508)], round), 64)
   // There is room for it beside that, or below.
   assert.equal(below([field(280, 840, 392, 508)], open), 64)
@@ -44,8 +44,8 @@ test('with all of a conversation, it goes over a field in the middle that it wou
 
 test('where there is no room for all of it, it is where there is most, and not as high', () => {
   const resting = restOver([field(16, 677, 342, 458)], { width: 700, height: 700 }, open)
-  assert.deepEqual(resting, { below: 372, room: 312 })
-  assert.equal(openHeight(resting), 312)
+  assert.deepEqual(resting, { below: 372, room: 284 })
+  assert.equal(openHeight(resting), 284)
   assert.equal(openHeight(restOver([], window, open)), 360)
   // It has to be of use all the same.
   assert.equal(openHeight(restOver([field(16, 677, 202, 318)], { width: 700, height: 420 }, open)), 240)
@@ -59,4 +59,8 @@ test('it covers no button that is above the field, or below the comments on a te
   // With one line below the comments, that is lower than the box. With two, it is above both.
   const [send, again] = [field(705, 1280, 753), field(705, 1280, 706, 753)]
   for (const size of [round, box, open]) assert.deepEqual([below([send], size), below([send, again], size)], [64, 108])
+})
+
+test('it stays below what dsh has over all of its page', () => {
+  assert.equal(restOver([], window, open, 44).room - restOver([], window, open, 84).room, 40)
 })

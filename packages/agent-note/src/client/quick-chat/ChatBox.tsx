@@ -3,7 +3,7 @@
  * Above that it says what the agent is doing, or what it has answered, and all of the conversation once something is
  * sent, or on demand.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type ReactNode, type RefObject } from 'react'
 import {
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular,
   IconStopFillRegular,
@@ -18,6 +18,7 @@ import { SEND } from './icons.tsx'
 import { withKept, type Kept } from './kept.ts'
 import { Grip, Movable } from './Movable.tsx'
 import { PICTURES, addressOf, pastedPictures, pictureOf } from './picture.ts'
+import { readAlong } from './read-along.ts'
 import type { Setting } from './setting.ts'
 import type { FindUnderneath, Subject } from './subject.ts'
 import { TargetMenu } from './TargetMenu.tsx'
@@ -43,7 +44,7 @@ export interface ChatBoxProps {
 
 export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, onOpen, conversation, t }: ChatBoxProps) {
   const { id, root, last, enclosures, invite, withoutTools, onSession } = subject
-  const { place, offers, takesAllDrops, onPutAway } = setting
+  const { place, offers, takesAllDrops, onPutAway, isInTheWay, shownByDsh } = setting
   const sessions = useSyncExternalStore(talk.sessions.subscribe, talk.sessions.getSnapshot)
   const workspaces = useSyncExternalStore(talk.workspaces.subscribe, talk.workspaces.getSnapshot)
   useSyncExternalStore(talk.chosen.subscribe, talk.chosen.getSnapshot)
@@ -67,13 +68,16 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
   const [visit, step] = useState(() => setting.isOpenAtFirst && (isSent || session !== undefined && followed?.includes(session) === true) ? opened(ARRIVED) : ARRIVED)
   const { isOpen, canOpen, isFollowed, isSending, canSend, canStop, isInVain, isAtWork, news, placeholder, isSeen, isDone } = boxNow({
     goal, subject, followed, state, isSent, waiting, sessions, isWanted: visit.isWanted, text, pictures: pictures.length,
-    isShownByDsh: session !== undefined && session === setting.shownByDsh, canBeWithout: isWithout,
+    isShownByDsh: session !== undefined && session === shownByDsh, canBeWithout: isWithout,
   })
 
   useEffect(() => { talk.chosen.settle(id, last) }, [id, last, talk])
   useEffect(() => { if (isAtWork && session !== undefined) talk.follow(id, session) }, [id, isAtWork, session, talk])
   useEffect(() => { if (news !== undefined) onSession?.(news) }, [news])
   useEffect(() => { step(answered) }, [waiting])
+  // Of what is on its own page, dsh knows by itself.
+  const read = isOpen && session !== shownByDsh ? session : undefined
+  useEffect(() => read === undefined ? undefined : readAlong(talk, read), [read, talk])
   // What was sent is no longer there to write on, also when the page has shown something else meanwhile.
   useEffect(() => { if (!isSending) setText(kept.typed.get(id) ?? '') }, [id, isSending])
 
@@ -97,6 +101,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
   }
   const dismiss = (session: string): void => {
     talk.unfollow(id, session)
+    talk.read(session)
     if (visit.isWanted) step(closed)
     focus()
   }
@@ -116,6 +121,16 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
     else if (session !== undefined && isSeen) talk.unfollow(id, session)
     onPutAway()
   })
+  // Before the user sees it there.
+  useLayoutEffect(() => { if (isInTheWay) putAway?.() }, [isInTheWay])
+  // With the page, a box that would be put away goes as well, and there is no news in it when the user is back.
+  const isPast = onPutAway !== undefined && isSeen ? session : undefined
+  useEffect(() => {
+    if (isPast === undefined) return
+    const leave = (): void => { talk.unfollow(id, isPast) }
+    window.addEventListener('pagehide', leave)
+    return () => { window.removeEventListener('pagehide', leave) }
+  }, [id, isPast, talk])
   const add = (files: readonly File[]): void => {
     calm()
     const read = async (): Promise<void> => {
@@ -235,7 +250,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
       >
         {isOpen && session !== undefined && (
           <header>
-            <TargetMenu talk={talk} root={root} target={target} disabled={isSending} onPick={pick} t={t} />
+            <TargetMenu talk={talk} root={root} target={target} shownByDsh={setting.shownByDsh} disabled={isSending} onPick={pick} t={t} />
             <button type="button" className="agent-note-icon" title={t('chat.open')} aria-label={t('chat.open')} onClick={() => { onOpen(session) }}><IconRightUpOutlineRegular size={16} /></button>
             <PutAway label={t(putAway === undefined ? 'box.close' : 'box.putAway')} onPress={putAway ?? close} />
           </header>
@@ -300,7 +315,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
               }
             }}
           />
-          {!isOpen && isReady && <TargetMenu talk={talk} root={root} target={target} disabled={isSending} onPick={pick} t={t} />}
+          {!isOpen && isReady && <TargetMenu talk={talk} root={root} target={target} shownByDsh={setting.shownByDsh} disabled={isSending} onPick={pick} t={t} />}
           {!isOpen && !isFollowed && canOpen && <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={open}><IconChevronUpOutlineRegular size={16} /></button>}
           {!isOpen && putAway !== undefined && <PutAway label={t('box.putAway')} onPress={putAway} />}
           {(!canStop || canSend) && (

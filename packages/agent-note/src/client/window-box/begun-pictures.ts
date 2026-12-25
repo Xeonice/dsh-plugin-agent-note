@@ -1,4 +1,4 @@
-/** The pictures the user has added in the box over the window. They are still there after a reload, as all else in it. */
+/** The pictures the user has added in the box over the window. They are still there after a reload, but not after the user has quit dsh: there is no room for them where that would keep them. */
 import { recall, remember } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
 import { PictureStore } from '../quick-chat/kept.ts'
 import { mediaTypeOf } from '../quick-chat/picture.ts'
@@ -12,7 +12,7 @@ const ROOM = 3_000_000
 export class BegunPictures extends PictureStore {
   constructor() {
     super()
-    this.add(WINDOW, picturesFrom(recall<unknown>(KEY)))
+    this.add(WINDOW, picturesFrom(recall(KEY, value => value)))
   }
 
   protected override set(value: ReadonlyMap<string, readonly Picture[]>): void {

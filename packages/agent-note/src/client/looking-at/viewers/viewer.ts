@@ -8,7 +8,7 @@ export interface Chosen {
 }
 
 /** What a viewer makes of that. */
-export interface Found extends Pick<Selected, 'rect' | 'ranges' | 'scroller'> {
+export interface Found extends Pick<Selected, 'rect' | 'ranges' | 'scroller' | 'room'> {
   readonly text: string
   readonly where?: Where | undefined
   /** The file it is from, as the viewer has it, when that is not the one the tab is of. */

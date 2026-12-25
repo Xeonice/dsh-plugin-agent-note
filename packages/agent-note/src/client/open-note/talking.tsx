@@ -16,7 +16,7 @@ const KEPT: Kept = { typed: begun, pictures }
 /** Where the box is over the notes, the same for all of them. */
 export const place = new PlaceStore('agent-notes.box', LOWER_MIDDLE)
 /** It is always over the note, and dsh shows neither a conversation nor a file beside that. */
-const SETTING: Setting = { place, hasFade: true, takesAllDrops: true, opensBeside: false, offers: [], shownByDsh: undefined, isOpenAtFirst: false, onPutAway: undefined }
+const SETTING: Setting = { place, hasFade: true, takesAllDrops: true, opensBeside: false, offers: [], shownByDsh: undefined, isOpenAtFirst: false, onPutAway: undefined, isInTheWay: false }
 
 export function talkingOnPage(talk: Talk, renderFactorySlot: PropsRenderFactories['renderFactorySlot'], t: Translate): Talking {
   return {

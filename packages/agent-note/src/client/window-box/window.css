@@ -1,18 +1,23 @@
 /* Looks of the box over the whole window, and of all that leads to it. What the box itself looks like is in chat.css. */
 
-/* Over a right sidebar that takes all of the window, and over tabs that float. Below menus and dialogs. */
-.agent-note-window { --agent-note-side: 16px; --agent-note-width: 420px; --agent-note-height: 360px; --agent-note-chip: 260px; --agent-note-grip: 0.6; --agent-note-writing: 96px; --agent-note-more: agent-note-more; position: fixed; z-index: 65; inset: 0; pointer-events: none; }
+/* Over a right sidebar that takes all of the window, and over tabs that float. Below menus and dialogs.
+   It has no size of its own: in the desktop app, the user could not move the window by anything that is under it.
+   What it is over is full of words, so nobody is to look through it, whatever the theme. */
+.agent-note-window { --agent-note-side: 16px; --agent-note-width: 420px; --agent-note-height: 360px; --agent-note-chip: 260px; --agent-note-grip: 0.6; --agent-note-writing: 96px; --agent-note-more: agent-note-more; --agent-note-over-all: fixed; --agent-note-behind: light-dark(var(--dsw-static-neutral-bluish-00), var(--dsw-static-neutral-bluish-850)); position: fixed; z-index: 65; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
 
-/* While the user selects something under it. */
-[data-agent-note-selecting] .agent-note-window * { pointer-events: none !important; }
+/* While the user selects something under it. With a `*` for all that is in it, the browser would work out the looks of the
+   whole page again, twice for every click. With a long file, everything would stand still for that. */
+[data-agent-note-selecting] .agent-note-window { --agent-note-pointer: none; }
+/* dsh has said of a button of its own in there that it takes the pointer whatever is around it. */
+[data-agent-note-selecting] .agent-note-window button { pointer-events: none; }
 
 /* In the place of the box, until that is open. It is where the box will be. */
-.agent-note-round { position: relative; display: grid; flex: none; place-items: center; box-sizing: border-box; width: 44px; height: 44px; margin-left: calc((100% - 44px) * var(--agent-note-x)); padding: 0; border: 0; border-radius: 50%; corner-shape: round; background: var(--dsw-specific-input-major); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); cursor: pointer; pointer-events: auto; touch-action: none; }
+.agent-note-round { position: relative; display: grid; flex: none; place-items: center; box-sizing: border-box; width: 44px; height: 44px; margin-left: calc((100% - 44px) * var(--agent-note-x)); padding: 0; border: 0; border-radius: 50%; corner-shape: round; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--agent-note-behind); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); cursor: pointer; pointer-events: var(--agent-note-pointer, auto); touch-action: none; app-region: no-drag; }
 [data-ds-dark-theme] .agent-note-round { box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18); }
 .agent-note-round:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
-@media (hover: hover) { .agent-note-round:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, var(--dsw-specific-input-major)); } }
+@media (hover: hover) { .agent-note-round:hover { background: linear-gradient(color-mix(in srgb, var(--dsw-alias-label-primary) 8%, var(--dsw-specific-input-major)) 0 0), var(--agent-note-behind); } }
 /* How many things are in it. */
-.agent-note-round > b { position: absolute; top: 0; right: 0; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; corner-shape: round; background: var(--dsw-alias-state-business-primary); color: #fff; font: 600 10px/16px var(--dsw-font-family); text-align: center; }
+.agent-note-round > b { position: absolute; top: 0; right: 0; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; corner-shape: round; background: var(--dsw-alias-state-business-primary); color: light-dark(#fff, #151517); font: 600 10px/16px var(--dsw-font-family); text-align: center; }
 /* What goes on in its conversation: a ring turns while the agent is at work, and there is a dot when the user has something to come back to. */
 .agent-note-round[data-standing]::after { position: absolute; border-radius: 50%; corner-shape: round; content: ''; }
 .agent-note-round[data-standing='running']::after { inset: 0; border: 2px solid transparent; border-top-color: var(--dsw-alias-state-business-primary); animation: agent-note-turn-round 0.8s linear infinite; }
@@ -20,7 +25,7 @@
 @media (prefers-reduced-motion: reduce) { .agent-note-round[data-standing='running']::after { animation-duration: 3s; } }
 
 /* Beside selected text, and over the box where there is no room for it elsewhere. */
-.agent-note-ask { position: fixed; z-index: 7; display: flex; box-sizing: border-box; padding: 0; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 16px; corner-shape: round; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); pointer-events: auto; }
+.agent-note-ask { position: fixed; z-index: 7; display: flex; box-sizing: border-box; padding: 0; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 16px; corner-shape: round; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); pointer-events: var(--agent-note-pointer, auto); app-region: no-drag; }
 .agent-note-ask > button { display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 31px; padding: 0 12px; border: 0; border-radius: 16px; corner-shape: round; background: none; color: var(--dsw-alias-label-primary); font: 13px/20px var(--dsw-font-family); white-space: nowrap; cursor: pointer; }
 @media (hover: hover) { .agent-note-ask > button:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 /* In dsh's own bar for conversations, as its button there. */

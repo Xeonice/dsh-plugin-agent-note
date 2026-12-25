@@ -2,6 +2,7 @@
  * Looks of the box, and of all that it is in. The element around it has to be positioned, and can say more about itself:
  *   --agent-note-room   how far from its upper edge the box has to stay
  *   --agent-note-side   and from its sides
+ *   --agent-note-over-all set to `fixed` to have it over the whole window, however large the element is that it is in
  *   --agent-note-rest   how far from the lower end, 16px from the edge, the box is until the user moves it, if it is not at that
  *   --agent-note-width  how wide the box is, as far as there is room
  *   --agent-note-height how high it is with all of a conversation
@@ -11,6 +12,8 @@
  *   --agent-note-grip   how much is to be seen of what the box is held by while nobody holds it, from 0 to 1
  *   --agent-note-lines  how many lines of an answer there is room for while the box is not open
  *   --agent-note-mark   the colour of icons on what goes with the message
+ *   --agent-note-pointer set to `none` to let the pointer through to what is under the box
+ *   --agent-note-behind a colour behind that of the box, which a theme can make one to look through
  * The box says there how much it is in front of, all in px, for what is under it to make up for that:
  *   --agent-note-box    how much at the lower edge, from the upper edge of the box on
  *   --agent-note-over   how much at the upper edge, when the box is put there
@@ -23,12 +26,13 @@
 /* Leaves the scroll bar free. */
 .agent-note-fade { position: absolute; z-index: 5; inset: auto 12px 0 0; height: 84px; background: linear-gradient(transparent, var(--dsw-alias-bg-base) 72%); pointer-events: none; }
 /* Where the box can be. It keeps to its place as far as there is room, whatever becomes of its height or of that of what it is over. */
-.agent-note-room { position: absolute; z-index: 6; inset: var(--agent-note-room, 16px) var(--agent-note-side, 20px) 16px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.agent-note-room { position: var(--agent-note-over-all, absolute); z-index: 6; inset: var(--agent-note-room, 16px) var(--agent-note-side, 20px) 16px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .agent-note-room::after { flex: 0 1 var(--agent-note-below); content: ''; }
-.agent-note-box { --agent-note-line: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); --agent-note-wide: min(var(--agent-note-width, 560px), 100%); position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--agent-note-wide); max-height: 100%; margin-left: calc((100% - var(--agent-note-wide)) * var(--agent-note-x)); border-radius: 22px; background: var(--dsw-specific-input-major); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 20px; cursor: grab; pointer-events: auto; }
+/* In the desktop app, what is under it can be there to move the window by. */
+.agent-note-box { app-region: no-drag; --agent-note-line: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); --agent-note-wide: min(var(--agent-note-width, 560px), 100%); position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--agent-note-wide); max-height: 100%; margin-left: calc((100% - var(--agent-note-wide)) * var(--agent-note-x)); border-radius: 22px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--agent-note-behind, transparent); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 20px; cursor: grab; pointer-events: var(--agent-note-pointer, auto); }
 [data-ds-dark-theme] .agent-note-box { box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18); }
 /* All that is not there for something else is to hold the box by. This shows it, and is there where little else is. */
-.agent-note-grip { position: absolute; inset: -4px 22px auto; height: 11px; padding: 0; border: 0; outline: none; background: none; cursor: inherit; touch-action: none; }
+.agent-note-grip { app-region: no-drag; position: absolute; inset: -4px 22px auto; height: 11px; padding: 0; border: 0; outline: none; background: none; cursor: inherit; touch-action: none; }
 .agent-note-grip::before { position: absolute; top: 8px; left: 50%; width: 32px; height: 3px; border-radius: 2px; background: var(--dsw-alias-label-tertiary); opacity: var(--agent-note-grip, 0); transform: translateX(-50%); transition: opacity 0.12s; content: ''; }
 .agent-note-box:hover > .agent-note-grip::before, .agent-note-room[data-moving] .agent-note-grip::before { opacity: 0.6; }
 .agent-note-grip:focus-visible::before { background: var(--dsw-alias-state-business-primary); opacity: 1; }
@@ -42,12 +46,13 @@
 /* dsh makes the corners of everything a little square. */
 .agent-note-icon, .agent-note-go, .agent-note-busy, .agent-note-conversation > i { corner-shape: round; }
 .agent-note-row :is(.agent-note-icon, .agent-note-go) { width: 30px; height: 30px; }
-.agent-note-box textarea { flex: 1; box-sizing: border-box; min-width: 120px; max-height: 162px; margin: 0 6px 0 4px; padding: 4px 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 22px; field-sizing: content; resize: none; }
+.agent-note-box textarea { flex: 1; box-sizing: border-box; min-width: 120px; max-height: 162px; margin: 0 6px 0 4px; padding: 4px 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); field-sizing: content; resize: none; }
 .agent-note-box textarea::placeholder { overflow: hidden; color: var(--dsw-alias-label-tertiary); text-overflow: ellipsis; white-space: nowrap; }
 .agent-note-box textarea[readonly] { color: var(--dsw-alias-label-tertiary); }
 .agent-note-go { display: grid; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--dsw-alias-state-business-primary); color: #fff; cursor: pointer; }
 .agent-note-go:disabled { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-tertiary); cursor: default; }
-.agent-note-go[data-stop] { background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-base); }
+/* As the page is without a theme, which can leave no colour to that. */
+.agent-note-go[data-stop] { background: var(--dsw-alias-label-primary); color: light-dark(#fff, #151517); }
 .agent-note-busy { flex: none; box-sizing: border-box; width: 13px; height: 13px; border: 1.6px solid color-mix(in srgb, currentcolor 24%, transparent); border-top-color: currentcolor; border-radius: 50%; animation: agent-note-turn-round 0.8s linear infinite; }
 @keyframes agent-note-turn-round { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .agent-note-busy { animation-duration: 3s; } }
@@ -95,8 +100,8 @@
 .agent-note-box > header > :first-child { display: flex; flex: 1; min-width: 0; }
 .agent-note-box > header .agent-note-target { max-width: 100%; color: inherit; font-size: 13px; font-weight: 500; }
 .agent-note-box > header .agent-note-target > svg { color: var(--dsw-alias-label-tertiary); }
-/* What dsh paints like the page there has to look like the box. */
-.agent-note-talk { --dsw-alias-bg-base: var(--dsw-specific-input-major); container-type: size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
+/* What dsh paints like the page there has to look like the box, and its bubbles, which have the colour of the box, have to differ from that. */
+.agent-note-talk { --dsw-alias-bg-base: var(--dsw-specific-input-major); --dsw-specific-bubble: light-dark(color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent), color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent)); container-type: size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
 /* The width dsh leaves free on either side is for its own field, which is wider than the text. */
 .agent-note-talk [data-conversation-variant] { --dsh-chat-content-width: 100%; --dsh-composer-side-clearance: 0px; }
 /* The field of the box is the one to write in. dsh shows what went wrong with a message where its own field is, so that is still there. */
@@ -109,8 +114,7 @@
 .agent-note-talk [data-question-key] > section { max-height: calc(100cqh - 16px); }
 .agent-note-plan { display: flex; flex: none; align-items: center; gap: 6px; margin: 0; padding: 8px 15px; border: 0; border-bottom: 0.5px solid var(--agent-note-line); background: none; color: var(--dsw-alias-state-business-primary); font: inherit; font-weight: 500; text-align: start; cursor: pointer; }
 .agent-note-beside { flex: none; margin: 0; padding: 8px 15px; border-bottom: 0.5px solid var(--agent-note-line); color: var(--dsw-alias-state-business-primary); font-weight: 500; }
-/* The colour of dsh's bubbles is that of the box. */
-.agent-note-talk [data-message-bubble] { padding: 7px 12px; background: var(--dsw-alias-interactive-bg-active); }
+.agent-note-talk [data-message-bubble] { padding: 7px 12px; }
 /* What dsh offers for selected text would go to the field that is out of sight. */
 .agent-note-talk [data-text-interaction-surface] { display: none; }
 /* When it was, and what it took, is for the page of the conversation. */

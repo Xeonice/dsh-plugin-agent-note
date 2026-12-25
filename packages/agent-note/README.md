@@ -57,13 +57,13 @@ agent 自己的笔记，要等你打开过，之后的改动才会标出来；�
 - **问选中的**：在文件、终端或会话里选中一段，点旁边的“问这段”。它会带着出处变成一个标签，比如“fetch-statement.ts 第 77–79 行”“对账报告.pdf 第 1 页”“差异.xlsx Sheet1!A2:C5”。可以从几个地方各选几段，攒好了一起问；点文件的标签会回到那一处。
 - **图片**：用加号从电脑选，粘贴，或者拖到框里。
 - **批注**：装了[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md)的话，开着批注栏的 `.md` 还没发的批注也会成为一个标签，不写字就能发。这时批注栏里的“发送”先收起来，拿掉这个标签或收起对话框就回来。
-- **收起**：点右上角的箭头，或者光标在输入框里时按 Esc，整个框收成圆钮，写了一半的话和攒下的都留着。圆钮上的数字是攒了几样，转圈是还在做，圆点是有新的回答或在等你。看过的回答收起以后，再打开是新会话；要接着聊，从发送键左边选回那个会话。
+- **收起**：点右上角的箭头，或者光标在输入框里时按 Esc，整个框收成圆钮，写了一半的话和攒下的都留着，退出 dsh 再打开也在（图片不留）。圆钮上的数字是攒了几样，转圈是还在做，圆点是有新的回答或在等你。看过的回答收起以后，再打开是新会话；要接着聊，从发送键左边选回那个会话。切到笔记页、插件页这类没有会话的页面时，它会自己收起。
 
 消息也可以发给左边正开着的会话。那时 agent 要问你什么、要你授权，都在左边答复。
 
 它会让开 dsh 的输入框；还是挡住了就拖走，双击上沿放回原处。它的位置和笔记上的对话框各记各的。
 
-出处能说多细，看是在哪里选的：代码和纯文本到行，PDF、Word 和 PPT 到页，表格到单元格，`.md` 说在哪个标题下面（dsh 自带的预览里是“约第几行”），终端和会话只说是哪一个。网页里选中的文字读不到，要问哪一段，请自己贴进来。
+出处能说多细，看是在哪里选的：代码和纯文本到行，PDF、Word 和 PPT 到页，表格到单元格，`.md` 说在哪个标题下面（dsh 自带的预览里是“约第几行”），终端和会话只说是哪一个。桌面版在插件页开着实验性的“Office 只读预览”时，Word、PPT 和表格里选不了一段，只能整个文件一起问。网页里选中的文字读不到，要问哪一段，请自己贴进来。
 
 ## 安装
 
@@ -76,9 +76,9 @@ dsh --profile web
 
 装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
 
-更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.3.3`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
+更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。单独装过编辑器或批注插件的，请一起更新到同一个版本，不然 `.md` 里选中文字时可能没有“问这段”。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.3.3`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
 
-桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
+桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。更新时在插件页点开它，按“更新到…”，不用重启。同时单独装着批注插件或编辑器的，dsh 会拒绝更新，还会把笔记关掉：先停用它们，更新完笔记，再看一眼这几个插件的开关是不是都开着。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
 
 或者从源码装，在仓库里：
 
@@ -88,6 +88,8 @@ dsh plugin --profile web add "$PWD/packages/agent-note"
 ```
 
 以前从仓库根目录装过的（`add "$PWD"`），先运行 `dsh plugin --profile web remove dsh-plugin-agent-note`，再像上面这样装：插件现在在 `packages/agent-note` 里，根目录装不了。
+
+从源码换回 npm 上的版本时，卸载以后先看一眼 `<dsh 主目录>/profiles/<profile>/node_modules/`：里面要是还留着指向仓库的 `dsh-plugin-…` 链接，删掉再装。不然安装会顺着链接清空仓库里那几个包的 `node_modules`（源码不动，重新 `pnpm install` 就好）。反过来，从 npm 上的版本换成源码后，要重启 dsh。
 
 卸载：`dsh plugin --profile web remove dsh-plugin-agent-note`。笔记文件会留下。
 

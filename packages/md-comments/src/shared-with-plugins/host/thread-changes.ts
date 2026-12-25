@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Passages, type Anchor } from '../../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import { Refusal } from '../../../../md-editor/src/shared-with-plugins/host/http.ts'
 import { linesOf } from '../both/lines.ts'
-import { OUTCOMES, isGot, isWaiting, isWithAgent, type Message, type Thread, type ThreadChange } from '../both/threads.ts'
+import { OUTCOMES, anchorFrom, isGot, isWaiting, isWithAgent, type Message, type Thread, type ThreadChange } from '../both/threads.ts'
 
 /** How long a message can be, and an answer to pick. */
 const MAX_TEXT = 10_000
@@ -139,25 +139,10 @@ export function textOf(value: unknown): string {
 }
 
 function anchorOf(value: unknown): Anchor {
-  const anchor = asAnchor(value)
+  const anchor = anchorFrom(value)
   if (anchor === undefined) throw new Refusal(400, 'BAD_REQUEST', 'passage expected')
   return anchor
 }
-
-/** What a file or a page gave, as far as it is a passage. */
-function asAnchor(value: unknown): Anchor | undefined {
-  const { exact, prefix, suffix, heading, at, line, alike, original } = (value ?? {}) as Partial<Record<keyof Anchor, unknown>>
-  if (typeof exact !== 'string' || typeof prefix !== 'string' || typeof suffix !== 'string' || typeof at !== 'number') return undefined
-  return {
-    exact, prefix, suffix, at,
-    ...typeof heading === 'string' ? { heading } : {},
-    ...isPair(line) ? { line } : {},
-    ...typeof alike === 'number' ? { alike } : {},
-    ...typeof original === 'string' ? { original } : {},
-  }
-}
-
-const isPair = (value: unknown): value is readonly [number, number] => Array.isArray(value) && value.length === 2 && value.every(item => typeof item === 'number')
 
 /**
  * The threads in a file. Single parts that make no sense are left out, as the user could do nothing about them. Those
@@ -169,7 +154,7 @@ function threadOf(value: unknown): Thread[] {
   const { id, passage, messages, resolved, sent, ...rest } = (value ?? {}) as Partial<Record<keyof Thread, unknown>>
   const said = list(messages).flatMap(readMessage)
   if (typeof id !== 'string' || said.length === 0) return []
-  const anchor = asAnchor(passage)
+  const anchor = anchorFrom(passage)
   const { session, messages: count, again } = (sent ?? {}) as Partial<Record<'session' | 'messages' | 'again', unknown>>
   return [{
     id,

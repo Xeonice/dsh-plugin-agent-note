@@ -70,8 +70,8 @@ export function SaveAnswer({ messageId, answers, answerOf, openNote, t }: PropsR
     const open = openNote()
     return (
       <span className="agent-note-saved" role="status">
-        <IconCheckOutlineRegular size={14} {...isShort && { 'aria-label': t('answer.saved') }} />
-        {!isShort && t('answer.saved')}
+        <i role="img" aria-label={t('answer.saved')} title={t('answer.saved')}><IconCheckOutlineRegular size={14} /></i>
+        {!isShort && <span aria-hidden>{t('answer.saved')}</span>}
         {open && <button type="button" onClick={() => { open(path) }}>{t('answer.open')}</button>}
       </span>
     )
@@ -81,7 +81,7 @@ export function SaveAnswer({ messageId, answers, answerOf, openNote, t }: PropsR
     <span className="agent-note-saved">
       <button
         type="button"
-        title={isShort ? t('answer.save') : undefined}
+        title={t('answer.save')}
         aria-label={isShort ? t('answer.save') : undefined}
         disabled={isSaving}
         onClick={() => {
@@ -90,7 +90,7 @@ export function SaveAnswer({ messageId, answers, answerOf, openNote, t }: PropsR
         }}
       >
         {NOTE}
-        {!isShort && t(isSaving ? 'answer.saving' : 'answer.save')}
+        {!isShort && <span>{t(isSaving ? 'answer.saving' : 'answer.save')}</span>}
       </button>
       {saved?.state === 'failed' && <span role="alert">{failureText(saved.cause, t)}</span>}
     </span>

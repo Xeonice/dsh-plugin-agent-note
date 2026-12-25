@@ -49,7 +49,7 @@ dsh plugin --profile web add dsh-plugin-md-editor
 
 更新时换成 `dsh-plugin-md-editor@latest` 再运行一次，然后重启 dsh。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.3.3`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
 
-桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-md-editor` 安装。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
+桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-md-editor` 安装。更新时在插件页点开它，按“更新到…”。dsh 说有别的插件在用里面的组件、不让更新时，它已经把编辑器关掉了：先停用那个插件，更新完编辑器，再看一眼这几个插件的开关是不是都开着。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
 
 或者从源码装，在仓库里：
 

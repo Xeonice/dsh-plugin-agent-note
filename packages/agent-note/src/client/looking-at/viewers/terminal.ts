@@ -23,6 +23,6 @@ export const terminal: PaintedViewer = {
       return drawn.length === 0 ? undefined : inSight(union(drawn), root)
     }
     // It scrolls by itself, without an element that could be told to.
-    return { text, rect, ranges: [], scroller: undefined }
+    return { text, rect, ranges: [], scroller: undefined, room: root }
   },
 }

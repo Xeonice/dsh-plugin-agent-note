@@ -8,11 +8,13 @@ import { conversationsOf, workspaceFor, type Talk, type Target } from '../sendin
 /** The user has more conversations than anyone would look through here. */
 const MOST_RECENT = 10
 
-export function TargetMenu({ talk, root, target, disabled, onPick, t }: {
+export function TargetMenu({ talk, root, target, shownByDsh, disabled, onPick, t }: {
   talk: Talk
   /** Directory of the workspace that comes first. */
   root: string | undefined
   target: Target
+  /** The conversation that dsh itself shows on the page. */
+  shownByDsh: string | undefined
   /** While a message is on its way there. */
   disabled: boolean
   onPick: (target: Target) => void
@@ -29,8 +31,8 @@ export function TargetMenu({ talk, root, target, disabled, onPick, t }: {
   const newIn = (id: string | undefined): string => nameOf(id) === '' ? t('send.new') : t('send.newIn', { workspace: nameOf(id) })
   const others = workspaces.items.filter(({ workspaceId }) => workspaceId !== home)
   const current = 'session' in target ? target.session : undefined
-  // The one it is now is there, however long ago that was.
-  const recent = conversationsOf(sessions, workspaces, root).filter(({ id }, at) => at < MOST_RECENT || id === current)
+  // The one it is now is there, and the one the user looks at, however long ago that was.
+  const recent = conversationsOf(sessions, workspaces, root).filter(({ id }, at) => at < MOST_RECENT || id === current || id === shownByDsh)
   const items: MenuEntry[] = [
     { id: `new:${home ?? ''}`, label: newIn(home), icon: <IconPlusOutlineRegular size={16} /> },
     ...others.length === 0 ? [] : [{ id: 'others', label: t('send.workspace'), icon: <i />, submenu: others.map(({ workspaceId }) => ({ id: `new:${workspaceId}`, label: nameOf(workspaceId) })) }],

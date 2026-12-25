@@ -124,8 +124,8 @@ function selectedAt(at: Element | undefined, files: Files): Selected | undefined
 function selectedFrom(element: Element, found: Found | undefined, files: Files): Selected | undefined {
   const tab = tabAround(element)
   if (found === undefined || tab === undefined) return undefined
-  const { text, where, file, rect, ranges, scroller } = found
-  return { piece: { origin: originOf(tab, file, files), text, ...where === undefined ? {} : { where } }, rect, ranges, scroller }
+  const { text, where, file, ...at } = found
+  return { piece: { origin: originOf(tab, file, files), text, ...where === undefined ? {} : { where } }, ...at }
 }
 
 /** @param file - the one it is from, as the viewer has it, when that is not the one the tab is of. */

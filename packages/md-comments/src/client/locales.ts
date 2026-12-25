@@ -5,6 +5,8 @@ import { enComments, enMessage, zhComments, zhMessage } from '../shared-with-plu
 export const zh = {
   ...zhComments,
   ...zhMessage,
+  'editor.old': '这个版本的批注插件要配同一版本的 Markdown 编辑器（dsh-plugin-md-editor），现在装着的是旧版。请把编辑器，或者带着它的那个插件，一起更新，然后重启 dsh。',
+
   'side.label': '批注',
   'side.open': '打开批注',
   'side.close': '收起批注',
@@ -69,6 +71,8 @@ export type Translate = (key: PageKey, params?: Record<string, string | number>)
 export const en: Record<CommentsKey, string> = {
   ...enComments,
   ...enMessage,
+  'editor.old': 'This version of the comments needs the Markdown editor (dsh-plugin-md-editor) of the same version, and the one here is older. Update the editor, or the plugin that brings it, and restart dsh.',
+
   'side.label': 'Comments',
   'side.open': 'Show comments',
   'side.close': 'Close comments',

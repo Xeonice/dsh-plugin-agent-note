@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
+import { isText, partsOf, textFrom } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
 import { BySubject, type PlaceOf } from './by-subject.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -123,6 +124,11 @@ export interface Models {
   directoryFor(session: string): { readonly store: Source<{ readonly current: Provided | null }> }
 }
 
+/** What dsh has as unread in its list of conversations. It goes by what the user has seen on its own page. */
+export interface Unread extends Source<ReadonlyMap<string, { readonly completionUnread: boolean }>> {
+  mark(session: string, isUnread: boolean): Promise<void>
+}
+
 /**
  * Where a message goes when the user has not said.
  * @param about - the conversations that are about the same thing, the one that is most of all first. It is the first of them that still can go on.
@@ -136,8 +142,21 @@ export function targetFor(about: readonly string[], root: string | undefined, se
   return session !== undefined ? { session } : { workspace: workspaceFor(root, sessions, workspaces) }
 }
 
+interface Choice {
+  readonly target: Target
+  readonly insteadOf?: string | undefined
+  readonly isSent?: boolean
+}
+
+function choiceFrom(value: unknown): Choice | undefined {
+  const { target, insteadOf, isSent } = partsOf(value)
+  const { session, workspace } = partsOf(target)
+  if (typeof target !== 'object' || target === null) return undefined
+  return { target: isText(session) ? { session } : { workspace: textFrom(workspace) }, insteadOf: textFrom(insteadOf), ...isSent === true ? { isSent } : {} }
+}
+
 /** Where the user wants messages about something to go, until that knows about it itself. */
-class Chosen extends BySubject<{ readonly target: Target; readonly insteadOf?: string | undefined; readonly isSent?: boolean }> {
+class Chosen extends BySubject<Choice> {
   /**
    * @param id - of what it is about.
    * @param last - the conversation that was about it last. One that got to be that since the choice was made is what the user wants now.
@@ -251,9 +270,9 @@ interface Attempt {
 const requestId = (): RequestId => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('') as RequestId
 
 export class Talk {
-  readonly chosen = new Chosen('agent-notes.chosen')
+  readonly chosen = new Chosen({ key: 'agent-notes.chosen', read: choiceFrom })
   /** The conversations that are at work for something, or were and have said something the user has not put away yet. */
-  readonly followed = new BySubject<readonly string[]>('agent-notes.followed')
+  readonly followed = new BySubject<readonly string[]>({ key: 'agent-notes.followed', read: value => Array.isArray(value) && value.every(isText) ? value : undefined })
   /** What is being sent. The page may show something else meanwhile, and come back before it is done. */
   readonly sends = new BySubject<SendState>()
   readonly sessions: Source<SessionListState>
@@ -262,6 +281,8 @@ export class Talk {
   readonly pending: Source<ReadonlyMap<string, Pending>>
   /** Set while this dsh has them. */
   models: Models | undefined
+  /** As well. */
+  unread: Unread | undefined
   readonly #ctx: Services
   readonly #underway = new Set<{ id: string }>()
   /** The last message that has failed. */
@@ -279,9 +300,15 @@ export class Talk {
     if (!followed.includes(session)) this.followed.put(id, [...followed, session])
   }
 
+  /** The user has seen what was said there. */
   unfollow(id: string, session: string): void {
     const left = this.followed.of(id)?.filter(followed => followed !== session)
     this.followed.put(id, left?.length === 0 ? undefined : left)
+  }
+
+  /** The user knows what was said there, and dsh is not to remind them of it. */
+  read(session: string): void {
+    if (this.unread?.getSnapshot().get(session)?.completionUnread === true) this.unread.mark(session, false).catch(() => {})
   }
 
   /** The user is done with a conversation. What they say about the same next starts another one. */

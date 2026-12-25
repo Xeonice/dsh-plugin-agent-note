@@ -3,13 +3,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Anchor, RemarksState } from 'dsh-plugin-md-editor/client'
 import { isGot, isUnsent, type Message, type Thread, type ThreadChange } from '../both/threads.ts'
-import { fieldOf, takesKeyboard, type Draft, type Fields } from './fields.ts'
+import { DRAFT, fieldOf, takesKeyboard, type Draft, type Fields } from './fields.ts'
 import { UNDO } from './icons.tsx'
 import { changesFor, listed, type Placed } from './placed.ts'
 import type { CommentTranslate } from './words.ts'
 
-/** The id a passage has in the text while the user writes the comment on it. */
-export const DRAFT = 'draft'
 
 export function CommentList({ file, begun, isEmpty, threads, remarks, ignored, draft, onDraft, onChange, onPoint, onRevert, t }: {
   /** Tells the fields of this file from those of all others. */

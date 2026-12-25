@@ -24,7 +24,7 @@ import { labelOf } from './message.ts'
 import { pictureAt } from './pictures.ts'
 import { onPageChange } from './page-changes.ts'
 import { hasPlace, type PresenceStore } from './presence.ts'
-import { ROOM, openHeight, type Rest } from './rest.ts'
+import { BARS, ROOM, TOP, openHeight, type Rest } from './rest.ts'
 import { WINDOW, subjectOf } from './subject.ts'
 
 export interface WindowBoxInjected {
@@ -70,7 +70,7 @@ function Layer(props: Props) {
   const count = things.length + pictures.length
   const hasPlaceFor = (standing: Standing | undefined): boolean => hasPlace(panel, count > 0 || going !== undefined || kept.typed.get(WINDOW) !== undefined, standing)
   // Where the user has put it, there is as much room as they want there to be.
-  const style = { '--agent-note-rest': `${resting.below - ROOM}px`, ...isMoved ? {} : { '--agent-note-height': `${openHeight(resting)}px` } } as CSSProperties
+  const style = { '--agent-note-room': `calc(${TOP}px + var(${BARS}, 0px))`, '--agent-note-rest': `${resting.below - ROOM}px`, ...isMoved ? {} : { '--agent-note-height': `${openHeight(resting)}px` } } as CSSProperties
   return (
     <div className="agent-note-window" style={style}>
       {isOpen ? <Box {...props} hasPlaceFor={hasPlaceFor} /> : <Round {...props} count={count} hasPlaceFor={hasPlaceFor} />}
@@ -109,7 +109,11 @@ function Box({ talk, kept, place, gathered, comments, presence, field, inFront, 
   const { occasion } = useSyncExternalStore(presence.subscribe, presence.getSnapshot)
   const { things } = useSyncExternalStore(gathered.subscribe, gathered.getSnapshot)
   const pictures = useSyncExternalStore(kept.pictures.subscribe, () => kept.pictures.of(WINDOW))
-  const session = useAround(({ session }) => session)
+  const [session, panel] = [useAround(({ session }) => session), useAround(({ panel }) => panel)]
+  /** The page the user has it on. On another one that is not a conversation, it covers what they have come for. */
+  const [page, setPage] = useState(panel)
+  if (panel === null && page !== null) setPage(null)
+  const isInTheWay = panel !== null && panel !== page
   const root = useSyncExternalStore(talk.workspaces.subscribe, () => rootOf(session, talk))
   const standings = useMemo(() => standingIn(talk, WINDOW, session), [talk, session])
   const isThere = hasPlaceFor(useSyncExternalStore(standings.subscribe, standings.getSnapshot))
@@ -127,9 +131,10 @@ function Box({ talk, kept, place, gathered, comments, presence, field, inFront, 
     return {
       place, hasFade: false, takesAllDrops: false, opensBeside: session !== undefined, shownByDsh: session, isOpenAtFirst: true,
       offers: isNew ? [{ id: idOf(front), icon: iconOf(front), label: t('window.front', { name: labelOf(front, t) }), onPick: () => { gathered.add(front) } }] : [],
-      onPutAway: () => { presence.putAway() },
+      // The keyboard stays with the page the user has gone to.
+      onPutAway: () => { if (isInTheWay) presence.leave(); else presence.putAway() }, isInTheWay,
     }
-  }, [place, presence, gathered, session, front, things, t])
+  }, [place, presence, gathered, session, front, things, isInTheWay, t])
 
   useLayoutEffect(() => { if (isThere && takesKeyboard(occasion)) field.current?.focus() }, [isThere, occasion])
   // What the user asks about is not behind the box, also once that shows all of the conversation.
@@ -157,7 +162,8 @@ function Box({ talk, kept, place, gathered, comments, presence, field, inFront, 
     if (added !== -1) list?.children[list.children.length - ids.length + added]?.scrollIntoView({ block: 'nearest' })
   })
 
-  if (!isThere) return null
+  // On a page without a place for it, it still puts itself away. What it says after that, the user has not seen.
+  if (!isThere && !isInTheWay) return null
   return (
     // Where the user has gone in a browser tab changes nothing on the page.
     <div onPointerEnter={look}>

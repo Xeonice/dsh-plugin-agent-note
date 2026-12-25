@@ -6,8 +6,11 @@
 /* Below an answer of an agent's, in the row of dsh's own buttons. */
 .agent-note-saved { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
 .agent-note-saved button { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-label-secondary); font: inherit; white-space: nowrap; cursor: pointer; }
+.agent-note-saved > i { display: grid; }
 .agent-note-saved button > svg { width: 14px; height: 14px; }
 .agent-note-saved button:disabled { color: var(--dsw-alias-label-tertiary); cursor: default; }
+/* In a narrow column, what dsh says in the same row about what the answer has cost would have no room beside it. */
+@container (width < 520px) { .agent-note-saved :is(svg, i) + span { display: none; } }
 .agent-note-saved > [role='alert'] { color: var(--dsw-alias-state-error-primary); }
 
 /* The notes an agent has written or changed, below its answer, in the look of dsh's own cards for files. */

@@ -18,10 +18,33 @@ export function inFront(dsh: Sidebar): InFront | undefined {
   return tab.kind === 'browser' ? siteIn(shown) : fileAt(tab.contentId, dsh)
 }
 
-/** By what the address bar says, as the tab itself is only called after what was opened in it first. */
+const isSite = (url: string): boolean => /^https?:\/\/\S+$/.test(url)
+
+/** The desktop app shows it in an element of its own, which knows where the user has gone from there. */
+interface Frame extends HTMLElement {
+  readonly src: string
+  getURL?(): string
+}
+
+/** What is open in there, once it says so. */
+function openIn(frame: Frame): string | undefined {
+  try {
+    const url = frame.getURL?.() ?? frame.src
+    return isSite(url) ? url : undefined
+  } catch {
+    // It says nothing before it is ready.
+    return undefined
+  }
+}
+
+/** The tab itself is only called after what was opened in it first, and the address bar can say what the user is about to open. */
 function siteIn(tab: HTMLElement): InFront | undefined {
   const bar = tab.querySelector<HTMLInputElement>('form input')
   // Then it says beside it that this is not where the user is any more.
   const isOld = bar?.nextElementSibling instanceof HTMLSpanElement
-  return bar === null || isOld || !/^https?:\/\/\S+$/.test(bar.value) ? undefined : { kind: 'site', url: bar.value }
+  if (bar === null || isOld) return undefined
+  const frame = tab.querySelector<Frame>('[data-sidebar-browser-frame]')
+  // Without one, nothing was opened yet, or dsh has put it aside and says in its place what it was.
+  const url = frame === null ? tab.querySelector('section > p:last-of-type')?.textContent ?? '' : openIn(frame) ?? bar.value
+  return isSite(url) ? { kind: 'site', url } : undefined
 }

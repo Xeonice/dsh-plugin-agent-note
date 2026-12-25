@@ -9,6 +9,10 @@ interface Block { readonly left: number; readonly right: number; readonly top: n
 
 /** What is always left free around the box, */
 export const ROOM = 16
+/** more of it above, where dsh has buttons, and where the desktop app has those of the window over everything, */
+export const TOP = 44
+/** below what dsh says it has over all of its page, as on Windows, */
+export const BARS = '--dsh-frame-chrome-top'
 /** and below it as long as the user has not moved it. */
 const BELOW = 64
 /** From the box to what it makes room for. */
@@ -30,10 +34,11 @@ export interface Resting {
 /**
  * The lowest place where the box covers none of them, or the one with the most room when it is too high for any.
  * @param blocks - what is not to be covered.
+ * @param top - how far from the upper edge of the window it has to stay.
  */
-export function restOver(blocks: readonly Block[], { width, height }: Size, box: Size): Resting {
+export function restOver(blocks: readonly Block[], { width, height }: Size, box: Size, top = TOP): Resting {
   const inReach = blocks.filter(({ left, right }) => right > width - ROOM - box.width && left < width - ROOM)
-  const roomOver = (foot: number): number => foot - Math.max(ROOM, ...inReach.filter(({ top }) => top < foot).map(({ bottom }) => bottom + GAP))
+  const roomOver = (foot: number): number => foot - Math.max(top, ...inReach.filter(({ top }) => top < foot).map(({ bottom }) => bottom + GAP))
   const places = [BELOW, ...inReach.map(({ top }) => Math.ceil(height - top + GAP))].filter(below => below >= BELOW)
     .map(below => ({ below, room: roomOver(height - below) })).toSorted((one, other) => one.below - other.below)
   return places.find(({ room }) => room >= box.height) ?? places.reduce((most, place) => place.room > most.room ? place : most)
@@ -58,6 +63,8 @@ function blockOf(field: Element): Block {
   const [{ left, right, top, bottom }, titled] = [field.getBoundingClientRect(), field.querySelector(TITLED)?.getBoundingClientRect()]
   return titled === undefined ? { left, right, top, bottom } : { left, right, top: titled.top, bottom: titled.bottom }
 }
+
+const barsNow = (): number => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(BARS)) || 0
 
 /** An open one is as high as it gets, and may be that high again elsewhere. */
 function sizeOf(own: HTMLElement | undefined): Size {
@@ -88,7 +95,7 @@ export class Rest extends Store<Resting> {
         for (const element of now) sizes.observe(element)
         seen = now
       }
-      const { below, room } = restOver([...fields.map(blockOf), ...others.map(other => other.getBoundingClientRect())], { width: innerWidth, height: innerHeight }, sizeOf(own))
+      const { below, room } = restOver([...fields.map(blockOf), ...others.map(other => other.getBoundingClientRect())], { width: innerWidth, height: innerHeight }, sizeOf(own), TOP + barsNow())
       const before = this.getSnapshot()
       if (below !== before.below || room !== before.room) this.set({ below, room })
     }

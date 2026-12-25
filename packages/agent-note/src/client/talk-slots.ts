@@ -15,7 +15,7 @@ import { readingFrom } from './in-conversations/reading.ts'
 import { NoteName, type NoteNameInjected } from './in-conversations/NoteName.tsx'
 import { SaveAnswer, SavedAnswers, type SaveAnswerInjected } from './in-conversations/SaveAnswer.tsx'
 import { SentComments, type SentCommentsInjected } from './in-conversations/SentComments.tsx'
-import { Talk, TalkSource, type Models, type Services } from './sending/conversations.ts'
+import { Talk, TalkSource, type Models, type Services, type Unread } from './sending/conversations.ts'
 import { NoteCard, type NoteCardInjected } from './in-conversations/ToolCards.tsx'
 import { noteDeeds } from './in-conversations/turn-notes.ts'
 import { TurnNotes, type TurnNotesInjected } from './in-conversations/TurnNotes.tsx'
@@ -51,6 +51,12 @@ export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptio
         talk.models = (ctx as unknown as { readonly modelDirectories: Models }).modelDirectories
         return () => { talk.models = undefined }
       }, 'agent-note: models')
+    })
+    ctx.inject(['uiSession.sessionStatus'] as never, (ctx) => {
+      ctx.effect(() => {
+        talk.unread = (ctx as unknown as { readonly uiSession: { readonly sessionStatus: Unread } }).uiSession.sessionStatus
+        return () => { talk.unread = undefined }
+      }, 'agent-note: unread conversations')
     })
     ctx.effect(() => ctx.slots.registerFactory({
       name: 'agent-note.chat',

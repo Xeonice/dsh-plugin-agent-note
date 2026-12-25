@@ -35,4 +35,6 @@ export interface Setting {
    * conversation, as far as it is up to the box: a `last` of the subject's own would bring back the one before.
    */
   readonly onPutAway: (() => void) | undefined
+  /** Whether the user has gone on to something it is not to cover. It is put away then, as they would do it. */
+  readonly isInTheWay: boolean
 }
