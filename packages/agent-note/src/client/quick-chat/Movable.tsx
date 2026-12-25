@@ -1,6 +1,6 @@
 /** The room in which the user can move the box about, and what has to come out from behind it. */
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { HOME, ROOM_FOR_LINE, ROOM_FOR_TITLE, place, placeAt, restOf, type Place } from './place.ts'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { LOWEST, ROOM_FOR_LINE, ROOM_FOR_TITLE, placeAt, restOf, type Place, type PlaceStore } from './place.ts'
 import type { FindUnderneath } from './subject.ts'
 import type { ChatTranslate } from './words.ts'
 
@@ -32,7 +32,16 @@ interface Hold {
   at?: Place
 }
 
-export function Movable({ box, findUnderneath, children }: { box: RefObject<HTMLElement | null>; findUnderneath: FindUnderneath; children: ReactNode }) {
+interface Where {
+  /** What is moved: the box, or a button that stands for it. */
+  readonly box: RefObject<HTMLElement | null>
+  readonly place: PlaceStore
+  /** Undefined when nothing has to come out from behind the box. It can be let go of anywhere then. */
+  readonly findUnderneath: FindUnderneath | undefined
+}
+
+/** @param hasFade - whether what is under the box fades out while that is at the lower end. */
+export function Movable({ box, place, findUnderneath, hasFade, children }: Where & { hasFade: boolean; children: ReactNode }) {
   const kept = useSyncExternalStore(place.subscribe, place.getSnapshot)
   /** Where it is while the user moves it. */
   const [at, setAt] = useState<Place>()
@@ -47,7 +56,7 @@ export function Movable({ box, findUnderneath, children }: { box: RefObject<HTML
   useLayoutEffect(() => {
     const [over, inside] = [room.current, box.current]
     const frame = over?.parentElement
-    const under = frame ? findUnderneath(frame) : undefined
+    const under = frame ? findUnderneath?.(frame) : undefined
     if (over === null || inside === null || !frame || under === undefined) return
     const { scroller, contentTop } = under
     // Until the user goes on with something, the box is still about to be there, with all that belongs in it.
@@ -98,7 +107,7 @@ export function Movable({ box, findUnderneath, children }: { box: RefObject<HTML
     hold.current = undefined
     if (at === undefined) return
     hasMoved.current = true
-    place.put(restOf(at, room.current!.clientHeight))
+    place.put(findUnderneath === undefined ? at : restOf(at, room.current!.clientHeight))
     setAt(undefined)
   }
   const onPointerDown = ({ target, button, isPrimary, pointerId, clientX, clientY }: PointerEvent): void => {
@@ -118,22 +127,30 @@ export function Movable({ box, findUnderneath, children }: { box: RefObject<HTML
     current.at = placeFor(clientX - current.left - left, bottom - clientY - current.below)
     setAt(current.at)
   }
+  // A button that was moved was not pressed. The keyboard presses it without having it moved.
+  const onClickCapture = (event: MouseEvent): void => {
+    if (hasMoved.current && event.detail > 0 && box.current?.matches('button') === true) event.stopPropagation()
+  }
+  const share = `${y * 100}%`
+  // As a share, this can get too little for a line when the window gets lower.
+  const below = at === undefined && kept === place.home ? `var(--agent-note-rest, ${share})`
+    : at === undefined && y !== LOWEST && findUnderneath !== undefined ? `max(${share}, ${ROOM_FOR_LINE}px)` : share
   return (
     <>
-      {y === HOME.y && <i className="agent-note-fade" />}
+      {hasFade && y === LOWEST && <i className="agent-note-fade" />}
       <div
         ref={room}
         className="agent-note-room"
         data-moving={at !== undefined || undefined}
-        // As a share, this can get too little for a line when the window gets lower.
-        style={{ '--agent-note-x': x, '--agent-note-below': at === undefined && y !== HOME.y ? `max(${y * 100}%, ${ROOM_FOR_LINE}px)` : `${y * 100}%` } as CSSProperties}
+        style={{ '--agent-note-x': x, '--agent-note-below': below } as CSSProperties}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onLostPointerCapture={letGo}
         // The second press can also be the start of a move.
-        onDoubleClick={({ target }) => { if (target instanceof Element && target.matches('.agent-note-grip') && !hasMoved.current) place.put(HOME) }}
+        onDoubleClick={({ target }) => { if (target instanceof Element && target.matches('.agent-note-grip') && !hasMoved.current) place.put(place.home) }}
         // The user may be in the middle of a sentence, and goes on with it.
         onMouseDown={(event) => { if (isHandle(event.target)) event.preventDefault() }}
+        onClickCapture={onClickCapture}
       >
         {children}
       </div>
@@ -142,14 +159,15 @@ export function Movable({ box, findUnderneath, children }: { box: RefObject<HTML
 }
 
 /** Shows that the box can be moved, and moves it for those who do not drag. */
-export function Grip({ box, t }: { box: RefObject<HTMLElement | null>; t: ChatTranslate }) {
+export function Grip({ box, place, findUnderneath, t }: Where & { t: ChatTranslate }) {
   const onKeyDown = (event: KeyboardEvent): void => {
     const direction = DIRECTIONS[event.key]
     const [inside, room] = [box.current, box.current?.parentElement]
     if (direction === undefined || !inside || !room) return
     event.preventDefault()
     const [now, whole] = [inside.getBoundingClientRect(), room.getBoundingClientRect()]
-    place.put(restOf(placeAt(now.left - whole.left + direction[0], whole.bottom - now.bottom + direction[1], whole, now, place.getSnapshot()), whole.height))
+    const at = placeAt(now.left - whole.left + direction[0], whole.bottom - now.bottom + direction[1], whole, now, place.getSnapshot())
+    place.put(findUnderneath === undefined ? at : restOf(at, whole.height))
   }
   return <button type="button" className="agent-note-grip" title={t('box.move')} aria-label={t('box.move')} onKeyDown={onKeyDown} />
 }

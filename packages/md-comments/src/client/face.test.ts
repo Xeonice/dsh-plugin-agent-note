@@ -1,0 +1,68 @@
+/** What other plugins get to do with the comments on a file. */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { speak } from '../../test-setup/speak.ts'
+import type { FileChange, FileComments } from '../both/contract.ts'
+import type { Thread } from '../shared-with-plugins/both/threads.ts'
+import { CommentedFiles } from './beside-file/commented.ts'
+import { faceOf } from './face.ts'
+import { SendError } from './sending/conversation.ts'
+
+const ADDRESS = 'dsh-resource://file/session/s//w/docs/plan.md'
+const comment = (id: string, more: Partial<Thread> = {}): Thread => ({ id, messages: [{ by: 'user', at: 1, text: id }], ...more })
+
+function page(...threads: Thread[]) {
+  const host = { threads, isNewer: false, isDown: false }
+  const answer = (): FileComments => ({ threads: host.threads, record: '/w/docs/.plan.md.comments', ...host.isNewer ? { isNewer: true } : {} })
+  const files = new CommentedFiles({
+    api: {
+      read: async () => answer(),
+      change: async (_, change: FileChange) => {
+        if (host.isDown) throw new Error('offline')
+        if (change.kind === 'sent') host.threads = host.threads.map(thread => ({ ...thread, sent: { session: change.session, messages: thread.messages.length } }))
+        return answer()
+      },
+    },
+    sourceOf: () => ({ getSnapshot: () => ({ status: 'loading', value: undefined }), subscribe: () => () => {} }),
+    isWriting: () => false,
+    retryMs: 0,
+  })
+  const face = faceOf(files, cause => cause instanceof SendError ? `words for ${cause.reason}` : 'other words', speak.zh)
+  return { host, face, file: files.at(ADDRESS), unsent: face.of(ADDRESS) }
+}
+
+test('others see how many comments there are to send, and whether the column is open', async () => {
+  const { host, face, file, unsent } = page(comment('a'), comment('b'), comment('c', { resolved: true }))
+  assert.equal(face.of(ADDRESS), unsent)
+  assert.equal(unsent.getSnapshot(), undefined, 'nothing is known yet')
+  let heard = 0
+  const stop = unsent.subscribe(() => { heard += 1 })
+  await file.refresh()
+  assert.deepEqual(unsent.getSnapshot(), { count: 2, isShown: false })
+  file.open()
+  assert.deepEqual(unsent.getSnapshot(), { count: 2, isShown: true })
+  assert.ok(heard > 0)
+  stop()
+  // Any other object is news to React, which would draw forever.
+  const before = unsent.getSnapshot()
+  file.draft({})
+  assert.equal(unsent.getSnapshot(), before)
+  host.isNewer = true
+  await file.refresh()
+  assert.deepEqual(unsent.getSnapshot(), { count: 0, isShown: true }, 'they can only be read')
+  host.threads = []
+  await file.refresh()
+  assert.equal(unsent.getSnapshot(), undefined)
+})
+
+test('others can send them, and get to know what failed as the user is to hear it', async () => {
+  const { host, face, unsent } = page(comment('a'))
+  const { text, onSent } = await face.pack(ADDRESS, 'look')
+  assert.match(text, /^@\/w\/docs\/plan\.md\n\n> 批注 a [^]*\n\nlook\n\n（共 1 条/)
+  host.isDown = true
+  await assert.rejects(onSent('s'), { message: 'words for unnoted' })
+  assert.deepEqual(unsent.getSnapshot(), { count: 1, isShown: false })
+  host.isDown = false
+  await assert.rejects(face.pack(ADDRESS, ''), { message: 'words for nothing' })
+  assert.deepEqual(unsent.getSnapshot(), { count: 0, isShown: false }, 'it is put down now')
+})

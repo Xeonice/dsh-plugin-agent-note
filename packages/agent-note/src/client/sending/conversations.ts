@@ -55,6 +55,8 @@ function refusal(error: { readonly code: string; readonly message: string; reado
   return new TalkError((error.details as { reason?: string }).reason === 'MODEL_DOES_NOT_SUPPORT_IMAGES' ? 'blind' : 'pictures')
 }
 
+const isBlind = (cause: Error): boolean => cause instanceof TalkError && cause.reason === 'blind'
+
 /** The user's conversations with something in them, those of the workspace first, and the latest first. */
 export function conversationsOf(sessions: SessionListState, workspaces: WorkspaceSnapshot, root?: string): Conversation[] {
   const near = new Set<string>(workspaces.items.find(({ path }) => path === root)?.sessionIds)
@@ -220,6 +222,8 @@ export interface Picture {
   readonly mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
   /** Base64. */
   readonly data: string
+  /** The text says where it is as well, so a model that takes no pictures gets the message without it. */
+  readonly isNamed?: true
 }
 
 /** What goes to a conversation. */
@@ -280,6 +284,13 @@ export class Talk {
     this.followed.put(id, left?.length === 0 ? undefined : left)
   }
 
+  /** The user is done with a conversation. What they say about the same next starts another one. */
+  leave(id: string, session: string): void {
+    this.unfollow(id, session)
+    const target = this.chosen.of(id)?.target
+    if (target !== undefined && 'session' in target && target.session === session) this.chosen.put(id, undefined)
+  }
+
   /** Whether something about it was sent, and the user still waits for it to get there or for what comes of it. */
   isAbout(id: string): boolean {
     return this.sends.of(id) !== undefined || this.followed.of(id) !== undefined
@@ -331,11 +342,17 @@ export class Talk {
         const { openState, running } = face.getSnapshot()
         if (openState !== 'open') throw new TalkError('closed')
         // In the queue it would wait until the agent is done, and could be edited without whoever has sent it knowing.
-        const answer = await face.prompt([
-          ...pictures.map(({ name, mediaType, data }) => ({ type: 'image' as const, name, mediaType, data })),
-          { type: 'text', text },
-        ], running ? 'steer' : 'queue', undefined, request)
-        if (!answer.ok) throw refusal(answer.error)
+        const say = async (pictures: readonly Picture[]): Promise<Error | undefined> => {
+          const answer = await face.prompt([
+            ...pictures.map(({ name, mediaType, data }) => ({ type: 'image' as const, name, mediaType, data })),
+            { type: 'text', text },
+          ], running ? 'steer' : 'queue', undefined, request)
+          return answer.ok ? undefined : refusal(answer.error)
+        }
+        let failure = await say(pictures)
+        // The user could only take them out together with what the message is about.
+        if (failure !== undefined && isBlind(failure) && pictures.every(({ isNamed }) => isNamed === true)) failure = await say([])
+        if (failure !== undefined) throw failure
         if (!('session' in target)) await face.rename(name).catch(() => {})
       })
     } catch (cause: unknown) {

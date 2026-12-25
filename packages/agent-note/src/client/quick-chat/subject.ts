@@ -41,6 +41,8 @@ export interface Enclosure {
   readonly id: string
   readonly icon: ReactNode
   readonly label: string
+  /** Comes behind the label and tells it from others that have the same. A long label is cut, and this is not. */
+  readonly spot?: string
   /** All of it, where the label is only the beginning. */
   readonly title?: string
   /** What the button says that takes it out, if that is not just taking it out. */

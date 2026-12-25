@@ -29,6 +29,8 @@ const aboutIt = (last: string | undefined, askers: readonly string[]): readonly 
 export interface Now {
   /** All of the conversation shows. */
   readonly isOpen: boolean
+  /** All of it can show here. */
+  readonly canOpen: boolean
   /** What the agent is doing, or has answered, shows. */
   readonly isFollowed: boolean
   readonly isSending: boolean
@@ -42,9 +44,13 @@ export interface Now {
   /** Whoever the box is over does not know yet that this conversation is about it. */
   readonly news: string | undefined
   readonly placeholder: ChatKey | undefined
+  /** The agent has come to rest, and the user has seen what came of it. */
+  readonly isSeen: boolean
+  /** And they have not begun to say more. What they say after they have put the box away is something else then. */
+  readonly isDone: boolean
 }
 
-export function boxNow({ goal: { isReady, session, isRunning }, subject: { last, askers, enclosures, onSession }, followed, state, isSent, waiting, sessions, isWanted, text, pictures }: {
+export function boxNow({ goal: { isReady, session, isRunning }, subject: { last, askers, enclosures, onSession }, followed, state, isSent, waiting, sessions, isWanted, isShownByDsh, canBeWithout, text, pictures }: {
   readonly goal: Goal
   readonly subject: Pick<Subject, 'last' | 'askers' | 'enclosures' | 'onSession'>
   readonly followed: readonly string[] | undefined
@@ -55,20 +61,26 @@ export function boxNow({ goal: { isReady, session, isRunning }, subject: { last,
   readonly sessions: Sessions
   /** The user wants to see all of the conversation. */
   readonly isWanted: boolean
+  /** dsh shows it at the same time. */
+  readonly isShownByDsh: boolean
+  /** Whether it can be shown without dsh's message field, which there is only one of for a conversation. */
+  readonly canBeWithout: boolean
   readonly text: string
   /** How many there are. */
   readonly pictures: number
 }): Now {
-  const isOpen = isWanted && session !== undefined
-  const isFollowed = session !== undefined && followed?.includes(session) === true
+  const canOpen = session !== undefined && (!isShownByDsh || canBeWithout)
+  const isOpen = isWanted && canOpen
+  const isFollowed = session !== undefined && (followed?.includes(session) === true || isWanted && !canOpen)
   /** What it is at work on is shown here. Another conversation the user has chosen may be busy with something else. */
   const isBusy = isRunning && (isFollowed || isOpen)
   const isSending = state?.isGoing === true
   const isSaid = text.trim() !== '' || pictures > 0
   const isEnough = enclosures.some(enclosure => enclosure.isEnough)
   const canSend = isReady && !isSending && (isSaid || isEnough)
+  const isSeen = (isOpen || session !== undefined && isShownByDsh) && !isRunning && !isSending && waiting === undefined
   return {
-    isOpen, isFollowed, isSending, canSend,
+    isOpen, canOpen, isFollowed, isSending, canSend,
     // What goes along by itself is no reason to leave out how to stop the agent. What the user adds is.
     canStop: isBusy && !isSending && !isSaid,
     // Before the user has something to say, it is no matter to whom.
@@ -77,5 +89,7 @@ export function boxNow({ goal: { isReady, session, isRunning }, subject: { last,
     isAtWork: isRunning && !isSending && session !== undefined && aboutIt(last, askers).includes(session),
     news: onSession !== undefined && !isSending && session !== undefined && session !== last && isSent ? session : undefined,
     placeholder: waiting !== undefined ? 'box.answerFirst' : isEnough ? 'box.optional' : isBusy ? 'box.more' : session !== undefined ? 'box.goOn' : undefined,
+    isSeen,
+    isDone: isSeen && !isSaid,
   }
 }

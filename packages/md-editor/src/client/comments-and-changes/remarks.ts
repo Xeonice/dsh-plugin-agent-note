@@ -22,6 +22,8 @@ export interface SelectionAction {
   readonly icon: ReactNode
   /** As Tiptap writes it, such as `Mod-Alt-m`. */
   readonly shortcut?: string
+  /** Lower ones come first, and without it this is 0. Those with the same are in the order they were offered in. */
+  readonly order?: number
   readonly run: (passage: Anchor) => void
 }
 
@@ -59,7 +61,7 @@ export class Remarks {
 
   /** Offer something more, until the returned function is called. */
   offer(...actions: readonly SelectionAction[]): () => void {
-    this.#actions = [...this.#actions, ...actions]
+    this.#actions = [...this.#actions, ...actions].toSorted((one, other) => (one.order ?? 0) - (other.order ?? 0))
     this.#tell()
     return () => {
       this.#actions = this.#actions.filter(action => !actions.includes(action))

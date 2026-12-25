@@ -1,4 +1,4 @@
-/** Sending the comments on a file to the conversation beside it: what gets there, that it gets there once, and what the user hears when it does not. */
+/** Sending the comments on a file, to the conversation beside it or by somebody else: what gets there, that it gets there once, and what the user hears when it does not. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
@@ -33,13 +33,21 @@ async function file(...threads: Thread[]) {
     retryMs: 0,
   })
   const commented = files.at(sessionFileAddress('s', 'plan.md'))
+  // As the column does that shows them.
+  const leave = commented.follow()
   await commented.refresh()
   const send = async (to: Pick<Conversations, 'send'>, session = 's', prepare = async () => {}): Promise<unknown> => {
-    await commented.send(to, session, { path: '/w/plan.md', prepare, t: speak.zh })
+    commented.onPage = { path: '/w/plan.md', prepare }
+    await commented.send(to, session, speak.zh)
     const { sending } = commented.getSnapshot()
     return sending?.isGoing === false ? sending.cause : sending
   }
-  return { host, commented, send }
+  /** Somebody else sends them, with something of their own. */
+  const pack = (rest = '', prepare = async () => {}) => {
+    commented.onPage = { path: '/w/plan.md', prepare }
+    return commented.pack(rest, speak.zh)
+  }
+  return { host, commented, leave, send, pack }
 }
 
 test('what the user has said goes out in one message, and is put down as sent', async () => {
@@ -155,4 +163,102 @@ test('why a message did not go out is forgotten with what it said', async () => 
   host.threads = []
   await commented.refresh()
   assert.equal(commented.getSnapshot().sending, undefined)
+})
+
+test('they are left to whoever takes them over, until the last of those is done', async () => {
+  const { commented } = await file(comment('a'))
+  const isTaken = (): boolean => commented.getSnapshot().isTaken
+  assert.equal(isTaken(), false)
+  const [one, two] = [commented.takeOver(), commented.takeOver()]
+  assert.equal(isTaken(), true)
+  one()
+  one()
+  assert.equal(isTaken(), true, 'the other one still has them')
+  two()
+  assert.equal(isTaken(), false)
+})
+
+test('somebody else gets the same message, and what they have to say goes with it', async () => {
+  const { conversations, got } = dsh({ s: {} })
+  const { host, commented, send, pack } = await file(comment('a'), comment('b'))
+  const { text, onSent } = await pack()
+  const { text: more } = await pack(' look at this\n')
+  assert.deepEqual(host.changes, [], 'nobody has got it yet')
+  await onSent('other')
+  assert.deepEqual(host.changes, [{ kind: 'sent', session: 'other', threads: [{ id: 'a', index: 0, at: 1 }, { id: 'b', index: 0, at: 1 }] }])
+  assert.deepEqual(commented.getSnapshot().now?.threads.map(({ sent }) => sent?.session), ['other', 'other'])
+  host.threads = [comment('a'), comment('b')]
+  await commented.refresh()
+  await send(conversations)
+  assert.equal(got[0], `queue s: ${text}`)
+  assert.equal(more, text.replace('\n\n（共', '\n\nlook at this\n\n（共'))
+})
+
+test('nothing is packed when the file could not be saved', async () => {
+  const { pack } = await file(comment('a'))
+  await assert.rejects(pack('', async () => { throw new Error('conflict') }), reasonOf('unsaved'))
+})
+
+test('a comment that is made while a message is on its way goes with the next one', async () => {
+  const { host, commented, pack } = await file(comment('a'))
+  const { onSent } = await pack()
+  host.threads = [...host.threads, comment('b')]
+  await commented.refresh()
+  await onSent('s')
+  assert.deepEqual(host.threads.map(({ sent }) => sent?.session), ['s', undefined])
+  const { text } = await pack()
+  assert.match(text, /批注 b [^]*共 1 条/)
+  assert.doesNotMatch(text, /批注 a/)
+})
+
+test('what is being sent from beside the text is waited for, and not packed as well', async () => {
+  const { conversations, got } = dsh({ s: {} })
+  const { host, send, pack } = await file(comment('a'))
+  const sent = send(conversations)
+  const packed = pack('and this')
+  await sent
+  assert.equal(got.length, 1)
+  assert.equal((await packed).text, '@/w/plan.md\n\nand this')
+  await (await packed).onSent('other')
+  assert.equal(host.threads[0]!.sent?.session, 's')
+  await assert.rejects(pack(' '), reasonOf('nothing'))
+})
+
+test('when somebody else could not put down what was sent, that is done before the next message, wherever it is sent from', async () => {
+  const { conversations, got } = dsh({ s: {} })
+  const { host, commented, send, pack } = await file(comment('a'))
+  const { onSent } = await pack()
+  host.failing = 2
+  await onSent('other')
+  assert.equal(host.threads[0]!.sent?.session, 'other', 'a later try has done it')
+  host.threads = [comment('a')]
+  await commented.refresh()
+  const again = await pack()
+  host.failing = 3
+  await assert.rejects(again.onSent('other'), reasonOf('unnoted'))
+  const { sending } = commented.getSnapshot()
+  assert.ok(sending?.isGoing === false && reasonOf('unnoted')(sending.cause), 'it is said beside the text as well')
+  assert.equal(await send(conversations), undefined)
+  assert.deepEqual([got, host.threads[0]!.sent?.session], [[], 'other'])
+})
+
+test('of two messages that could not be put down, neither is forgotten', async () => {
+  const { host, commented, pack } = await file(comment('a'))
+  const one = await pack()
+  host.threads = [...host.threads, { ...comment('b'), messages: [{ by: 'user', at: 2, text: 'b' }] }]
+  await commented.refresh()
+  const two = await pack()
+  host.failing = 6
+  await assert.rejects(one.onSent('x'))
+  await assert.rejects(two.onSent('y'))
+  await assert.rejects(pack(), reasonOf('nothing'))
+  assert.deepEqual(host.threads.map(({ sent }) => sent !== undefined), [true, true])
+})
+
+test('without the text on the page, what others did to them since is asked for first', async () => {
+  const { host, leave, pack } = await file(comment('a'), comment('b'))
+  leave()
+  host.threads = [{ ...comment('a'), resolved: true }, comment('b')]
+  const { text } = await pack()
+  assert.match(text, /^@\/w\/plan\.md\n\n> 批注 b [^]*共 1 条/)
 })

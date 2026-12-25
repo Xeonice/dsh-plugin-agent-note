@@ -16,11 +16,11 @@ import { putDown } from '../note-to-agent/put-down.ts'
 import { subjectOf, type NoteToSend } from '../note-to-agent/subject.ts'
 import type { ChatBoxProps } from '../quick-chat/ChatBox.tsx'
 import { clearOf } from '../quick-chat/clear-of.ts'
-import { place } from '../quick-chat/place.ts'
 import type { Talk } from '../sending/conversations.ts'
 import { WordedError, openFailure } from '../sending/failure.ts'
 import { NoteMargin } from './margin.ts'
 import { SidePane, type Side } from './SidePane.tsx'
+import { place } from './talking.tsx'
 import { textUnder } from './text-under.ts'
 
 /** How long the text has to rest before the comments are told where they are now. */

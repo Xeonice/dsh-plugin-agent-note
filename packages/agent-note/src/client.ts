@@ -1,4 +1,4 @@
-/** Browser half: the notes page, and the note tab in the right sidebar. */
+/** Browser half: the notes page, the note tab in the right sidebar, and the box over the whole window. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -16,6 +16,7 @@ import { en, zh, type NoteKey } from './client/locales.ts'
 import { NotesPage, type NotesPageInjected } from './client/notes-page/NotesPage.tsx'
 import { NoteTab, NoteTabTitle, type NoteTabInjected, type NoteTabTitleInjected } from './client/sidebar-tab/NoteTab.tsx'
 import { registerTalk } from './client/talk-slots.ts'
+import { registerWindowBox } from './client/window-box/register.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -49,6 +50,7 @@ export function apply(ctx: Context): void {
     openNote: () => openPage,
     library,
   })
+  registerWindowBox(ctx, talk)
 
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: ID,

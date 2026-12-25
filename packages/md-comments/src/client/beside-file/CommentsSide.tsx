@@ -1,13 +1,13 @@
 /** What there is to say about the text of a file: marks in it, the column beside it or below, and what else the user has to know. */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button, IconCloseOutlineRegular, IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { reasonText, type Anchor } from 'dsh-plugin-md-editor/client'
 import type { FileChange } from '../../both/contract.ts'
-import { isUnsent, isWaiting } from '../../shared-with-plugins/both/threads.ts'
+import { isWaiting } from '../../shared-with-plugins/both/threads.ts'
 import { dropRestOfClicks } from './clicks.ts'
 import { CommentList, DRAFT } from '../../shared-with-plugins/client/CommentList.tsx'
-import { takesComments, type CommentedFiles } from './commented.ts'
+import { takesComments, unsentIn, type CommentedFiles } from './commented.ts'
 import type { Conversations } from '../sending/conversation.ts'
 import { sendFailure } from '../sending/failure.ts'
 import type { Fields } from '../../shared-with-plugins/client/fields.ts'
@@ -37,7 +37,7 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
   const written = useSyncExternalStore(document.subscribe, document.getSnapshot)
   const { phase, text } = written
   const shown = useSyncExternalStore(remarks.subscribe, remarks.getSnapshot)
-  const { now, failure, isOpen, draft, sending } = state
+  const { now, failure, isOpen, draft, sending, isTaken } = state
   const threads = now?.threads
   const ignored = useIgnored(threads, conversations.sessions)
   const [toast, setToast] = useState<{ readonly text: string; readonly id: number }>()
@@ -50,9 +50,13 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
 
   const isReadOnly = now?.isNewer === true
   /** What is offered in the text does what the view would do now. */
-  const live = useRef({ begin: (_passage: Anchor): void => {}, t })
+  const live = useRef({ begin: (_passage: Anchor): void => {}, leave: (): void => {}, t })
   live.current = {
     begin: (passage) => { if (!file.begin({ passage })) say(t('comment.unfinished')) },
+    leave: () => {
+      const moved = remarks.outdated()
+      tellFile(() => moved)
+    },
     t,
   }
   const canComment = now !== undefined && !isReadOnly
@@ -88,10 +92,16 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
   }, [isOpen, remarks])
 
   /** Tell the comments where they are, now that the text around them has changed. The user does not wait for this, and the next change tries again. */
-  const settle = async (): Promise<void> => {
-    const places = placesNow(remarks.outdated(), threads ?? [])
+  const settle = async (moved = remarks.outdated()): Promise<void> => {
+    const places = placesNow(moved, threads ?? [])
     if (places !== undefined) await file.change(places).catch(() => {})
   }
+  const tellFile = (moved = () => remarks.outdated()): void => {
+    file.onPage = { path, prepare: async () => { await document.flush(); await settle(moved()) } }
+  }
+  useEffect(() => { tellFile() })
+  // The comments can still be sent when the text is gone from the page, but this is the last look at where they are in it.
+  useLayoutEffect(() => () => { live.current.leave() }, [])
   const isCurrent = isAsOnDisk(written) && canComment
   useEffect(() => {
     if (!isCurrent) return
@@ -110,13 +120,10 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
       return false
     }
   }
-  const send = (): void => {
-    void file.send(conversations, sessionId, { path, t, prepare: async () => { await document.flush(); await settle() } })
-  }
 
   if (phase !== 'ready' || !takesComments(state)) return null
   const count = openIn(threads ?? [])
-  const unsent = isReadOnly ? 0 : threads?.filter(isUnsent).length ?? 0
+  const unsent = unsentIn(now).length
   const left = threads === undefined || isReadOnly ? undefined : leftIn(threads, ignored, t)
   return (
     <>
@@ -161,7 +168,7 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
               <button type="button" className="md-comments-action" onClick={() => { void change({ kind: 'again', ids: ignored }) }}>{t('send.again')}</button>
             </footer>
           )}
-          {unsent > 0 && <SendBar count={unsent} sending={sending} conversations={conversations} session={sessionId} onSend={send} t={t} />}
+          {unsent > 0 && !isTaken && <SendBar count={unsent} sending={sending} conversations={conversations} session={sessionId} onSend={() => { void file.send(conversations, sessionId, t) }} t={t} />}
           {left !== undefined && <footer className="md-comments-foot"><span>{left}</span></footer>}
         </aside>
       )}

@@ -168,6 +168,15 @@ test('what cannot be sent says why', async () => {
   assert.deepEqual(done, [])
 })
 
+test('a model that takes no pictures gets a message without those that its text names, and no other', async () => {
+  const named = { ...PNG, isNamed: true } as const
+  const { talk, done } = dsh([{ id: 'blind', blind: true }, { id: 'sees' }])
+  await talk.send({ session: 'blind' }, { text: 'one', name: '', pictures: [named] })
+  await talk.send({ session: 'sees' }, { text: 'two', name: '', pictures: [named] })
+  await assert.rejects(talk.send({ session: 'blind' }, { text: 'three', name: '', pictures: [named, PNG] }), reasonOf('blind'))
+  assert.deepEqual(done, ['queue blind: one', 'queue sees: [chart.png] two'])
+})
+
 test('an agent at work can be stopped', async () => {
   const { talk, done, held } = dsh([{ id: 'busy', running: true }, { id: 'stuck', refuses: { code: 'x', message: 'not now' } }])
   await talk.stop('busy')
@@ -298,6 +307,21 @@ test('several conversations can be at work for a note, and each is put away by i
   talk.unfollow('/a.md', 'x')
   talk.unfollow('/a.md', 'x')
   assert.equal(talk.isAbout('/a.md'), false)
+})
+
+test('once the user is done with a conversation, the next message starts another one, unless they have chosen where it goes', () => {
+  const { talk } = dsh([])
+  const sent = (session: string): void => {
+    talk.chosen.sentTo('/a.md', undefined, session)
+    talk.follow('/a.md', session)
+  }
+  sent('x')
+  talk.leave('/a.md', 'x')
+  assert.deepEqual([talk.isAbout('/a.md'), talk.chosen.targetOf('/a.md', undefined)], [false, undefined])
+  sent('x')
+  sent('y')
+  talk.leave('/a.md', 'x')
+  assert.deepEqual([talk.followed.of('/a.md'), talk.chosen.targetOf('/a.md', undefined)], [['y'], { session: 'y' }])
 })
 
 test('a note is told about a conversation that was sent something, and not about one that is only chosen', () => {

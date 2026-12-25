@@ -21,8 +21,8 @@ const IN_PROGRAMS = 'ptc'
 /** and models that come through this do not get what runs programs. */
 const WITHOUT_PROGRAMS = 'antigravity'
 
-/** Why comments were not sent, in a way the user can do something about. Of `unnoted` they were, and nobody has put that down. */
-export type SendReason = 'missing' | 'archived' | 'closed' | 'unsaved' | 'unnoted'
+/** Why comments were not sent, in a way the user can do something about. Of `unnoted` they were, and nobody has put that down. Of `nothing` there are none left. */
+export type SendReason = 'missing' | 'archived' | 'closed' | 'unsaved' | 'unnoted' | 'nothing'
 
 export class SendError extends Error {
   readonly reason: SendReason
@@ -115,7 +115,7 @@ export class Conversations {
 }
 
 /** Wait until something is so. */
-function until<T>(source: Source<T>, isSo: (value: T) => boolean): Promise<void> {
+export function until<T>(source: Source<T>, isSo: (value: T) => boolean): Promise<void> {
   return new Promise((resolve) => {
     let stop: (() => void) | undefined
     const look = (): void => {

@@ -22,6 +22,8 @@ agent 改完逐条答复：**已改**、**没改**（附原因）、**要你定*
 
 批注只有你能关掉：看完点“解决”。
 
+别的插件也可以替你发：把还没发的批注和你另外写的话、别的文件合成一条。它接手的时候，栏底下的“发送”先收起来，它放手就回来。这样发出去的消息，会话里照常显示你写的话，批注是下面的一个标签。
+
 agent 改了文件的哪些地方，这里不会标出来，也不能在这里退回；它在答复里会说改了什么，想逐处看，请用 git 或会话里的改动记录。
 
 ## 存在哪
@@ -111,8 +113,9 @@ dsh plugin --profile web add "$PWD/packages/md-comments"
 | `host/files.ts`、`host/route.ts` | 哪些文件能批注，页面用的接口 |
 | `both/` | 页面用的接口叫什么、传什么 |
 | `client/beside-file/` | 气泡按钮、批注栏、“这是不是原来那个文件”；把批注现在的位置报给 dsh 那一半（`report-places.ts`） |
-| `client/sending/` | 发到旁边的会话，写成一条什么样的消息 |
+| `client/sending/` | 发到旁边的会话；写成一条什么样的消息，再从消息里认出来 |
 | `client/in-conversations/` | 会话里的标签和工具记录 |
+| `client/face.ts` | 别的插件用的 `ctx.mdComments`：有几条没发，接手发送，写成一条消息。用 `ctx.inject(['mdComments'], …)` 等它；能做什么写在 `shared-with-plugins/client/file-comments.ts` |
 | `shared-with-plugins/` | 笔记插件也用、打包时各带一份的：一条批注是什么、轮到谁（`both/`），能怎么改，批注文件里写着什么，包括 git 冲突和坏掉的（`host/`），批注列表、卡片和消息里的写法（`client/`） |
 
 ## 许可

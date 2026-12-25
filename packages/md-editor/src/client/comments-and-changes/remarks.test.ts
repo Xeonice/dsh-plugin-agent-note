@@ -364,6 +364,17 @@ test('with nothing selected the key is left to others', () => {
   assert.equal(x!({ doc: editor.state.doc, selection: TextSelection.create(editor.state.doc, 1) }), false)
 })
 
+test('what is offered for selected text is in the order it is meant to be in, whoever is there first', () => {
+  const remarks = new Remarks()
+  const action = (id: string, order?: number) => ({ id, label: () => id, icon: null, run: () => {}, ...order === undefined ? {} : { order } })
+  const takeBack = remarks.offer(action('last', 1))
+  remarks.offer(action('first'), action('second'))
+  remarks.offer(action('third'))
+  assert.deepEqual(remarks.offered().map(({ id }) => id), ['first', 'second', 'third', 'last'])
+  takeBack()
+  assert.deepEqual(remarks.offered().map(({ id }) => id), ['first', 'second', 'third'])
+})
+
 test('who has stopped listening hears nothing', () => {
   const { remarks } = commented(NOTE, '一周')
   let count = 0

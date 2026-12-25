@@ -1,0 +1,41 @@
+/* Looks of the box over the whole window, and of all that leads to it. What the box itself looks like is in chat.css. */
+
+/* Over a right sidebar that takes all of the window, and over tabs that float. Below menus and dialogs. */
+.agent-note-window { --agent-note-side: 16px; --agent-note-width: 420px; --agent-note-height: 360px; --agent-note-chip: 260px; --agent-note-grip: 0.6; --agent-note-writing: 96px; --agent-note-more: agent-note-more; position: fixed; z-index: 65; inset: 0; pointer-events: none; }
+
+/* While the user selects something under it. */
+[data-agent-note-selecting] .agent-note-window * { pointer-events: none !important; }
+
+/* In the place of the box, until that is open. It is where the box will be. */
+.agent-note-round { position: relative; display: grid; flex: none; place-items: center; box-sizing: border-box; width: 44px; height: 44px; margin-left: calc((100% - 44px) * var(--agent-note-x)); padding: 0; border: 0; border-radius: 50%; corner-shape: round; background: var(--dsw-specific-input-major); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); cursor: pointer; pointer-events: auto; touch-action: none; }
+[data-ds-dark-theme] .agent-note-round { box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18); }
+.agent-note-round:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+@media (hover: hover) { .agent-note-round:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, var(--dsw-specific-input-major)); } }
+/* How many things are in it. */
+.agent-note-round > b { position: absolute; top: 0; right: 0; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; corner-shape: round; background: var(--dsw-alias-state-business-primary); color: #fff; font: 600 10px/16px var(--dsw-font-family); text-align: center; }
+/* What goes on in its conversation: a ring turns while the agent is at work, and there is a dot when the user has something to come back to. */
+.agent-note-round[data-standing]::after { position: absolute; border-radius: 50%; corner-shape: round; content: ''; }
+.agent-note-round[data-standing='running']::after { inset: 0; border: 2px solid transparent; border-top-color: var(--dsw-alias-state-business-primary); animation: agent-note-turn-round 0.8s linear infinite; }
+.agent-note-round:is([data-standing='unseen'], [data-standing='asking'])::after { right: 1px; bottom: 1px; width: 10px; height: 10px; border: 2px solid var(--dsw-specific-input-major); background: var(--dsw-alias-state-business-primary); }
+@media (prefers-reduced-motion: reduce) { .agent-note-round[data-standing='running']::after { animation-duration: 3s; } }
+
+/* Beside selected text, and over the box where there is no room for it elsewhere. */
+.agent-note-ask { position: fixed; z-index: 7; display: flex; box-sizing: border-box; padding: 0; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 16px; corner-shape: round; box-shadow: var(--dsw-elevation-prominent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); pointer-events: auto; }
+.agent-note-ask > button { display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 31px; padding: 0 12px; border: 0; border-radius: 16px; corner-shape: round; background: none; color: var(--dsw-alias-label-primary); font: 13px/20px var(--dsw-font-family); white-space: nowrap; cursor: pointer; }
+@media (hover: hover) { .agent-note-ask > button:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+/* In dsh's own bar for conversations, as its button there. */
+.agent-note-ask-too { padding: 5px 10px; border: 0; border-left: 0.5px solid var(--dsw-alias-border-l2); border-radius: 0; background: transparent; color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13); white-space: nowrap; cursor: pointer; }
+.agent-note-ask-too:focus-visible { background: var(--dsw-alias-button-floating-hover); }
+@media (hover: hover) { .agent-note-ask-too:hover { background: var(--dsw-alias-button-floating-hover); } }
+/* Tells whether the file it is in is on the screen. Nobody sees it. */
+.agent-note-in-sight { position: absolute; width: 1px; height: 1px; pointer-events: none; }
+
+/* A picture as its own icon, also in a menu, where nothing else says how large it is. */
+.agent-note-picture { flex: none; width: 16px; height: 16px; border-radius: 3px; object-fit: cover; }
+/* An icon that keeps its own colour among what goes with the message. */
+.agent-note-file-icon { display: inline-flex; flex: none; }
+
+/* In a message that was sent. dsh lets a quote take part of the width, but this may be what the width comes from. */
+.agent-note-piece [data-quote-preview] { max-width: min(100%, 300px); }
+/* dsh has the words behind the place, and shows them as well when the user points at that. */
+.agent-note-piece [data-quote-preview-text] > :last-child { display: none; }

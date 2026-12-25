@@ -6,6 +6,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import { Conversation, HeldConversation, type ConversationInjected, type HeldInjected } from './quick-chat/Conversation.tsx'
+import { FieldFrame } from './quick-chat/FieldFrame.tsx'
+import { canBeWithout } from './quick-chat/dsh-field.ts'
 import type { NoteApi } from './api.ts'
 import type { Library } from './library.ts'
 import { NOTE_TOOLS } from './in-conversations/note-call.ts'
@@ -70,6 +72,10 @@ export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptio
       locale: NS,
       inject: (): ConversationInjected => ({ reasonOf: code => reasons[code]?.(), hooks: { reading } }),
     }, Conversation))
+  })
+  ctx.slots.inject('conversation.hero.frame', function* () {
+    yield ctx.slots.register({ name: 'conversation.hero.frame', id: 'agent-note.box' }, FieldFrame)
+    yield canBeWithout.begin()
   })
 
   ctx.inject(['uiConversation', 'sessions'], (ctx) => {

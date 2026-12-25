@@ -1,0 +1,27 @@
+/** What dsh's right sidebar shows right now, as a whole. */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { fileAt, type Files } from './files.ts'
+import type { InFront } from './piece.ts'
+import { isFloating, tabWith } from './tabs.ts'
+
+/** The parts of dsh that show files and know them. A context with `sidebarRight`, `resources` and `sessions` is one. */
+export interface Sidebar extends Files {
+  readonly sidebarRight: Pick<Context['sidebarRight'], 'active' | 'isExpanded' | 'mounted' | 'openResource'>
+}
+
+/** Undefined when that is something else than a file or a website, or the sidebar is closed. */
+export function inFront(dsh: Sidebar): InFront | undefined {
+  const [tab, session] = [dsh.sidebarRight.active(), dsh.sidebarRight.mounted.getSnapshot()]
+  const shown = tab && session && tabWith(tab.id, session)
+  if (tab === undefined || !shown || !(dsh.sidebarRight.isExpanded() || isFloating(shown))) return undefined
+  return tab.kind === 'browser' ? siteIn(shown) : fileAt(tab.contentId, dsh)
+}
+
+/** By what the address bar says, as the tab itself is only called after what was opened in it first. */
+function siteIn(tab: HTMLElement): InFront | undefined {
+  const bar = tab.querySelector<HTMLInputElement>('form input')
+  // Then it says beside it that this is not where the user is any more.
+  const isOld = bar?.nextElementSibling instanceof HTMLSpanElement
+  return bar === null || isOld || !/^https?:\/\/\S+$/.test(bar.value) ? undefined : { kind: 'site', url: bar.value }
+}

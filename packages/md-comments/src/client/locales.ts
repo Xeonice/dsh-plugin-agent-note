@@ -35,6 +35,7 @@ export const zh = {
   'send.error.closed': '这个会话现在打不开，请稍后再试。',
   'send.error.unsaved': '文件没有存上，所以没有发送：{error}',
   'send.error.unnoted': '消息已经发出去了，只是没能记下发过哪些批注，它们还会显示成没发送。再点一次发送会补记，不会重复发。',
+  'send.error.nothing': '没有要发的批注了，所以没有发送。',
   // Tells an agent what to do with the comments. The page knows its messages by this, old ones too: it stays as it is.
   'send.closing': '（共 {count} 条批注。请逐条处理，每条都用 md_comment 按编号答复：改好了用 changed，不改用 declined 并说明理由，需要我来定用 question。）',
 
@@ -99,6 +100,7 @@ export const en: Record<CommentsKey, string> = {
   'send.error.closed': 'This conversation cannot be opened right now. Try again later.',
   'send.error.unsaved': 'Nothing was sent, as the file could not be saved: {error}',
   'send.error.unnoted': 'The message was sent. Which comments went with it could not be recorded, so they still show as not sent. Send again to record it; the agent does not get them twice.',
+  'send.error.nothing': 'Nothing was sent, as there are no comments left to send.',
   'send.closing': '(Comments: {count}. Work through them one by one, and answer each by its id with md_comment: changed once you have made the change, declined with your reason if you do not make it, question if I have to decide.)',
 
   'chat.commentsOn': 'Comments on {name}: {count}',

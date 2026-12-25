@@ -1,0 +1,37 @@
+/** The pictures the user has added in the box over the window. They are still there after a reload, as all else in it. */
+import { recall, remember } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
+import { PictureStore } from '../quick-chat/kept.ts'
+import { mediaTypeOf } from '../quick-chat/picture.ts'
+import type { Picture } from '../sending/conversations.ts'
+import { WINDOW } from './subject.ts'
+
+const KEY = 'agent-notes.window.pictures'
+/** Characters. A browser has about five million for all that a page keeps, and what the user has written is to have room too. */
+const ROOM = 3_000_000
+
+export class BegunPictures extends PictureStore {
+  constructor() {
+    super()
+    this.add(WINDOW, picturesFrom(recall<unknown>(KEY)))
+  }
+
+  protected override set(value: ReadonlyMap<string, readonly Picture[]>): void {
+    let room = ROOM
+    const fitting = (value.get(WINDOW) ?? []).filter(({ data }) => {
+      if (data.length > room) return false
+      room -= data.length
+      return true
+    })
+    remember(KEY, new Map(fitting.map(picture => [picture.id, picture])))
+    super.set(value)
+  }
+}
+
+/** What the browser has kept can be from another version. */
+function picturesFrom(kept: readonly (readonly [string, unknown])[]): readonly Picture[] {
+  return kept.flatMap(([, value]) => {
+    const { id, name, mediaType, data } = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<keyof Picture, unknown>>
+    const type = mediaTypeOf(mediaType)
+    return typeof id === 'string' && typeof name === 'string' && typeof data === 'string' && type !== undefined ? [{ id, name, mediaType: type, data }] : []
+  })
+}

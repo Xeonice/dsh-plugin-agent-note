@@ -8,7 +8,9 @@ import { isFromUser } from '../../../../md-comments/src/shared-with-plugins/clie
 import { waitingIn, type Source, type Talk, type Waiting } from '../sending/conversations.ts'
 import { talkFailure } from '../sending/failure.ts'
 import { lastWords, type LastWords, type Reading } from './last-words.ts'
+import { Without } from './dsh-field.ts'
 import { OPENS_ITSELF, Over } from './over.ts'
+import type { Setting } from './setting.ts'
 import type { ChatTranslate } from './words.ts'
 
 interface Shown {
@@ -18,7 +20,9 @@ interface Shown {
   readonly isOpen: boolean
   /** Another one for each message the user sends there. What comes of it is what they want to see. */
   readonly latest: object | undefined
-  readonly onOpen: () => void
+  readonly setting: Pick<Setting, 'opensBeside' | 'shownByDsh' | 'takesAllDrops'>
+  /** Undefined when only what was said last can show here. */
+  readonly onOpen: (() => void) | undefined
   /** Show it where dsh shows conversations. */
   readonly onPage: () => void
   /** The user has seen what was said last. */
@@ -32,6 +36,8 @@ export interface ConversationOver extends Shown {
 interface ConversationOwner extends Shown {
   /** What the agent waits for, if it waits for the user. */
   readonly waiting: Waiting | undefined
+  /** Whether dsh has something for the user to answer or to look at where its message field is. */
+  readonly hasCard: boolean
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -68,8 +74,9 @@ export function HeldConversation(props: HeldProps) {
   return <Held key={props.session} {...props} />
 }
 
-function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, latest, onOpen, onPage, onDismiss }: HeldProps) {
+function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, latest, setting, onOpen, onPage, onDismiss }: HeldProps) {
   const waiting = useWaiting(talk, session)
+  const hasCard = useSyncExternalStore(talk.pending.subscribe, () => talk.pending.getSnapshot().has(session))
   const [held, setHeld] = useState<SessionReference>()
   const [failure, setFailure] = useState<unknown>()
   useEffect(() => {
@@ -90,7 +97,7 @@ function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, lat
   if (held === undefined) return undefined
   return (
     <SessionProvider session={held}>
-      {renderSlot('agent-note.conversation', { over, isOpen, latest, onOpen, onPage, onDismiss, waiting })}
+      {renderSlot('agent-note.conversation', { over, isOpen, latest, setting, onOpen, onPage, onDismiss, waiting, hasCard })}
     </SessionProvider>
   )
 }
@@ -121,7 +128,8 @@ const BESIDE = [
 ].join()
 
 /** What dsh shows of a conversation, which it leaves to its host to find out how far that has come. The box has the message field. */
-function Whole({ useSession, renderFactorySlot, over, latest, waiting, onPage, t }: ConversationProps) {
+function Whole({ sessionId, useSession, renderFactorySlot, over, latest, setting: { opensBeside, shownByDsh, takesAllDrops }, waiting, hasCard, onPage, t }: ConversationProps) {
+  const isBeside = sessionId === shownByDsh
   const isSettling = useSession(({ openState, running, promptAttempted }) => openState === 'loading' && !running && !promptAttempted)
   const isThere = useSession(({ openState }) => openState === 'open')
   const talk = useRef<HTMLDivElement>(null)
@@ -147,17 +155,20 @@ function Whole({ useSession, renderFactorySlot, over, latest, waiting, onPage, t
   }
   return (
     <Over value={over}>
-      {waiting === 'there' && <button type="button" className="agent-note-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
-      <div ref={talk} className="agent-note-talk" onClickCapture={divert}>
-        {renderFactorySlot('conversation.content', {
-          variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
-        }, { slots: { views: ChatView } })}
+      {isBeside && waiting !== undefined ? <p role="status" className="agent-note-beside">{t(waiting === 'there' ? 'box.planBeside' : 'box.askingBeside')}</p>
+        : waiting === 'there' && <button type="button" className="agent-note-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
+      <div ref={talk} className="agent-note-talk" onClickCapture={opensBeside ? undefined : divert}>
+        <Without value={isBeside ? 'must' : takesAllDrops || hasCard ? 'keeps' : 'better'}>
+          {renderFactorySlot('conversation.content', {
+            variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
+          }, { slots: { views: ChatView } })}
+        </Without>
       </div>
     </Over>
   )
 }
 
-function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onDismiss, useReading, reasonOf, t }: ConversationProps) {
+function Line({ sessionId, useSession, useChat, useProjection, setting: { shownByDsh }, waiting, onOpen, onPage, onDismiss, useReading, reasonOf, t }: ConversationProps) {
   const { running, openState, openError } = useSession(value => value)
   const chat = useChat(value => value)
   const reading = useReading(value => value)
@@ -165,18 +176,19 @@ function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onD
   const isUnread = useProjection('inbox')?.['next-step'].some(isFromUser) === true && !running
   const isAsking = waiting !== undefined
   const isRunning = running && !isAsking
-  const text = waiting === 'there' ? t('box.plan')
-    : isAsking ? t('box.asking')
+  const isBeside = sessionId === shownByDsh
+  const text = waiting === 'there' ? t(isBeside ? 'box.planBeside' : 'box.plan')
+    : isAsking ? t(isBeside ? 'box.askingBeside' : 'box.asking')
     : openState === 'error' ? talkFailure(openError, t)
     : openState === 'loading' ? t(running ? 'box.working' : 'chat.loading')
     : textOf(lastWords(chat, running, reading), running, isUnread, reasonOf, t)
   // A plan is only to be read on the page of the conversation.
-  const show = waiting === 'there' ? onPage : onOpen
+  const show = waiting === 'there' ? undefined : onOpen
   return (
     <div className="agent-note-line" data-running={isRunning || undefined} data-asking={isAsking || undefined}>
       {isRunning && <i className="agent-note-busy" />}
-      <button type="button" title={t(waiting === 'there' ? 'chat.open' : 'box.open')} aria-live={isRunning ? 'off' : 'polite'} onClick={show}>{text}</button>
-      <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={onOpen}><IconChevronUpOutlineRegular size={16} /></button>
+      <button type="button" title={t(show === undefined ? 'chat.open' : 'box.open')} aria-live={isRunning ? 'off' : 'polite'} onClick={show ?? onPage}>{text}</button>
+      {onOpen !== undefined && <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={onOpen}><IconChevronUpOutlineRegular size={16} /></button>}
       {!running && <button type="button" className="agent-note-icon" title={t('box.dismiss')} aria-label={t('box.dismiss')} onClick={onDismiss}><IconCloseOutlineRegular size={16} /></button>}
     </div>
   )

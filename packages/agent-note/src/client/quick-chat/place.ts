@@ -9,8 +9,13 @@ export interface Place {
   readonly y: number
 }
 
-/** In the middle of the lower end. */
-export const HOME: Place = { x: 0.5, y: 0 }
+const MIDDLE = 0.5
+/** At the lower end. */
+export const LOWEST = 0
+
+/** Where a box can be before the user has moved it. */
+export const LOWER_MIDDLE: Place = { x: MIDDLE, y: LOWEST }
+export const LOWER_RIGHT: Place = { x: 1, y: LOWEST }
 
 /** The user means the middle, or an edge, when they come this close to it. */
 const NEAR = 8
@@ -37,12 +42,12 @@ export function placeAt(left: number, below: number, room: Size, box: Size, befo
   const [beside, over] = [room.width - box.width, room.height - box.height]
   const [x, y] = [Math.min(Math.max(left, 0), beside), Math.min(Math.max(below, 0), over)]
   // An open box can be at the upper end for its size only. Once closed it goes back up, unless the user has moved it from there.
-  const was = before.y === HOME.y ? 0 : Math.max(before.y * room.height, ROOM_FOR_LINE)
+  const was = before.y === LOWEST ? 0 : Math.max(before.y * room.height, ROOM_FOR_LINE)
   const isHeldDown = was > over - NEAR && below - over < NEAR
   return {
-    x: beside < 2 * NEAR ? before.x : Math.abs(x - beside / 2) < NEAR ? HOME.x : x < NEAR ? 0 : beside - x < NEAR ? 1 : x / beside,
+    x: beside < 2 * NEAR ? before.x : Math.abs(x - beside / 2) < NEAR ? MIDDLE : x < NEAR ? 0 : beside - x < NEAR ? 1 : x / beside,
     // At the upper end it stays there, also when it gets lower.
-    y: over < 2 * NEAR ? before.y : y < NEAR ? HOME.y : over - y < NEAR ? isHeldDown ? was / room.height : 1 : y / room.height,
+    y: over < 2 * NEAR ? before.y : y < NEAR ? LOWEST : over - y < NEAR ? isHeldDown ? was / room.height : 1 : y / room.height,
   }
 }
 
@@ -53,31 +58,38 @@ export function placeAt(left: number, below: number, room: Size, box: Size, befo
 export function restOf({ x, y }: Place, height: number): Place {
   const [below, above] = [y * height, (1 - y) * height - CLOSED]
   // The room below gets less with a lower window. The stylesheet does not let it get too little.
-  return { x, y: below < ROOM_FOR_LINE / 2 ? HOME.y : above < ROOM_FOR_TITLE / 2 ? 1 : Math.min(y, 1 - (CLOSED + ROOM_FOR_TITLE) / height) }
+  return { x, y: below < ROOM_FOR_LINE / 2 ? LOWEST : above < ROOM_FOR_TITLE / 2 ? 1 : Math.min(y, 1 - (CLOSED + ROOM_FOR_TITLE) / height) }
 }
 
 const isShare = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
 
-/** One for everything the box is over, and for good, like the other things about how the page looks. */
+/** One for all that a box is over in turn, and for good, like the other things about how the page looks. */
 export class PlaceStore extends Store<Place> {
-  static readonly #KEY = 'agent-notes.box'
+  /** Where the box is until the user moves it, and after they have put it back. It is this very object only then: they can also move it to the same shares. */
+  readonly home: Place
+  readonly #key: string
 
-  constructor() { super(PlaceStore.#read()) }
+  constructor(key: string, home: Place) {
+    super(PlaceStore.#read(key) ?? home)
+    this.home = home
+    this.#key = key
+  }
 
   put(place: Place): void {
     this.set(place)
     // Without room for it, it is still there until the page is reloaded.
-    try { localStorage.setItem(PlaceStore.#KEY, JSON.stringify(place)) } catch {}
+    try {
+      if (place === this.home) localStorage.removeItem(this.#key)
+      else localStorage.setItem(this.#key, JSON.stringify(place))
+    } catch {}
   }
 
-  static #read(): Place {
+  static #read(key: string): Place | undefined {
     try {
-      const { x, y } = JSON.parse(localStorage.getItem(PlaceStore.#KEY) ?? '{}') as Partial<Place>
-      return isShare(x) && isShare(y) ? { x, y } : HOME
+      const { x, y } = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Place>
+      return isShare(x) && isShare(y) ? { x, y } : undefined
     } catch {
-      return HOME
+      return undefined
     }
   }
 }
-
-export const place = new PlaceStore()

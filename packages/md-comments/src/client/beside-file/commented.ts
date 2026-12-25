@@ -5,8 +5,8 @@
 import type { ResourceStatus } from '@deepseek-ai/dsh-client-resources/client'
 import { parseFileAddress, sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { FileChange, FileComments } from '../../both/contract.ts'
-import { isUnsent } from '../../shared-with-plugins/both/threads.ts'
-import { SendError, newRequest, type Conversations, type RequestId, type Source } from '../sending/conversation.ts'
+import { isUnsent, type SentUpTo, type Thread } from '../../shared-with-plugins/both/threads.ts'
+import { SendError, newRequest, until, type Conversations, type RequestId, type Source } from '../sending/conversation.ts'
 import { takesKeyboard, type Draft } from '../../shared-with-plugins/client/fields.ts'
 import { recall, remember } from '../../shared-with-plugins/client/stored.ts'
 import { messageFor } from '../sending/file-message.ts'
@@ -42,6 +42,16 @@ export interface FileState extends Beside {
   /** Why the last look brought nothing. What was known before stays. */
   readonly failure: unknown
   readonly sending: SendState | undefined
+  /** Somebody else sends them, so that this is not offered beside the text. */
+  readonly isTaken: boolean
+}
+
+/** The text of a file on the page, for whoever sends the comments on it. */
+export interface TextOnPage {
+  /** What to call the file in a message. */
+  readonly path: string
+  /** What has to be done before, so that the agent finds in the file what the user sees. */
+  readonly prepare: () => Promise<void>
 }
 
 /** What a file needs from the page around it. */
@@ -68,7 +78,12 @@ export function takesComments({ now, failure }: Pick<FileState, 'now' | 'failure
   return now !== undefined || failure !== undefined && !REFUSALS.includes((failure as { readonly code?: unknown } | null)?.code)
 }
 
+/** Those that can be sent. What a later version has written can only be looked at. */
+export const unsentIn = (now: FileComments | undefined): readonly Thread[] => now === undefined || now.isNewer === true ? [] : now.threads.filter(isUnsent)
+
 export class CommentedFile extends Store<FileState> {
+  /** Stays when the text is gone from the page, as what the user has changed in it is still being saved then. */
+  onPage: TextOnPage
   readonly #address: string
   readonly #name: FileName
   readonly #around: Surroundings
@@ -86,13 +101,15 @@ export class CommentedFile extends Store<FileState> {
   /** The last message of which nobody knows that it got there. */
   #attempt: { readonly session: string; readonly message: string; readonly request: RequestId } | undefined
   /** What is known to have got there, until that is put down. */
-  #unnoted: Extract<FileChange, { kind: 'sent' }> | undefined
+  readonly #unnoted = new Set<{ readonly session: string; threads: readonly SentUpTo[] }>()
+  readonly #takers = new Set<object>()
 
   constructor(address: string, around: Surroundings, kept: Map<string, Beside>) {
-    super({ now: undefined, failure: undefined, sending: undefined, isOpen: false, draft: undefined, ...kept.get(address) })
+    super({ now: undefined, failure: undefined, sending: undefined, isTaken: false, isOpen: false, draft: undefined, ...kept.get(address) })
     const file = parseFileAddress(address)
     this.#address = address
     this.#name = { session: file?.scope === 'session' ? file.sessionId : '', path: file?.path ?? '' }
+    this.onPage = { path: this.#name.path, prepare: async () => {} }
     this.#around = around
     this.#kept = kept
   }
@@ -188,28 +205,21 @@ export class CommentedFile extends Store<FileState> {
     return isFree
   }
 
-  /**
-   * Send what the user has said to a conversation, and put down that it has got it. How that goes is in the state.
-   * @param path - what to call the file there.
-   * @param prepare - what has to be done before, so that the agent finds in the file what the user sees.
-   */
-  async send(to: Pick<Conversations, 'send'>, session: string, { path, prepare, t }: { path: string; prepare: () => Promise<void>; t: Translate }): Promise<void> {
+  /** Send what the user has said to a conversation, and put down that it has got it. How that goes is in the state. */
+  async send(to: Pick<Conversations, 'send'>, session: string, t: Translate): Promise<void> {
     // Asked right now: a second press comes before the first one is drawn.
     if (this.getSnapshot().sending?.isGoing === true) return
     this.#put({ sending: { isGoing: true } })
     try {
-      await prepare().catch((cause: unknown) => { throw new SendError('unsaved', { cause }) })
-      // What the last message has said already is not said again, whatever has come to it since.
-      await this.#putDown()
-      const threads = this.getSnapshot().now?.threads.filter(isUnsent) ?? []
+      const threads = await this.#toSend()
       if (threads.length > 0) {
-        const message = messageFor(path, threads, t)
+        const message = messageFor(this.onPage.path, threads, t)
         const before = this.#attempt?.session === session && this.#attempt.message === message ? this.#attempt : undefined
         const attempt = this.#attempt = before ?? { session, message, request: newRequest() }
         await to.send(session, message, attempt.request)
         // If the user says the same again after this, they want to say it once more.
         this.#attempt = undefined
-        this.#unnoted = { kind: 'sent', session, threads: lastOf(threads) }
+        this.#unnoted.add({ session, threads: lastOf(threads) })
         await this.#putDown()
       }
       this.#put({ sending: undefined })
@@ -218,14 +228,63 @@ export class CommentedFile extends Store<FileState> {
     }
   }
 
+  /** Somebody else sends them until the returned function is called. There can be several, and the last one gives it back. */
+  takeOver(): () => void {
+    const taker = {}
+    this.#takers.add(taker)
+    this.#put({ isTaken: true })
+    return () => {
+      this.#takers.delete(taker)
+      this.#put({ isTaken: this.#takers.size > 0 })
+    }
+  }
+
+  /**
+   * What `send` sends, for somebody else to do that.
+   * @param rest - what else is in their message.
+   */
+  async pack(rest: string, t: Translate): Promise<{ readonly text: string; readonly onSent: (session: string) => Promise<void> }> {
+    // It may have been sent from here a moment ago, and that is not to be said twice.
+    await until(this, ({ sending }) => sending?.isGoing !== true)
+    this.#put({ sending: undefined })
+    const threads = await this.#toSend()
+    if (threads.length === 0 && rest.trim() === '') throw new SendError('nothing')
+    return {
+      text: messageFor(this.onPage.path, threads, t, rest),
+      onSent: async (session) => {
+        if (threads.length === 0) return
+        this.#unnoted.add({ session, threads: lastOf(threads) })
+        try {
+          await this.#putDown()
+        } catch (cause: unknown) {
+          // Where they are sent from next may be here again.
+          this.#put({ sending: { isGoing: false, cause } })
+          throw cause
+        }
+      },
+    }
+  }
+
+  /** What no conversation has got, once the file says what the user sees. */
+  async #toSend(): Promise<readonly Thread[]> {
+    await this.onPage.prepare().catch((cause: unknown) => { throw new SendError('unsaved', { cause }) })
+    // Without the text on the page, nobody has told this what others did to them since.
+    if (this.#holders === 0) await this.refresh()
+    // What the last message has said already is not said again, whatever has come to it since.
+    await this.#putDown()
+    return unsentIn(this.getSnapshot().now)
+  }
+
   async #putDown(): Promise<void> {
-    for (let tries = 1; this.#unnoted !== undefined; tries += 1) {
-      try {
-        await this.change(this.#unnoted)
-        this.#unnoted = undefined
-      } catch (cause: unknown) {
-        if (tries === MOST_TRIES) throw new SendError('unnoted', { cause })
-        await new Promise((resolve) => { setTimeout(resolve, this.#around.retryMs ?? RETRY_MS) })
+    for (const sent of this.#unnoted) {
+      for (let tries = 1; this.#unnoted.has(sent); tries += 1) {
+        try {
+          await this.change({ kind: 'sent', session: sent.session, threads: sent.threads })
+          this.#unnoted.delete(sent)
+        } catch (cause: unknown) {
+          if (tries === MOST_TRIES) throw new SendError('unnoted', { cause })
+          await new Promise((resolve) => { setTimeout(resolve, this.#around.retryMs ?? RETRY_MS) })
+        }
       }
     }
   }
@@ -236,8 +295,10 @@ export class CommentedFile extends Store<FileState> {
     const now = before !== undefined && JSON.stringify(news) === JSON.stringify(before) ? before : news
     const unsent = new Set(now.threads.filter(isUnsent).map(({ id }) => id))
     // Somebody has put it down after all, though that was not heard, or an agent has answered.
-    const unnoted = this.#unnoted?.threads.filter(({ id }) => unsent.has(id)) ?? []
-    this.#unnoted &&= unnoted.length === 0 ? undefined : { ...this.#unnoted, threads: unnoted }
+    for (const sent of this.#unnoted) {
+      sent.threads = sent.threads.filter(({ id }) => unsent.has(id))
+      if (sent.threads.length === 0) this.#unnoted.delete(sent)
+    }
     // Why something could not be sent says nothing about what the user will want to send next.
     this.#put({ now, failure: undefined, ...sending?.isGoing === false && unsent.size === 0 ? { sending: undefined } : {} })
     this.#watch()

@@ -1,7 +1,7 @@
 /** Where the message box is over a note. */
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { HOME, PlaceStore, ROOM_FOR_LINE, placeAt, restOf, type Place } from './place.ts'
+import { test, type TestContext } from 'node:test'
+import { LOWER_MIDDLE, LOWER_RIGHT, LOWEST, PlaceStore, ROOM_FOR_LINE, placeAt, restOf, type Place } from './place.ts'
 
 const room = { width: 700, height: 600 }
 const closed = { width: 560, height: 44 }
@@ -13,7 +13,7 @@ const gaps = ({ x, y }: Place, box: typeof closed, within = room) => ({ left: (w
 
 test('a box stays where it is put', () => {
   for (const box of [closed, open]) for (const [left, below] of [[20, 30], [110, 150], [40, 90]] as const) {
-    const now = gaps(placeAt(left, below, room, box, HOME), box)
+    const now = gaps(placeAt(left, below, room, box, LOWER_MIDDLE), box)
     assert.ok(Math.abs(now.left - left) < 1e-9 && Math.abs(now.below - below) < 1e-9)
   }
 })
@@ -24,7 +24,7 @@ test('a box does not leave its room', () => {
 })
 
 test('close to the middle and to the edges, the box goes all the way', () => {
-  assert.deepEqual(placeAt(70 + 7, 7, room, closed, elsewhere), HOME)
+  assert.deepEqual(placeAt(70 + 7, 7, room, closed, elsewhere), LOWER_MIDDLE)
   assert.equal(placeAt(70 - 7, 300, room, closed, elsewhere).x, 0.5)
   assert.equal(placeAt(7, 300, room, closed, elsewhere).x, 0)
   assert.equal(placeAt(140 - 7, 300, room, closed, elsewhere).x, 1)
@@ -39,7 +39,7 @@ test('an open box at the upper end was put there, or only has no room', () => {
   assert.equal(placeAt(0, highest - 7, room, open, elsewhere).y, 0.75)
   assert.equal(placeAt(0, highest - 9, room, open, elsewhere).y, (highest - 9) / 600)
   assert.equal(placeAt(0, highest + 9, room, open, elsewhere).y, 1)
-  assert.equal(placeAt(0, highest, room, open, HOME).y, 1)
+  assert.equal(placeAt(0, highest, room, open, LOWER_MIDDLE).y, 1)
 })
 
 test('an open box that is moved to the side goes back to where it was, also with a little room above it', () => {
@@ -56,7 +56,7 @@ test('an open box that is moved to the side goes back to where it was, also with
 
 test('let go of close to the lower end, a box goes there, or makes room for a line below it', () => {
   const at = (below: number): Place => ({ x: 0.25, y: below / room.height })
-  for (const below of [0, 9, ROOM_FOR_LINE / 2 - 1]) assert.deepEqual(restOf(at(below), room.height), { x: 0.25, y: HOME.y })
+  for (const below of [0, 9, ROOM_FOR_LINE / 2 - 1]) assert.deepEqual(restOf(at(below), room.height), { x: 0.25, y: LOWEST })
   for (const below of [ROOM_FOR_LINE / 2 + 1, ROOM_FOR_LINE, 300]) assert.deepEqual(restOf(at(below), room.height), at(below))
 })
 
@@ -87,23 +87,49 @@ test('a box that has nowhere to go in one direction keeps its place in that', ()
   assert.deepEqual(placeAt(0, 0, { width: 0, height: 0 }, { width: 0, height: 0 }, elsewhere), elsewhere)
 })
 
-test('the place of the box is there the next time, and one that makes no sense is not', (t) => {
+/** @returns what is stored. */
+function storage(t: TestContext): Map<string, string> {
   const stored = new Map<string, string>()
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) }, removeItem: (key: string) => { stored.delete(key) } },
+  })
   t.after(() => { if (before === undefined) Reflect.deleteProperty(globalThis, 'localStorage'); else Object.defineProperty(globalThis, 'localStorage', before) })
-  assert.deepEqual(new PlaceStore().getSnapshot(), HOME)
-  new PlaceStore().put(elsewhere)
-  assert.deepEqual(new PlaceStore().getSnapshot(), elsewhere)
-  const [key] = stored.keys()
+  return stored
+}
+
+test('the place of the box is there the next time, and one that makes no sense is not', (t) => {
+  const stored = storage(t)
+  const make = (): PlaceStore => new PlaceStore('here', LOWER_MIDDLE)
+  assert.equal(make().getSnapshot(), LOWER_MIDDLE)
+  make().put(elsewhere)
+  assert.deepEqual(make().getSnapshot(), elsewhere)
   for (const wrong of ['', 'null', '{', '[]', '{"x":2,"y":0}', '{"x":0,"y":-1}', '{"x":0.5}', '{"x":null,"y":0}', '{"x":"0","y":0}']) {
-    stored.set(key!, wrong)
-    assert.deepEqual(new PlaceStore().getSnapshot(), HOME, wrong)
+    stored.set('here', wrong)
+    assert.equal(make().getSnapshot(), LOWER_MIDDLE, wrong)
   }
 })
 
+test('each box has its own place, and its own one to begin with', (t) => {
+  storage(t)
+  new PlaceStore('here', LOWER_MIDDLE).put(elsewhere)
+  assert.equal(new PlaceStore('there', LOWER_RIGHT).getSnapshot(), LOWER_RIGHT)
+})
+
+test('a box that is put back is at home again, and one the user has moved to the same place is not', (t) => {
+  storage(t)
+  const [store, there] = [new PlaceStore('here', LOWER_RIGHT), placeAt(9000, 0, room, closed, elsewhere)]
+  assert.deepEqual(there, LOWER_RIGHT)
+  store.put(there)
+  assert.notEqual(store.getSnapshot(), store.home)
+  assert.notEqual(new PlaceStore('here', LOWER_RIGHT).getSnapshot(), LOWER_RIGHT)
+  store.put(store.home)
+  assert.equal(new PlaceStore('here', LOWER_RIGHT).getSnapshot(), LOWER_RIGHT)
+})
+
 test('without storage the box can still be moved', () => {
-  const store = new PlaceStore()
+  const store = new PlaceStore('here', LOWER_MIDDLE)
   store.put(elsewhere)
   assert.deepEqual(store.getSnapshot(), elsewhere)
 })

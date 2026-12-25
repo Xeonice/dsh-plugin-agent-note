@@ -5,7 +5,8 @@ import type { Told } from '../../shared-with-plugins/client/message.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface UserTextDataMap {
-    mdComments: { readonly path: string; readonly comments: readonly Told[] }
+    /** What only an agent needs to see. The comments are at the end of it, behind the user's own words if there are any. */
+    mdComments: { readonly path: string; readonly comments: readonly Told[]; readonly isAlone: boolean }
   }
 }
 
@@ -14,7 +15,12 @@ export const sentComments: UserTextRule<'mdComments'> = {
   // Before dsh's own rules, which would show each comment as a quote.
   order: -20,
   match(text, from) {
-    const message = from === 0 ? readMessage(text) : undefined
-    return message && { id: 'mdComments', start: 0, end: text.length, data: message }
+    const parts = readMessage(text)
+    if (parts === undefined) return undefined
+    const { path, comments, from: start, to } = parts
+    const isAlone = start === to
+    // The user's own words stand in the middle of it, and are left to dsh.
+    if (from === 0) return { id: 'mdComments', start: 0, end: isAlone ? text.length : start, data: { path, comments: isAlone ? comments : [], isAlone } }
+    return !isAlone && from <= to ? { id: 'mdComments', start: to, end: text.length, data: { path, comments, isAlone } } : undefined
   },
 }

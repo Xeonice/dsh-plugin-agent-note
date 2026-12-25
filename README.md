@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [`dsh-plugin-md-editor`](packages/md-editor/README.md) | 编辑器：工作区里的 `.md` 文件点开就能改，自动保存 | `packages/md-editor` |
 | [`dsh-plugin-md-comments`](packages/md-comments/README.md) | 批注：给任意 `.md` 写批注，发给 agent，每一条都有答复 | `packages/md-comments` |
-| [`dsh-plugin-agent-note`](packages/agent-note/README.md) | 笔记：笔记页、给 agent 的笔记工具，和笔记上的对话框 | `packages/agent-note` |
+| [`dsh-plugin-agent-note`](packages/agent-note/README.md) | 笔记：笔记页、给 agent 的笔记工具，和一个随手问 agent 的对话框，看笔记、文件、终端和会话时都能用 | `packages/agent-note` |
 
 怎么安装、更新和卸载，见各插件的说明。编辑器不用单独装，另外两个会带上它。
 
@@ -72,7 +72,9 @@ packages/<插件>/
 | `client/sidebar-tab/` | 会话右侧的笔记标签页 |
 | `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用；标签页里批注下面的发送栏 |
 | `client/note-to-agent/` | 把一篇笔记交给对话框和发送：带上哪些批注和选段、写成什么样、发出去以后记下什么 |
-| `client/quick-chat/` | 对话框：位置和拖动，输入框，里面的对话。它不知道自己开在笔记上，只认 `subject.ts` 里说的那几样 |
+| `client/window-box/` | 整个窗口右下角的圆钮和对话框：“问这段”、攒下的附件和批注、写成什么样的消息 |
+| `client/looking-at/` | 正开着什么文件，选中了哪一段、在第几行第几页，把它标出来、滚到看得见的地方。每种查看器一个文件，在 `viewers/` |
+| `client/quick-chat/` | 对话框：位置和拖动，输入框，里面的对话。它不知道自己开在什么上面，只认 `subject.ts` 和 `setting.ts` 里说的那几样 |
 | `client/sending/` | 把一条消息发到会话：有哪些会话、发到哪个、怎么发。不管消息里写的是什么，对话框和标签页共用 |
 | `client/in-conversations/` | dsh 的会话里怎么显示笔记 |
 
@@ -99,7 +101,9 @@ packages/<插件>/
 | 笔记列表的数据和搜索 | 笔记 | [`client/library.ts`](packages/agent-note/src/client/library.ts) |
 | agent 挪走笔记时，页面怎么跟过去 | 笔记 | [`client/moves.ts`](packages/agent-note/src/client/moves.ts) |
 | 对话框的位置和拖动 | 笔记 | [`client/quick-chat/place.ts`](packages/agent-note/src/client/quick-chat/place.ts)、[`Movable.tsx`](packages/agent-note/src/client/quick-chat/Movable.tsx) |
-| 让对话框开在别的东西上，要给它什么 | 笔记 | [`client/quick-chat/subject.ts`](packages/agent-note/src/client/quick-chat/subject.ts)；笔记是怎么给的，见 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
+| 让对话框开在别的东西上，要给它什么 | 笔记 | 问的是什么 [`client/quick-chat/subject.ts`](packages/agent-note/src/client/quick-chat/subject.ts)，开在哪、怎么收 [`setting.ts`](packages/agent-note/src/client/quick-chat/setting.ts)；笔记是怎么给的，见 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts)，整个窗口的见 [`client/window-box/subject.ts`](packages/agent-note/src/client/window-box/subject.ts) |
+| 文件和选中的几段发给 agent 时怎么写 | 笔记 | [`client/window-box/message.ts`](packages/agent-note/src/client/window-box/message.ts)；会话里怎么认出来，见 [`sent-pieces.ts`](packages/agent-note/src/client/window-box/sent-pieces.ts) |
+| 在一种查看器里认出选中的是第几行、第几页 | 笔记 | [`client/looking-at/viewers/`](packages/agent-note/src/client/looking-at/viewers) |
 | 回答里的文件名换成标题 | 笔记 | [`client/in-conversations/titles.ts`](packages/agent-note/src/client/in-conversations/titles.ts) |
 | 会话里的笔记工具卡片 | 笔记 | [`client/in-conversations/ToolCards.tsx`](packages/agent-note/src/client/in-conversations/ToolCards.tsx) |
 | 页面上的文字 | 各插件 | `client/locales.ts`；对话框自己的在 [`client/quick-chat/words.ts`](packages/agent-note/src/client/quick-chat/words.ts)，发送失败的在 [`client/sending/words.ts`](packages/agent-note/src/client/sending/words.ts)，会话里和笔记有关的在 [`client/talk-locales.ts`](packages/agent-note/src/client/talk-locales.ts)，批注卡片的在 [`shared-with-plugins/client/words.ts`](packages/md-comments/src/shared-with-plugins/client/words.ts) |

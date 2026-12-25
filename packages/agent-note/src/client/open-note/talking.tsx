@@ -5,17 +5,23 @@ import type { Translate } from '../locales.ts'
 import { mentionOf, questionAbout } from '../note-to-agent/message.ts'
 import { ChatBox } from '../quick-chat/ChatBox.tsx'
 import type { Kept } from '../quick-chat/kept.ts'
+import { LOWER_MIDDLE, PlaceStore } from '../quick-chat/place.ts'
+import type { Setting } from '../quick-chat/setting.ts'
 import type { Talk } from '../sending/conversations.ts'
 import type { Talking } from './NoteView.tsx'
 import { SendBar } from './SendBar.tsx'
 import { textUnder } from './text-under.ts'
 
 const KEPT: Kept = { typed: begun, pictures }
+/** Where the box is over the notes, the same for all of them. */
+export const place = new PlaceStore('agent-notes.box', LOWER_MIDDLE)
+/** It is always over the note, and dsh shows neither a conversation nor a file beside that. */
+const SETTING: Setting = { place, hasFade: true, takesAllDrops: true, opensBeside: false, offers: [], shownByDsh: undefined, isOpenAtFirst: false, onPutAway: undefined }
 
 export function talkingOnPage(talk: Talk, renderFactorySlot: PropsRenderFactories['renderFactorySlot'], t: Translate): Talking {
   return {
     sessions: talk.sessions,
-    box: over => <ChatBox talk={talk} kept={KEPT} findUnderneath={textUnder} conversation={over => renderFactorySlot('agent-note.chat', over)} {...over} t={t} />,
+    box: over => <ChatBox talk={talk} kept={KEPT} setting={SETTING} findUnderneath={textUnder} conversation={over => renderFactorySlot('agent-note.chat', over)} {...over} t={t} />,
     open: session => talk.open(session),
   }
 }

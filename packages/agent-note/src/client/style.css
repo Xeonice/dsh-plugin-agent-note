@@ -1,5 +1,7 @@
 @import '../../../md-comments/src/shared-with-plugins/client/cards.css';
 @import './quick-chat/chat.css';
+@import './looking-at/mark.css';
+@import './window-box/window.css';
 @import './talk.css';
 
 /* Above a list and above a note. */

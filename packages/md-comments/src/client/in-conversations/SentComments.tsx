@@ -5,6 +5,6 @@ import { nameOf } from '../sending/file-message.ts'
 import { SentChip } from '../../shared-with-plugins/client/SentChip.tsx'
 import type {} from './user-text.ts'
 
-export function SentComments({ node: { data: { path, comments } }, interactive, t }: UserTextNodeProps<'mdComments'> & PropsLocale<'mdComments'>) {
-  return <SentChip label={t('chat.commentsOn', { name: nameOf(path), count: comments.length })} comments={comments} interactive={interactive} isAlone />
+export function SentComments({ node: { data: { path, comments, isAlone } }, interactive, t }: UserTextNodeProps<'mdComments'> & PropsLocale<'mdComments'>) {
+  return comments.length === 0 ? undefined : <SentChip label={t('chat.commentsOn', { name: nameOf(path), count: comments.length })} comments={comments} interactive={interactive} isAlone={isAlone} />
 }

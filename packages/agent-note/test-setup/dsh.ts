@@ -3,7 +3,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { Talk, type Services } from '../src/client/sending/conversations.ts'
 
-export interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; refuses?: { code: string; message: string; details?: unknown } }
+export interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; blind?: boolean; refuses?: { code: string; message: string; details?: unknown } }
 
 /** With the rules it has for them. */
 export function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string }[] = [{ id: 'w', path: '/w' }]) {
@@ -39,6 +39,7 @@ export function dsh(rows: Row[], workspaces: { id: string; path: string; title?:
         getSnapshot: () => ({ removed: row.removed ?? false, openState: row.openState ?? 'open', running: row.running ?? false }),
         prompt: async (parts: ({ type: 'text'; text: string } | { type: 'image'; name: string })[], mode: string, _signal: undefined, request: string) => {
           if (row.refuses !== undefined) return { ok: false, error: row.refuses }
+          if (row.blind === true && parts.some(({ type }) => type === 'image')) return { ok: false, error: { code: 'session/attachment-invalid', message: 'x', details: { reason: 'MODEL_DOES_NOT_SUPPORT_IMAGES' } } }
           // Its answer to a message can get lost, and it takes the same one only once.
           const isLost = (row.silent ?? 0) > 0
           row.silent = Math.max(0, (row.silent ?? 0) - 1)

@@ -24,10 +24,40 @@ test('the conversation shows the message as its comments, in whichever language 
   for (const [t, whole] of [[speak.zh, '全文'], [speak.en, 'Whole file']] as const) {
     for (const file of [path, '/w/my docs/plan.md', 'C:\\w\\docs\\plan.md']) {
       const message = messageFor(file, threads, t)
-      assert.deepEqual(readMessage(message), { path: file, comments: [{ id: 'k3f1', place: '步骤', passage: '两周', text: '两周够吗？\n\n账单是月结的' }, { id: 'b2c4', place: whole, text: '甲' }] })
-      assert.deepEqual(match(message), { id: 'mdComments', start: 0, end: message.length, data: readMessage(message) })
+      const parts = readMessage(message)!
+      assert.deepEqual(parts, { ...parts, path: file, comments: [{ id: 'k3f1', place: '步骤', passage: '两周', text: '两周够吗？\n\n账单是月结的' }, { id: 'b2c4', place: whole, text: '甲' }] })
+      assert.deepEqual(match(message), { id: 'mdComments', start: 0, end: message.length, data: { path: file, comments: parts.comments, isAlone: true } })
       assert.equal(match(message, 1), undefined, 'nothing is left behind it')
     }
   }
   assert.deepEqual([path, '/w/my docs/plan.md', 'C:\\w\\docs\\plan.md', 'plan.md'].map(nameOf), Array(4).fill('plan.md'))
+})
+
+test('what else the user says stands between the comments and the line for the agent, and is found there again', () => {
+  const said = ['@/w/src/a.ts\n\n> return 0\n>\n> — 第 3 行\n\n按批注改，这行也改', '> 批注 zz9 · 不是批注\n>\n> 只是引用', '（共 9 条批注）', threads.map(() => zh['send.closing'].replace('{count}', '2')).join('\n\n'), messageFor(path, threads, speak.en)]
+  for (const t of [speak.zh, speak.en]) {
+    const bare = messageFor(path, threads, t)
+    assert.equal(messageFor(path, threads, t, ' \n'), bare)
+    for (const rest of said) {
+      const message = messageFor(path, threads, t, `\n${rest}\n`)
+      const { from, to, ...parts } = readMessage(message)!
+      assert.equal(message.slice(from, to), rest)
+      assert.equal(message.slice(0, from) + message.slice(to + 2), bare)
+      assert.deepEqual({ ...readMessage(bare), ...parts }, readMessage(bare))
+    }
+  }
+  // They were sent by the last message, and this one has only the rest to say.
+  assert.equal(messageFor(path, [], speak.zh, 'look'), '@/w/docs/plan.md\n\nlook')
+})
+
+test('words like those of the last line do no harm in a comment', () => {
+  const closing = speak.zh('send.closing', { count: 1 })
+  const messages = [{ by: 'user', at: 1, text: `为什么写\n\n${closing}` }] as const
+  const odd = [{ id: 'a', messages }, { id: 'b', messages, passage: { exact: `x\n\n${closing}`, prefix: '', suffix: '', at: 0, heading: closing } }]
+  for (const rest of ['', 'and this']) {
+    const message = messageFor(path, odd, speak.zh, rest)
+    const { comments, from, to } = readMessage(message)!
+    assert.deepEqual(comments.map(({ id, place, text }) => [id, place, text]), [['a', '全文', messages[0].text], ['b', closing, messages[0].text]])
+    assert.equal(message.slice(from, to), rest)
+  }
 })

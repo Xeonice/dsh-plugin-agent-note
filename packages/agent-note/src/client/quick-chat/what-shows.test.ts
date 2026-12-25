@@ -12,7 +12,7 @@ function now(rows: Row[], { chosen, last, askers = [], enclosures = [], onSessio
   it.become(phase)
   const [sessions, workspaces] = state(it)
   const goal = goalOf({ root: undefined, last, askers }, chosen, sessions, workspaces)
-  return { ...goal, ...boxNow({ goal, subject: { last, askers, enclosures, onSession }, followed: undefined, state: undefined, isSent: false, waiting: undefined, sessions, isWanted: false, text: '', pictures: 0, ...given }) }
+  return { ...goal, ...boxNow({ goal, subject: { last, askers, enclosures, onSession }, followed: undefined, state: undefined, isSent: false, waiting: undefined, sessions, isWanted: false, isShownByDsh: false, canBeWithout: false, text: '', pictures: 0, ...given }) }
 }
 
 test('nothing can be sent before there is something to say, while something is on its way, or before dsh knows where to', () => {
@@ -72,4 +72,27 @@ test('a conversation that is at work on it by itself is shown, and another one t
 test('that an agent can do nothing with it is said once there is something', () => {
   const rows = [{ id: 's', projectionValues: { agentPreset: 'ptc', modelSelection: { lastUsed: { provider: 'antigravity' } } } }]
   assert.deepEqual([{}, { text: 'x' }, { enclosures: [other] }, { enclosures: [other], state: { isGoing: true } as const }].map(given => now(rows, { last: 's', ...given }).isInVain), [false, true, true, false])
+})
+
+test('what dsh shows as well is only opened where that goes without its message field, and one line tells of it elsewhere', () => {
+  const here = { last: 's', isWanted: true }
+  const shows = (given: Given): boolean[] => [now([{ id: 's' }], { ...here, ...given })].flatMap(({ isOpen, canOpen, isFollowed }) => [isOpen, canOpen, isFollowed])
+  assert.deepEqual(shows({}), [true, true, false])
+  assert.deepEqual(shows({ isShownByDsh: true, canBeWithout: true }), [true, true, false])
+  assert.deepEqual(shows({ isShownByDsh: true }), [false, false, true])
+  assert.deepEqual(shows({ isShownByDsh: true, isWanted: false }), [false, false, false], 'nobody has asked to see it')
+  assert.equal(now([], { isWanted: true, canBeWithout: true }).canOpen, false, 'there is none')
+})
+
+test('the user has seen what came of it once the agent is at rest with all of it there to see', () => {
+  const isSeen = (given: Given, running = false): boolean => now([{ id: 's', running }], { last: 's', ...given }).isSeen
+  assert.equal(isSeen({ isWanted: true }), true)
+  assert.equal(isSeen({ isShownByDsh: true }), true, 'dsh has it there')
+  assert.equal(isSeen({ followed: ['s'] }), false, 'that is only a line of it')
+  assert.equal(isSeen({ isWanted: true }, true), false)
+  assert.equal(isSeen({ isWanted: true, waiting: 'here' }), false)
+  assert.equal(isSeen({ isWanted: true, state: { isGoing: true } }), false)
+  assert.equal(now([], { isWanted: true }).isSeen, false)
+  const isDone = (given: Given): boolean => now([{ id: 's' }], { last: 's', isWanted: true, ...given }).isDone
+  assert.deepEqual([{}, { text: ' ' }, { enclosures: [other] }, { text: 'and' }, { pictures: 1 }, { waiting: 'here' as const }].map(isDone), [true, true, true, false, false, false], 'they may have begun to say more')
 })

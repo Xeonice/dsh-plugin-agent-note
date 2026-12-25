@@ -7,13 +7,15 @@ const TYPES: readonly Picture['mediaType'][] = ['image/png', 'image/jpeg', 'imag
 /** For the browser, to offer these only. */
 export const PICTURES = TYPES.join(',')
 
-const isType = (type: string): type is Picture['mediaType'] => (TYPES as readonly string[]).includes(type)
+/** @returns undefined for what is no such type. */
+export const mediaTypeOf = (type: unknown): Picture['mediaType'] | undefined => TYPES.find(one => one === type)
 
 let count = 0
 /** @returns undefined for a file that is no such picture. */
 export async function pictureOf(file: File): Promise<Picture | undefined> {
-  const { name, type } = file
-  if (!isType(type)) return undefined
+  const { name } = file
+  const mediaType = mediaTypeOf(file.type)
+  if (mediaType === undefined) return undefined
   const address = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => { resolve(reader.result as string) }
@@ -21,7 +23,8 @@ export async function pictureOf(file: File): Promise<Picture | undefined> {
     reader.readAsDataURL(file)
   })
   count += 1
-  return { id: `picture-${count}`, name, mediaType: type, data: address.slice(address.indexOf(',') + 1) }
+  // One can still be there from before a reload, when this counted from the beginning too.
+  return { id: `picture-${performance.timeOrigin}-${count}`, name, mediaType, data: address.slice(address.indexOf(',') + 1) }
 }
 
 /** Where the browser loads one from. */
