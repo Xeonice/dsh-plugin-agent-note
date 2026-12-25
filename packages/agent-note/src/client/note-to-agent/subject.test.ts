@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Anchor } from '../../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import type { Thread } from '../../both/contract.ts'
+import { deliver } from '../sending/deliver.ts'
 import { enTalk, type TalkTranslate } from '../talk-locales.ts'
 import { enclosed, quoteOf } from './enclosed.ts'
-import { askersOf, subjectOf, type NoteUnderBox } from './subject.ts'
+import { askersOf, packNote, subjectOf, type NoteUnderBox } from './subject.ts'
 
 const t: TalkTranslate = (key, params = {}) => enTalk[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 const passage = (exact: string): Anchor => ({ exact, prefix: '', suffix: '', at: 0 })
@@ -58,6 +59,15 @@ test('passages go as saving has left them, and comments as they were above the f
   assert.deepEqual(enclosed.of('/b.md'), { quotes: [later], without: [] })
   assert.deepEqual(down, ['s', [{ id: 'a', at: 1, index: 0 }], '/b.md', [later]])
   for (const path of ['/a.md', '/b.md']) enclosed.put(path, undefined)
+})
+
+test('a message with comments alone leaves the passages, and brings back what was left out', async () => {
+  const quote = quoteOf(passage('x'))
+  enclosed.put('/a.md', { quotes: [quote], without: ['a'] })
+  const note = noteAt('/a.md', { threads: [thread('a')] })
+  await deliver({ begin: id => ({ id }), send: async () => 's', finish: () => {} }, '/a.md', { session: 's' }, where => packNote(note, { threads: note.threads, hasQuotes: false, text: '' }, where, t), t)
+  assert.deepEqual(enclosed.of('/a.md'), { quotes: [quote], without: [] })
+  enclosed.put('/a.md', undefined)
 })
 
 test('an answer goes to the conversation that has asked, before others that have', () => {

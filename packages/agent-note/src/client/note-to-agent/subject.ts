@@ -44,7 +44,7 @@ export async function packNote({ title, prepare, putDown }: NoteToSend, { thread
     ...outboundFor({ path: where(), title, threads, asked, text }, t),
     name: threads.length > 0 ? t('send.name', { title: called }) : nameFrom(text, t('box.name', { title: called })),
     onSent: async (session) => {
-      if (hasQuotes) enclosed.sent(where(), quotes)
+      enclosed.sent(where(), quotes)
       await putDown(session, lastOf(threads), where)
     },
   }
