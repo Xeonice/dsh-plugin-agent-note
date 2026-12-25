@@ -40,7 +40,12 @@ export class HostApi {
 
   /** Disk access for a document that this endpoint reads and saves. */
   documentIo(endpoint: string, query: Record<string, string>): DocumentIo {
+    const bodyOf = (text: string, version: string | undefined): string => JSON.stringify({ text, version })
+    // Keepalive lets the last save finish when the page is closing.
+    const canKeepAlive = (body: string): boolean => new Blob([body]).size <= KEEPALIVE_BYTES
     return {
+      // The desktop app has an address of its own for the page, and there the Host stops before the page does.
+      outlasts: (text, version) => /^https?:/.test(document.baseURI) && canKeepAlive(bodyOf(text, version)),
       read: async () => {
         try {
           return await this.call<DocumentSnapshot>(endpoint, query)
@@ -51,11 +56,9 @@ export class HostApi {
         }
       },
       write: async (text, version) => {
-        const body = JSON.stringify({ text, version })
+        const body = bodyOf(text, version)
         try {
-          // Keepalive lets the last save finish when the page is closing.
-          const keepalive = new Blob([body]).size <= KEEPALIVE_BYTES
-          return (await this.call<{ version: string }>(endpoint, query, { method: 'PUT', body, keepalive })).version
+          return (await this.call<{ version: string }>(endpoint, query, { method: 'PUT', body, keepalive: canKeepAlive(body) })).version
         } catch (error: unknown) {
           if (error instanceof ApiError && error.status === 409) return undefined
           throw error

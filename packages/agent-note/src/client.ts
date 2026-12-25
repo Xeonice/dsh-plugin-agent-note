@@ -41,7 +41,7 @@ export function apply(ctx: Context): void {
   // Which files are notes of the user's is known for sure once the Host has said where these are.
   void library.refresh()
   ctx.effect(() => addStyles(ID, css), 'agent-note: styles')
-  ctx.effect(() => saveOnLeave(documents), 'agent-note: save on leave')
+  ctx.effect(() => saveOnLeave(documents, 'agent-notes.unsaved'), 'agent-note: save on leave')
   // The editor speaks through the same `t`, so it can say "note" where it would say "file".
   ctx.effect(() => ctx.locale.register(NS, { zh: { ...copy.zh, ...zh }, en: { ...copy.en, ...en } }), 'agent-note: copy')
 

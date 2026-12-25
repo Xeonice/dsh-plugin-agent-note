@@ -28,6 +28,15 @@ export interface DocumentIo {
    * @returns undefined when somebody else has changed it as well.
    */
   rebase?(typed: string, before: string, now: string): string | undefined
+  /** Whether a save gets there also when the page is gone right after sending it. Not set where nobody can say. */
+  outlasts?(text: string, version: string | undefined): boolean
+}
+
+/** What was typed into a file and is not on disk, for the next page to go on with. */
+export interface Unsaved {
+  readonly text: string
+  /** What the disk held when that was typed. Not set for a file that did not exist. */
+  readonly base?: DocumentSnapshot
 }
 
 export interface DocumentState {
@@ -91,9 +100,26 @@ export class OpenDocument {
 
   get readOnly(): boolean { return this.#base?.readOnly === true }
 
+  /** What would be lost if the page went away now, with only a last {@link flush}. */
+  get unsaved(): Unsaved | undefined {
+    if (!this.dirty) return undefined
+    const { text, save } = this.#state
+    // The last flush sends it at once only when nothing else is in its way.
+    if (save === 'dirty' && this.#io.outlasts?.(text, this.#base?.version)) return undefined
+    return { text, ...this.#base && { base: this.#base } }
+  }
+
   /** Start a text that has no file yet. Its first words create one. */
   begin(): void {
     this.#set({ phase: 'ready', text: '', save: 'saved' })
+  }
+
+  /** Start with what an earlier page could not save, instead of reading the file. Saving it finds out what the disk holds by now. */
+  async resume({ text, base }: Unsaved): Promise<void> {
+    this.#base = base
+    this.#settle(text)
+    // The state already carries the outcome for the user.
+    await this.flush().catch(() => {})
   }
 
   /** Read the file for the first time. */
@@ -297,6 +323,14 @@ export class OpenDocuments {
     this.#entry(path).document.begin()
   }
 
+  /** Go on with what an earlier page could not save. Once that is on disk, the file is open only where something shows it. */
+  resume(path: string, unsaved: Unsaved): void {
+    // What is open already is ahead of that.
+    if (this.#open.has(path)) return
+    const entry = this.#entry(path)
+    void entry.document.resume(unsaved).then(() => { this.#dropIdle(entry) })
+  }
+
   /** Get the file's one document, reading it on first use. Pair with {@link release}. */
   retain(path: string): OpenDocument {
     const known = this.#open.get(path)
@@ -345,6 +379,11 @@ export class OpenDocuments {
   /** Save every open file, for a page that is going away. */
   flushAll(): void {
     for (const { document } of this.#open.values()) document.flush().catch(() => {})
+  }
+
+  /** By path, what would be lost if the page went away now, with only {@link flushAll}. */
+  unsaved(): [string, Unsaved][] {
+    return [...this.#open].flatMap(([path, { document }]) => document.unsaved === undefined ? [] : [[path, document.unsaved]])
   }
 
   /** Look at the disk again for every open file. */

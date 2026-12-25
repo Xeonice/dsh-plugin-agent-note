@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ApiError } from '../api.ts'
-import { ConflictError, OpenDocument, OpenDocuments, type DocumentIo, type DocumentSnapshot } from './document.ts'
+import { ConflictError, OpenDocument, OpenDocuments, type DocumentIo, type DocumentSnapshot, type Unsaved } from './document.ts'
 
 /** A file with the Host's compare-and-swap rule; `outside` is a change made by anyone else. */
 class Disk implements DocumentIo {
@@ -670,4 +670,90 @@ test('a file that is not where it was is not called gone when it is heard meanwh
   await sleep(5)
   assert.deepEqual([diskAt('b').file?.text, a.getSnapshot().save, c.getSnapshot().text], ['mine', 'saved', 'text of c'])
   assert.deepEqual(seen.filter(each => each === 'missing' || each === 'conflict'), [])
+})
+
+/** What the next page starts with when this one goes away. */
+const leftBy = (documents: OpenDocuments): [string, Unsaved][] => JSON.parse(JSON.stringify(documents.unsaved())) as [string, Unsaved][]
+
+async function typed(disk: Disk, text: string): Promise<OpenDocuments> {
+  const documents = new OpenDocuments(() => disk)
+  const document = documents.retain('a.md')
+  await document.sync()
+  await sleep(1)
+  document.edit(text)
+  return documents
+}
+
+test('the next page saves what this one could not', async () => {
+  const disk = new Disk('one')
+  const left = leftBy(await typed(disk, 'one two'))
+  const next = new OpenDocuments(() => disk)
+  for (const [path, unsaved] of left) next.resume(path, unsaved)
+  // Shown at once, without waiting for the disk.
+  assert.equal(next.retain('a.md').getSnapshot().text, 'one two')
+  await next.flush('a.md')
+  assert.equal(disk.file?.text, 'one two')
+  assert.deepEqual(next.unsaved(), [])
+})
+
+test('a file that is saved and shown nowhere does not stay open after it was resumed', async () => {
+  const disk = new Disk('one')
+  const next = new OpenDocuments(() => disk)
+  for (const [path, unsaved] of leftBy(await typed(disk, 'one two'))) next.resume(path, unsaved)
+  await sleep(1)
+  assert.equal(disk.file?.text, 'one two')
+  assert.equal(next.at('a.md'), undefined)
+})
+
+test('a note that got no file before the page went away gets it from the next one', async () => {
+  const disk = new Disk()
+  const documents = new OpenDocuments(() => disk)
+  documents.begin('a.md')
+  documents.at('a.md')?.edit('first words')
+  const next = new OpenDocuments(() => disk)
+  for (const [path, unsaved] of leftBy(documents)) next.resume(path, unsaved)
+  await sleep(1)
+  assert.equal(disk.file?.text, 'first words')
+})
+
+test('what got to the disk after all is no conflict with itself', async () => {
+  const disk = new Disk('one')
+  const left = leftBy(await typed(disk, 'one two'))
+  disk.outside('one two')
+  const next = new OpenDocuments(() => disk)
+  for (const [path, unsaved] of left) next.resume(path, unsaved)
+  await sleep(1)
+  assert.equal(next.at('a.md'), undefined)
+})
+
+test('what somebody else wrote between two pages is not overwritten, and the user is asked', async () => {
+  const disk = new Disk('one')
+  const left = leftBy(await typed(disk, 'one two'))
+  disk.outside('three')
+  const next = new OpenDocuments(() => disk)
+  for (const [path, unsaved] of left) next.resume(path, unsaved)
+  await sleep(1)
+  assert.equal(disk.file?.text, 'three')
+  const document = next.retain('a.md')
+  assert.deepEqual([document.getSnapshot().save, document.getSnapshot().text], ['conflict', 'one two'])
+  // Still undecided when this page goes away, too.
+  assert.equal(leftBy(next)[0]?.[1].text, 'one two')
+  await document.keepMine()
+  assert.equal(disk.file?.text, 'one two')
+})
+
+test('nothing is left for the next page where the last save gets there without this one', async () => {
+  const disk = Object.assign(new Disk('one'), { outlasts: (text: string) => text.length < 10 })
+  const documents = await typed(disk, 'one two')
+  assert.deepEqual(documents.unsaved(), [])
+  documents.at('a.md')?.edit('one two three')
+  assert.equal(documents.unsaved().length, 1)
+  documents.at('a.md')?.edit('one two')
+  // A save that is under way has left without what was typed since.
+  let arrive = (): void => {}
+  disk.beforeWrite = () => new Promise<void>((resolve) => { arrive = resolve })
+  documents.flushAll()
+  documents.at('a.md')?.edit('one 2')
+  assert.equal(documents.unsaved()[0]?.[1].text, 'one 2')
+  arrive()
 })

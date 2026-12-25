@@ -53,7 +53,7 @@ export function apply(ctx: Context): void {
     const t = ctx.locale.bind(NS)
     const injected = (): FileInjected => ({ documents })
 
-    ctx.effect(() => saveOnLeave(documents), 'md-editor: save on leave')
+    ctx.effect(() => saveOnLeave(documents, 'md-editor.unsaved'), 'md-editor: save on leave')
     // Ahead of dsh's own preview, which stays among the ways to open the file.
     ctx.effect(() => ctx.documentPreviews.register({ id: ID, extensions: EXTENSIONS, title: () => t('viewer'), loading: 'renderer' }), 'md-editor: file type')
     ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({ name: 'sidebar.right.tab.document', key: ID, locale: NS, inject: injected, children: { 'md-editor.file.side': { kind: 'list', scope: 'session' } } }, FileView))
