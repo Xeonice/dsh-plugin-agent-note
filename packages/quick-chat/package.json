@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-quick-chat",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A small box over the whole DeepSeek Harness window: ask an agent about the file, table, page, terminal output or answer you are looking at.",
   "keywords": [
     "deepseek-harness",
