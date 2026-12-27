@@ -47,7 +47,7 @@ dsh plugin --profile web add dsh-plugin-md-editor
 
 装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
 
-更新时换成 `dsh-plugin-md-editor@latest` 再运行一次，然后重启 dsh。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.4.0`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
+更新时换成 `dsh-plugin-md-editor@latest` 再运行一次，然后重启 dsh。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.5.0`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
 
 桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-md-editor` 安装。更新时在插件页点开它，按“更新到…”。笔记或批注插件也装着的，先把它们和编辑器都停用，逐个更新完再都打开：有一个还开着，dsh 就会拒绝更新，还会把正在更新的那个关掉。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
 
@@ -58,7 +58,7 @@ pnpm install          # 顺带构建 lib/
 dsh plugin --profile web add "$PWD/packages/md-editor"
 ```
 
-卸载：`dsh plugin --profile web remove dsh-plugin-md-editor`。
+卸载：`dsh plugin --profile web remove dsh-plugin-md-editor`。在客户端里卸的话，笔记或批注插件也装着的，先把它们停用，不然会卸载失败。
 
 ## 给别的插件用
 

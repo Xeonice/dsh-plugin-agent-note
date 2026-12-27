@@ -57,7 +57,7 @@ pnpm install          # 顺带构建 lib/
 dsh plugin --profile web add "$PWD/packages/quick-chat"
 ```
 
-卸载：`dsh plugin --profile web remove dsh-plugin-quick-chat`。发过的会话都在 dsh 里，不受影响。
+卸载：`dsh plugin --profile web remove dsh-plugin-quick-chat`。发过的会话都在 dsh 里，不受影响。在客户端里卸的话，笔记也装着的，先把笔记停用，不然会卸载失败。
 
 ## 用在别的插件里
 

@@ -99,7 +99,7 @@ pnpm install          # 顺带构建 lib/
 dsh plugin --profile web add "$PWD/packages/md-comments"
 ```
 
-卸载：`dsh plugin --profile web remove dsh-plugin-md-comments`。批注文件会留下。
+卸载：`dsh plugin --profile web remove dsh-plugin-md-comments`。批注文件会留下。在客户端里卸的话，编辑器或笔记也装着的，先把它们停用，不然会卸载失败。
 
 ## 代码
 
