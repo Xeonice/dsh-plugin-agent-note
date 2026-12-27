@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Editor } from '@tiptap/core'
 import { undoDepth } from '@tiptap/pm/history'
 import type { DecorationSet } from '@tiptap/pm/view'
-import { activateChange, changeAt, changes, changesIn, revertChange, revertChanges, setBefore } from './changes.ts'
+import { activateChange, changeAt, changes, changesIn, revertChanges, setBefore } from './changes.ts'
 import { MarkdownDoc, isBlank } from '../markdown/markdown.ts'
 import { editorExtensions } from '../markdown/schema.ts'
 import { showBlocks } from '../editor/show.ts'
@@ -87,7 +87,7 @@ function assertReverts(was: string, now: string, next?: (left: number) => number
   while (list().length > 0) {
     const others = list().map(({ id }) => id)
     const [id] = others.splice(next?.(others.length) ?? 0, 1)
-    assert.ok(revertChange(editor, id!))
+    assert.ok(revertChanges(editor, [id!]))
     assert.deepEqual(list().map(({ id }) => id), others, name)
     editor.state.doc.check()
   }
@@ -280,7 +280,7 @@ test('a click on words in a block that is another one too is for the words', () 
 test('taking back is a step of its own', () => {
   const { editor, list, type } = opened('a 一周 b\n', 'a 三天 b\n')
   type(find(editor.state.doc, '三天') + 2, '半')
-  revertChange(editor, list()[0]!.id)
+  revertChanges(editor, [list()[0]!.id])
   assert.equal(editor.state.doc.textContent, 'a 一周半 b')
   editor.commands.undo()
   assert.equal(editor.state.doc.textContent, 'a 三天半 b')
@@ -288,7 +288,7 @@ test('taking back is a step of its own', () => {
 
 test('nothing is drawn any more of a change that is taken back', () => {
   const { editor, list, marks } = opened('a 一周 b\n\nc 旧 d\n', 'a 三天 b\n\nc 新 d\n')
-  revertChange(editor, list()[0]!.id)
+  revertChanges(editor, [list()[0]!.id])
   assert.deepEqual(marks(), ['removed', 'added 新'])
 })
 
@@ -297,8 +297,8 @@ test('two removals with nothing left between them are put back in order', () => 
   const at = find(editor.state.doc, 'b ')
   editor.view.dispatch(editor.state.tr.delete(at, at + 2))
   assert.equal(list().length, 2)
-  revertChange(editor, list()[1]!.id)
-  revertChange(editor, list()[0]!.id)
+  revertChanges(editor, [list()[1]!.id])
+  revertChanges(editor, [list()[0]!.id])
   assert.equal(editor.state.doc.textContent, 'a gone lost c')
 })
 

@@ -25,6 +25,8 @@ export interface Message {
   readonly session?: string
   /** Of an agent: it did what the comment asks, it did not and says why, or it needs the user to decide. */
   readonly outcome?: Outcome
+  /** Of an agent that did what the comment asks: the user has taken it back since. */
+  readonly reverted?: boolean
   /** Answers to a question that the user can pick. */
   readonly options?: readonly string[]
 }
@@ -41,6 +43,13 @@ export interface SentUpTo {
   readonly index: number
 }
 
+/** An answer of an agent in a thread. */
+export interface AnswerIn {
+  readonly id: string
+  /** When the agent gave it. */
+  readonly at: number
+}
+
 /** What the user can do to the comments on a file. */
 export type ThreadChange =
   | { readonly kind: 'add'; readonly text: string; readonly passage?: Anchor }
@@ -53,6 +62,8 @@ export type ThreadChange =
   | { readonly kind: 'sent'; readonly session: string; readonly threads: readonly SentUpTo[] }
   /** What the user said last in these threads is to be sent once more, as nobody has answered it. */
   | { readonly kind: 'again'; readonly ids: readonly string[] }
+  /** The user has taken back what agents say in these answers they have changed, or has undone that. */
+  | { readonly kind: 'revert'; readonly answers: readonly AnswerIn[]; readonly reverted: boolean }
   /** Where threads are, now that the text around them has changed. */
   | { readonly kind: 'place'; readonly passages: Readonly<Record<string, Anchor>> }
 

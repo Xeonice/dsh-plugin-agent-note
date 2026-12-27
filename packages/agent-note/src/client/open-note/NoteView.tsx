@@ -17,6 +17,7 @@ import { subjectOf, type NoteToSend } from '../note-to-agent/subject.ts'
 import { clearOf } from '../../../../quick-chat/src/shared-with-plugins/client/clear-of.ts'
 import { WordedError } from '../../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 import { NoteMargin } from './margin.ts'
+import { Reverts } from './reverts.ts'
 import { SidePane, type Side } from './SidePane.tsx'
 import { place } from './talking.tsx'
 import { textUnder } from './text-under.ts'
@@ -176,10 +177,13 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
       return false
     }
   }
+  const [reverts] = useState(() => new Reverts())
   const accept = async (): Promise<void> => {
     try {
       await document.flush()
+      const seen = remarks.getSnapshot()
       await store.change({ kind: 'accept', version: document.version ?? '' })
+      reverts.accept(store.getSnapshot()?.threads ?? [], seen)
       // Of what an agent says it has done nothing is left to do.
       for (const thread of store.getSnapshot()?.threads ?? []) {
         if (isWaiting(thread) && thread.messages.at(-1)!.outcome === 'changed') await store.change({ kind: 'resolve', id: thread.id, resolved: true })
@@ -188,7 +192,18 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
       fail(cause)
     }
   }
-  const revert = (ids?: readonly string[]): void => { if (ids === undefined) remarks.revert(); else for (const id of ids) remarks.revert(id) }
+  const revert = (ids?: readonly string[]): void => {
+    const was = remarks.getSnapshot()
+    remarks.revert(ids)
+    reverts.add(threads ?? [], was, remarks.getSnapshot())
+    // The state already carries the outcome for the user.
+    document.flush().catch(() => {})
+  }
+  // The text goes first, and with it whatever the user has to decide about that.
+  useEffect(() => {
+    if (!isCurrent || readOnly) return
+    for (const due of reverts.due(margin.threads, remarks.getSnapshot())) void change({ kind: 'revert', ...due })
+  }, [isCurrent, margin, readOnly, remarks, reverts, shown])
 
   const hasFile = margin?.version !== undefined
   const open = (session: string): void => { talking.open(session).catch((cause: unknown) => { say(talking.openFailure(cause)) }) }

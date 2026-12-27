@@ -8,7 +8,7 @@ import { Extension, type AnyExtension, type Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, type Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { ReplaceStep, Transform, type Mapping } from '@tiptap/pm/transform'
+import { ReplaceStep, Step, StepMap, StepResult, Transform, type Mappable, type Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isBlank } from '../markdown/markdown.ts'
 
@@ -105,14 +105,54 @@ export function activateChange({ state, view }: Editor, id: string | undefined):
   if (key.getState(state)!.active !== id) view.dispatch(state.tr.setMeta(key, { active: id } satisfies News))
 }
 
-/** Put back what was there before one change. It is the user's own edit, so an undo takes it back. @returns whether there is such a change. */
-export function revertChange(editor: Editor, id: string): boolean {
-  return revert(editor, key.getState(editor.state)!.hunks.filter(({ change }) => change.id === id))
+/**
+ * Put back what was there before these changes, or before all that are left. It is an edit of the user's own, and one undo takes it back.
+ * @returns whether there is any of them.
+ */
+export function revertChanges(editor: Editor, ids?: readonly string[]): boolean {
+  const { hunks } = key.getState(editor.state)!
+  return revert(editor, ids === undefined ? hunks : hunks.filter(({ change }) => ids.includes(change.id)))
 }
 
-/** The same for all changes that are left, in one step. */
-export function revertChanges(editor: Editor): boolean {
-  return revert(editor, key.getState(editor.state)!.hunks)
+/**
+ * Says in the history that something was put back, and does nothing itself. An undo brings it out the other way round, and a redo as it
+ * was. When others have removed all that was put back, there is nothing left to undo, and it goes as well.
+ */
+class RevertStep extends Step {
+  readonly id: string
+  /** Where that is. */
+  readonly ranges: readonly Range[]
+  readonly isUndone: boolean
+
+  constructor(id: string, ranges: readonly Range[], isUndone = false) {
+    super()
+    this.id = id
+    this.ranges = ranges
+    this.isUndone = isUndone
+  }
+
+  apply(doc: Node): StepResult { return StepResult.ok(doc) }
+  override getMap(): StepMap { return StepMap.empty }
+  invert(): RevertStep { return new RevertStep(this.id, this.ranges, !this.isUndone) }
+
+  /** As a step that replaces something does it. */
+  map(mapping: Mappable): RevertStep | null {
+    const ranges = this.ranges.flatMap((range) => {
+      const [from, to] = [mapping.mapResult(range.from, 1), mapping.mapResult(range.to, -1)]
+      return from.deletedAcross && to.deletedAcross ? [] : [{ from: from.pos, to: Math.max(from.pos, to.pos) }]
+    })
+    return ranges.length === 0 ? null : new RevertStep(this.id, ranges, this.isUndone)
+  }
+
+  toJSON(): object { return { stepType: 'revert', id: this.id, ranges: this.ranges, isUndone: this.isUndone } }
+}
+
+let reverts = 0
+
+/** Of all the times the user has put something back, those that stand after `tr`. */
+export function standingAfter(tr: Transaction, before: readonly string[]): readonly string[] {
+  return tr.steps.reduce((standing, step) => !(step instanceof RevertStep) ? standing
+    : step.isUndone ? standing.filter(id => id !== step.id) : [...standing, step.id], before)
 }
 
 /** A document without some changes, and where a part of it is with them, along with all that has come in its place. */
@@ -148,8 +188,16 @@ export function isRevert(tr: Transaction): boolean {
 
 function revert({ state, view }: Editor, hunks: readonly Hunk[]): boolean {
   if (hunks.length === 0) return false
+  const tr = putBack(state.tr, hunks)
+  const ranges = tr.mapping.maps.flatMap((map, at) => {
+    const { mapping } = tr
+    const found: Range[] = []
+    map.forEach((_start, _end, from, to) => { found.push({ from: mapping.slice(at + 1).map(from, 1), to: mapping.slice(at + 1).map(to, -1) }) })
+    return found
+  })
+  tr.step(new RevertStep(`revert-${reverts += 1}`, ranges))
   // Not one step with what the user has typed right before.
-  view.dispatch(closeHistory(putBack(state.tr, hunks).setMeta(key, { reverted: hunks } satisfies News)))
+  view.dispatch(closeHistory(tr.setMeta(key, { reverted: hunks } satisfies News)))
   return true
 }
 

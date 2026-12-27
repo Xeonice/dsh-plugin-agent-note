@@ -7,7 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { Passages } from '../../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import { startComments } from '../../../test-setup/comments.ts'
 import { code } from '../../../test-setup/host.ts'
-import { isUnsent, isWaiting, type Margin, type MarginNow, type Thread } from '../../both/contract.ts'
+import { isUnsent, isWaiting, type Margin, type MarginNow, type Message, type Thread } from '../../both/contract.ts'
 
 /** A margin without the version of its note. */
 const plain = ({ version: _, ...margin }: MarginNow): Margin => margin
@@ -507,6 +507,30 @@ test('what an agent has left without an answer can be sent once more', async () 
   await change(path, { kind: 'resolve', id: first, resolved: true })
   assert.deepEqual(await again(), [false, false])
   await assert.rejects(change(path, { kind: 'again' }), code('BAD_REQUEST'))
+})
+
+test('an answer whose change the user has taken back says so, until they undo that', async () => {
+  const { agent, change, margin, mine } = await startComments()
+  const path = await mine('plan.md', 'text')
+  const { id } = await change(path, { kind: 'add', text: 'two hours' })
+  const { id: other } = await change(path, { kind: 'add', text: 'who watches it' })
+  await agent.comment('reply', path, { id, outcome: 'changed', text: 'done' })
+  await agent.comment('reply', path, { id: other, outcome: 'declined', text: 'no' })
+  const said = async (id: string | undefined): Promise<readonly Message[]> => (await margin(path)).threads.find(thread => thread.id === id)!.messages
+  const [first, second] = [(await said(id)).at(-1)!, (await said(other)).at(-1)!]
+  const answers = [{ id, at: first.at }, { id: other, at: second.at }, { id: 'gone', at: first.at }]
+  await change(path, { kind: 'revert', answers, reverted: true })
+  // Read again from the file.
+  assert.deepEqual([(await said(id)).at(-1), (await said(other)).at(-1)], [{ ...first, reverted: true }, second])
+
+  // The next answer is one of its own.
+  await change(path, { kind: 'reply', id, text: 'a day then' })
+  await agent.comment('reply', path, { id, outcome: 'changed', text: 'a day it is' })
+  assert.deepEqual((await said(id)).map(({ reverted }) => reverted), [undefined, true, undefined, undefined])
+
+  await change(path, { kind: 'revert', answers, reverted: false })
+  assert.deepEqual((await said(id))[1], first)
+  await assert.rejects(change(path, { kind: 'revert', reverted: true }), code('BAD_REQUEST'))
 })
 
 test('an agent that answers after all has answered what was to be sent again', async () => {

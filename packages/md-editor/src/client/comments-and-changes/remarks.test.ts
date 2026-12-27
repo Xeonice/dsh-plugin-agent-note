@@ -5,9 +5,8 @@ import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { DecorationSet } from '@tiptap/pm/view'
 import { find, withPlugins } from '../../../test-setup/editor.ts'
+import { openWith } from '../../../test-setup/remarks.ts'
 import type { Anchor } from '../../shared-with-plugins/both/passages.ts'
-import { showBlocks } from '../editor/show.ts'
-import { dispatchTheirs } from '../editor/undo.ts'
 import { MarkdownDoc } from '../markdown/markdown.ts'
 import { editorExtensions } from '../markdown/schema.ts'
 import { withoutChanges } from './changes.ts'
@@ -32,20 +31,11 @@ const passage = (exact: string, more: Partial<Anchor> = {}): Anchor => ({ exact,
 /** A document that is open, with what there is to say about it. */
 function opened(text: string, comments: readonly Comment[] = []) {
   const remarks = new Remarks()
-  const editor = new Editor({ element: null, extensions: [...editorExtensions, ...remarksIn(remarks)], content: new MarkdownDoc(text).doc.toJSON() })
-  withPlugins(editor)
+  const { editor, theirs } = openWith(remarks, text)
   const said = (from: number, to: number): string => editor.state.doc.textBetween(from, to, '|')
-  remarks.attach(editor)
   remarks.comment(comments)
   return {
-    remarks, editor,
-    /** An agent writes the file anew, and the page is told what it said before. */
-    theirs: (now: string, before = text) => {
-      const { tr } = editor.state
-      showBlocks(tr, new MarkdownDoc(now, editor.schema).doc.children)
-      dispatchTheirs(editor, tr)
-      remarks.compare(before)
-    },
+    remarks, editor, theirs,
     now: () => Object.fromEntries(remarks.getSnapshot().placed.map(comment => [comment.id, 'from' in comment ? `${comment.state} ${said(comment.from, comment.to)}` : comment.state])),
     changes: () => remarks.getSnapshot().changes.map(({ removed, added }) => `${removed}→${added}`),
     /** Which elements the text has, by a part of their class or another attribute. */
@@ -218,7 +208,7 @@ test('an undo of a revert is compared again, as the text was the same before', (
   const all = changes()
   assert.equal(all.length, 2)
   for (const left of [0, 1]) {
-    remarks.revert(left === 0 ? undefined : remarks.getSnapshot().changes[0]!.id)
+    remarks.revert(left === 0 ? undefined : [remarks.getSnapshot().changes[0]!.id])
     assert.equal(changes().length, left)
     editor.commands.undo()
     // Nothing was saved in between, so the page is told the same.
@@ -228,6 +218,28 @@ test('an undo of a revert is compared again, as the text was the same before', (
   const { changes: shown } = remarks.getSnapshot()
   remarks.compare(NOTE)
   assert.equal(remarks.getSnapshot().changes, shown)
+})
+
+test('what the user has put back is known for as long as it stands', () => {
+  const { remarks, editor, theirs, changes } = opened(NOTE)
+  const now = NOTE.replace('用一周', '用三天').replace('3. 全量发布', '3. 全量发布\n4. 写总结')
+  theirs(now)
+  const standing = (): number => remarks.getSnapshot().reverts.length
+  remarks.revert(['no such change'])
+  assert.equal(standing(), 0)
+  remarks.revert([remarks.getSnapshot().changes[0]!.id])
+  const [first] = remarks.getSnapshot().reverts
+  editor.view.dispatch(editor.state.tr.insertText('新的', 1))
+  theirs(NOTE.replace('用一周', '用一周多').replace('3. 全量发布', '3. 全量发布\n4. 写总结'))
+  assert.deepEqual(remarks.getSnapshot().reverts, [first], 'typing, and what others write, leave it')
+  remarks.revert()
+  assert.deepEqual([standing(), changes()], [2, []])
+  editor.commands.undo()
+  assert.deepEqual(remarks.getSnapshot().reverts, [first])
+  editor.commands.redo()
+  assert.equal(standing(), 2)
+  while (editor.can().undo()) editor.commands.undo()
+  assert.equal(standing(), 0)
 })
 
 test('a block of others that the user has made a list of is taken back with its bullet', () => {

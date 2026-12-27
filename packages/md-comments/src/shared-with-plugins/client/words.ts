@@ -28,6 +28,7 @@ export const zhComments = {
   'outcome.changed': '已改',
   'outcome.declined': '没改',
   'outcome.question': '要你定',
+  'outcome.reverted': '已退回',
 
   'change.revert': '退回',
 
@@ -65,6 +66,7 @@ export const enComments: Record<CommentKey, string> = {
   'outcome.changed': 'Changed',
   'outcome.declined': 'Not changed',
   'outcome.question': 'Your call',
+  'outcome.reverted': 'Reverted',
 
   'change.revert': 'Revert',
 

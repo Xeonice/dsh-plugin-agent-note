@@ -191,8 +191,9 @@ function Quote({ passage, t }: { passage: Anchor | undefined; t: CommentTranslat
   return passage === undefined ? <blockquote data-whole="">{t('comment.onWhole')}</blockquote> : <blockquote title={passage.exact}>{passage.original ?? passage.exact}</blockquote>
 }
 
-function Outcome({ message: { outcome }, t }: { message: Message; t: CommentTranslate }) {
-  return outcome === undefined ? null : <b data-outcome={outcome}>{t(`outcome.${outcome}`)}</b>
+function Outcome({ message: { outcome, reverted }, t }: { message: Message; t: CommentTranslate }) {
+  const now = reverted === true ? 'reverted' : outcome
+  return now === undefined ? null : <b data-outcome={now}>{t(`outcome.${now}`)}</b>
 }
 
 /** A small button of a card; the card behind it does not hear the click. */

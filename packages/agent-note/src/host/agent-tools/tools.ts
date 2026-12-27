@@ -5,7 +5,7 @@ import { FsError, FsVersion, type FsObservation, type FsTarget } from '@deepseek
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { ToolArgsError, defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
-import { TOOL as FILE_COMMENTS } from '../../../../md-comments/src/shared-with-plugins/both/tool.ts'
+import { NO_IDS, TOOL as FILE_COMMENTS } from '../../../../md-comments/src/shared-with-plugins/both/tool.ts'
 import { Refusal, readMarkdown } from '../../../../md-editor/src/shared-with-plugins/host/http.ts'
 import type { LastSeen } from './guard.ts'
 import type { NoteAgent, NoteLibrary, Saved } from '../disk/library.ts'
@@ -427,7 +427,7 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
   ctx.tools.register(defineTool({
     name: 'note_comment',
     description: 'Read and answer the user\'s comments on a note, or leave a question beside a note of yours. '
-      + 'When the user sends you comments, deal with each one, changing the note where it asks for that, and then reply to every one by its id; there is no need to repeat the replies in the conversation. '
+      + `When the user sends you comments, deal with each one, changing the note where it asks for that, and then reply to every one by its id; there is no need to repeat the replies in the conversation. ${NO_IDS} `
       + 'Only the user closes comments. Do not write answers or questions into the text of the note.',
     host: 'independent',
     parameters: {
@@ -616,7 +616,7 @@ function commentOf(thread: Thread): Comment {
 function renderComments({ comments, id, left }: { readonly comments?: readonly Comment[]; readonly id?: string; readonly left?: number }): string {
   if (id !== undefined) return replies.asked(id)
   const rest = left === 0 ? 'No comment is waiting for your reply' : `${left} ${left === 1 ? 'comment is' : 'comments are'} waiting for your reply`
-  if (comments === undefined) return replies.answered(rest)
+  if (comments === undefined) return replies.answered(`${rest}. ${NO_IDS}`)
   return [rest, ...comments.map(({ id, passage, heading, turn, messages }) => [
     `\nComment ${id}${turn === 'user' ? ' (waiting for the user)' : ''}`,
     ...passage === undefined ? ['On the whole note'] : [`On${heading === undefined ? '' : ` "${heading}"`}: ${passage}`],

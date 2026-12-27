@@ -6,8 +6,8 @@ import type { ReactNode } from 'react'
 import { Extension, type AnyExtension, type Editor } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import { keydownHandler } from '@tiptap/pm/keymap'
-import { Plugin, type EditorState } from '@tiptap/pm/state'
-import { activateChange, changeAt, changes, changesIn, revertChange, revertChanges, setBefore, withoutChanges, type TextChange } from './changes.ts'
+import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { activateChange, changeAt, changes, changesIn, revertChanges, setBefore, standingAfter, withoutChanges, type TextChange } from './changes.ts'
 import {
   anchorOf, comments, commentsAt, commentsIn, inPlaceOf, outdatedComments, placeComments, selectedIn, setActiveComment, setComments, type Comment, type PlacedComment,
 } from './comments.ts'
@@ -32,13 +32,15 @@ export interface RemarksState {
   readonly placed: readonly PlacedComment[]
   /** What others have changed, from the start of the text to its end. */
   readonly changes: readonly TextChange[]
+  /** Each time the user has put back what others had changed, in that order. An undo takes one out, and a redo brings it back. */
+  readonly reverts: readonly string[]
   /** The comment or the change the user is looking at. */
   readonly active: string | undefined
   /** How often the user has clicked on one in the text, also on the one they are looking at. */
   readonly pointed: number
 }
 
-const NONE: RemarksState = { placed: [], changes: [], active: undefined, pointed: 0 }
+const NONE: RemarksState = { placed: [], changes: [], reverts: [], active: undefined, pointed: 0 }
 
 export class Remarks {
   #actions: readonly SelectionAction[]
@@ -123,8 +125,8 @@ export class Remarks {
     this.#look(editor)
   }
 
-  /** What there is to see in the document now. */
-  #look({ state }: Editor): void {
+  /** What there is to see in the document now. @param tr - what has just been done to it, if anything. */
+  #look({ state }: Editor, tr?: Transaction): void {
     const changes = changesIn(state)
     let placed = commentsIn(state)
     if (this.#removed.size > 0) {
@@ -137,7 +139,8 @@ export class Remarks {
       })
       placed = now.length === this.#state.placed.length && now.every((comment, at) => comment === this.#state.placed[at]) ? this.#state.placed : now
     }
-    if (placed !== this.#state.placed || changes !== this.#state.changes) this.#set({ ...this.#state, placed, changes })
+    const reverts = tr === undefined ? this.#state.reverts : standingAfter(tr, this.#state.reverts)
+    if (placed !== this.#state.placed || changes !== this.#state.changes || reverts !== this.#state.reverts) this.#set({ ...this.#state, placed, changes, reverts })
   }
 
   /** @param isShown - bring its place into view. */
@@ -173,11 +176,9 @@ export class Remarks {
     if (id !== undefined) this.#set({ ...this.#state, pointed: this.#state.pointed + 1 })
   }
 
-  /** Put back what the text said before one change of others, or before all of them. The user can undo that. */
-  revert(id?: string): void {
-    if (this.#editor === undefined) return
-    if (id === undefined) revertChanges(this.#editor)
-    else revertChange(this.#editor, id)
+  /** Put back what the text said before these changes of others, or before all of them. The user can undo that. */
+  revert(ids?: readonly string[]): void {
+    if (this.#editor !== undefined) revertChanges(this.#editor, ids)
   }
 
   /** Comments that are easier to find by what the text says now. */
@@ -190,7 +191,7 @@ export class Remarks {
     this.#editor = editor
     // Another editor has a schema of its own.
     this.#original = undefined
-    const look = (): void => { this.#look(editor) }
+    const look = ({ transaction }: { transaction: Transaction }): void => { this.#look(editor, transaction) }
     editor.on('transaction', look)
     setComments(editor, this.#comments)
     this.recompare()

@@ -9,7 +9,7 @@ import { Refusal } from '../../../../md-editor/src/shared-with-plugins/host/http
 import type { Comments } from '../disk/comments.ts'
 import { openFile } from '../files.ts'
 import { isSame } from '../../shared-with-plugins/host/record-text.ts'
-import { TOOL } from '../../shared-with-plugins/both/tool.ts'
+import { NO_IDS, TOOL } from '../../shared-with-plugins/both/tool.ts'
 import type { CallRecord } from '../../both/contract.ts'
 import { OUTCOMES, isUnanswered, type Message, type Outcome, type Thread } from '../../shared-with-plugins/both/threads.ts'
 
@@ -45,7 +45,7 @@ export function registerCommentTool(ctx: Context, comments: Comments): void {
   ctx.tools.register(defineTool({
     name: TOOL,
     description: 'Read and answer the user\'s comments on a Markdown file of the workspace. '
-      + 'When the user sends you comments, deal with each one, changing the file where it asks for that, and then reply to every one by its id; there is no need to repeat the replies in the conversation. '
+      + `When the user sends you comments, deal with each one, changing the file where it asks for that, and then reply to every one by its id; there is no need to repeat the replies in the conversation. ${NO_IDS} `
       + 'Only the user closes comments. Do not write answers into the text of the file. '
       + 'If you have a question that no comment is about, ask it in the conversation.',
     host: 'independent',
@@ -180,7 +180,7 @@ const elsewhereText = (name: string): string => `The comments on ${name} may bel
 
 function renderComments({ comments, left, elsewhere }: { readonly comments?: readonly Comment[]; readonly left: number; readonly elsewhere?: string }): string {
   const rest = left === 0 ? 'No comment is waiting for your reply' : `${left} ${left === 1 ? 'comment is' : 'comments are'} waiting for your reply`
-  if (comments === undefined) return `Replied. ${rest}`
+  if (comments === undefined) return `Replied. ${rest}. ${NO_IDS}`
   return [
     rest,
     ...elsewhere === undefined ? [] : [elsewhereText(elsewhere)],

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { prepared } from '../../../test-setup/host.ts'
 import { PLAN, QUOTE, code } from '../../../test-setup/world.ts'
+import { NO_IDS } from '../../shared-with-plugins/both/tool.ts'
 import { recordOf } from '../disk/record.ts'
 
 describe('md_comment', () => {
@@ -38,8 +39,8 @@ describe('md_comment', () => {
     const [one, two] = [await add('docs/plan.md', 'one'), await add('docs/plan.md', 'two')]
     const { reply } = session('s1')
     const first = await reply('docs/plan.md', one, 'Changed.')
-    assert.equal(shown({ action: 'reply' }, first), 'Replied. 1 comment is waiting for your reply')
-    assert.equal(shown({ action: 'reply' }, await reply('docs/plan.md', two)), 'Replied. No comment is waiting for your reply')
+    assert.equal(shown({ action: 'reply' }, first), `Replied. 1 comment is waiting for your reply. ${NO_IDS}`)
+    assert.equal(shown({ action: 'reply' }, await reply('docs/plan.md', two)), `Replied. No comment is waiting for your reply. ${NO_IDS}`)
     const [thread] = (await read('docs/plan.md')).threads
     assert.deepEqual(thread!.messages.map(({ by, text, session, outcome }) => ({ by, text, session, outcome })), [
       { by: 'user', text: 'one', session: undefined, outcome: undefined }, { by: 'agent', text: 'Changed.', session: 's1', outcome: 'changed' },

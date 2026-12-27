@@ -56,6 +56,12 @@ export function changeThreads(threads: readonly Thread[], change: ThreadChange, 
       // An answer may have come meanwhile.
       return { threads: threads.map(thread => thread.sent !== undefined && change.ids.includes(thread.id) && isWithAgent(thread) ? { ...thread, sent: { ...thread.sent, again: true } } : thread) }
     }
+    case 'revert': {
+      const { answers, reverted } = change
+      if (!Array.isArray(answers)) throw new Refusal(400, 'BAD_REQUEST', 'answers is a list')
+      const isMeant = (thread: string, { at, outcome }: Message): boolean => outcome === 'changed' && answers.some(answer => answer.id === thread && answer.at === at)
+      return { threads: threads.map(thread => ({ ...thread, messages: thread.messages.map(message => isMeant(thread.id, message) ? withReverted(message, reverted === true) : message) })) }
+    }
     case 'place': return { threads: threads.map(thread => Object.hasOwn(change.passages, thread.id) ? { ...thread, passage: anchorOf(change.passages[thread.id]!) } : thread) }
     default: throw new Refusal(400, 'BAD_REQUEST', 'no such change')
   }
@@ -114,6 +120,10 @@ function withThread(threads: readonly Thread[], id: string, next: (thread: Threa
   return threads.map(thread => thread.id === id ? next(thread) : thread)
 }
 
+function withReverted({ reverted: _, ...message }: Message, reverted: boolean): Message {
+  return reverted ? { ...message, reverted } : message
+}
+
 function reopened({ resolved: _, ...thread }: Thread): Thread {
   return thread
 }
@@ -167,11 +177,11 @@ function threadOf(value: unknown): Thread[] {
 }
 
 function readMessage(value: unknown): Message[] {
-  const { by, at, text, session, outcome, options, ...rest } = (value ?? {}) as Partial<Record<keyof Message, unknown>>
+  const { by, at, text, session, outcome, reverted, options, ...rest } = (value ?? {}) as Partial<Record<keyof Message, unknown>>
   if (by !== 'user' && by !== 'agent' || typeof at !== 'number' || typeof text !== 'string') return []
   const known = OUTCOMES.find(item => item === outcome)
   const choices = list(options).filter(option => typeof option === 'string')
-  return [{ by, at, text, ...typeof session === 'string' ? { session } : {}, ...known === undefined ? {} : { outcome: known }, ...choices.length === 0 ? {} : { options: choices }, ...rest }]
+  return [{ by, at, text, ...typeof session === 'string' ? { session } : {}, ...known === undefined ? {} : { outcome: known }, ...reverted === true ? { reverted } : {}, ...choices.length === 0 ? {} : { options: choices }, ...rest }]
 }
 
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : []
