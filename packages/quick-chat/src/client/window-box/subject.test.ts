@@ -1,13 +1,13 @@
 /** What the box over the window has in it, and what is left of that once a conversation has it. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Picture } from '../sending/conversations.ts'
-import { zhTalk, type TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
+import type { Picture } from '../../shared-with-plugins/client/outgoing.ts'
+import { zh, type Translate } from '../locales.ts'
 import type { GoingComments } from './comments.ts'
 import { GatheredStore, type Thing } from './gathered.ts'
 import { subjectOf, type InBox } from './subject.ts'
 
-const t: TalkTranslate = (key, params = {}) => zhTalk[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
+const t: Translate = (key, params = {}) => zh[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 const file = (path: string): Thing => ({ kind: 'file', path, address: path })
 const pieceOf = (path: string, text: string): Thing => ({ kind: 'piece', piece: { origin: { kind: 'file', path, address: path }, text, where: { kind: 'lines', from: 3, to: 3 } } })
 const picture = (id: string): Picture => ({ id, name: id, mediaType: 'image/png', data: '' })

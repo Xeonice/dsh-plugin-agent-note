@@ -8,6 +8,7 @@ export const zhWindow = {
   'window.invite': '问点什么…',
   'window.front': '正开着的那个：{name}',
   'window.comments': '批注 {count} 条',
+  'window.without': '这次不带批注',
   'window.name': '关于 {name}',
   'window.nameComments': '按批注改 {name}',
 
@@ -32,6 +33,7 @@ export const enWindow: Record<WindowKey, string> = {
   'window.invite': 'Ask anything…',
   'window.front': 'What is open: {name}',
   'window.comments': 'Comments: {count}',
+  'window.without': 'Leave the comments out this time',
   'window.name': 'About {name}',
   'window.nameComments': 'Comments: {name}',
 

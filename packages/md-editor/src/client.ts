@@ -13,12 +13,13 @@ import { FileStatus, FileView, type FileInjected } from './client/open-file/File
 export type { OpenFileOwner } from './client/open-file/FileView.tsx'
 import { fileIo } from './client/open-file/files.ts'
 import { en, zh, type EditorKey } from './client/locales.ts'
-import { addStyles, saveOnLeave } from './client/whole-page.ts'
+import { saveOnLeave } from './client/whole-page.ts'
+import { addStyles } from './shared-with-plugins/client/styles.ts'
 
 export { ApiError, HostApi } from './client/api.ts'
 export { ConflictError, OpenDocuments, type DocumentIo, type OpenDocument } from './client/open-file/document.ts'
 export { DocumentView, Message, SaveStatus, useDocument } from './client/open-file/DocumentView.tsx'
-export { Glyph } from './client/menus/BlockIcon.tsx'
+export { Glyph } from './shared-with-plugins/client/Glyph.tsx'
 export type { TextChange } from './client/comments-and-changes/changes.ts'
 export type { PlacedComment } from './client/comments-and-changes/comments.ts'
 export type { Anchor } from './shared-with-plugins/both/passages.ts'
@@ -26,7 +27,8 @@ export { pastedPictures, type Pictures } from './client/editor/pictures.ts'
 export { Remarks, type RemarksState, type SelectionAction } from './client/comments-and-changes/remarks.ts'
 export { failureText, reasonText } from './client/failure.ts'
 export type { EditorKey } from './client/locales.ts'
-export { addStyles, saveOnLeave } from './client/whole-page.ts'
+export { saveOnLeave } from './client/whole-page.ts'
+export { addStyles } from './shared-with-plugins/client/styles.ts'
 /** Where other plugins can put something beside a file. One that is built on these can tell by this that it has got an editor from before there were any. */
 export const PLACES = ['md-editor.file.side', 'md-editor.file.action'] as const
 /** Copy of the editor, for the copy of a plugin that shows it. */

@@ -4,11 +4,11 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconListPenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Over } from 'dsh-plugin-quick-chat/client'
 import { titleIn } from '../begun.ts'
 import { isKeptByAgents, nameOf, type Library } from '../library.ts'
 import { useMissing } from './NoteName.tsx'
 import type { TalkTranslate } from '../talk-locales.ts'
-import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 import { notesOf, type NoteDeed, type TurnNote } from './turn-notes.ts'
 
 export interface TurnNotesInjected {

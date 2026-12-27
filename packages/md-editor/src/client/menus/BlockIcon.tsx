@@ -1,6 +1,7 @@
 /** Pictograms of the toolbar and the `/` menu. */
 import type { ReactNode } from 'react'
 import { IconChecklistOutlineRegular, IconQuoteOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Glyph } from '../../shared-with-plugins/client/Glyph.tsx'
 import type { EditorKey } from '../locales.ts'
 
 const ICONS: Partial<Record<EditorKey, ReactNode>> = {
@@ -20,13 +21,4 @@ const ICONS: Partial<Record<EditorKey, ReactNode>> = {
 
 export function BlockIcon({ id }: { id: EditorKey }) {
   return ICONS[id]
-}
-
-/** For what dsh has no icon, drawn on its 16px grid. */
-export function Glyph({ draw }: { draw: string }) {
-  return (
-    <svg width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={draw} />
-    </svg>
-  )
 }

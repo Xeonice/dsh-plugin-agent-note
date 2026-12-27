@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-agent-note",
   "version": "0.4.0",
-  "description": "Markdown notes for DeepSeek Harness: a rich-text notes page for people, and tools that let agents write and organize notes too.",
+  "description": "Markdown notes for DeepSeek Harness: a rich-text notes page for people, and tools that let agents write and organize notes too. Comes with the editor and the quick chat it is put together from, and with comments on any Markdown file.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -60,11 +60,11 @@
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-client-ui-tool",
-        "@deepseek-ai/dsh-client-ui-workspace"
+        "@deepseek-ai/dsh-client-ui-tool"
       ],
       "external": [
-        "dsh-plugin-md-editor/client"
+        "dsh-plugin-md-editor/client",
+        "dsh-plugin-quick-chat/client"
       ]
     }
   },
@@ -78,7 +78,9 @@
     "prepare": "node ../../scripts/build.mjs packages/agent-note"
   },
   "dependencies": {
-    "dsh-plugin-md-editor": "0.4.0"
+    "dsh-plugin-md-comments": "0.4.0",
+    "dsh-plugin-md-editor": "0.4.0",
+    "dsh-plugin-quick-chat": "0.4.0"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-fs": ">=0.3.0-0 <0.4.0-0",
@@ -105,7 +107,6 @@
     "@deepseek-ai/dsh-client-ui-sidebar-right": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-tool": "0.3.0-rc.4",
-    "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.4",
     "@deepseek-ai/dsh-fs": "0.3.0-rc.4",
     "@deepseek-ai/dsh-fs-local": "0.3.0-rc.4",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.4",

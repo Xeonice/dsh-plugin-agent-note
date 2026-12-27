@@ -37,8 +37,6 @@ test('what is typed and begun goes along with a note, but typing not to the tras
   // What is begun beside it stays with what is typed, as the user can keep that where it is.
   assert.deepEqual([documents.at('/lib/b.md'), documents.at('/lib/.trash/b.md'), begun.get('/lib/b.md')], [b, undefined, 'say b'])
   assert.deepEqual(about, ['/lib/Work/a.md', '/lib/b.md'])
-  // Without conversations there is nothing to take along of them.
-  takeAlong(going('/lib/c.md', '/lib/d.md'), { documents, talk: undefined })
   dropBegun('/lib/Work/a.md')
   await documents.flush('/lib/Work/a.md')
   await documents.flush('/lib/b.md')

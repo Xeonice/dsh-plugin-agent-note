@@ -1,5 +1,5 @@
 /** Reads the pictures the user adds. */
-import type { Picture } from '../sending/conversations.ts'
+import type { Picture } from '../../shared-with-plugins/client/outgoing.ts'
 
 /** What dsh takes in a message. */
 const TYPES: readonly Picture['mediaType'][] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']

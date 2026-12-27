@@ -90,7 +90,7 @@ dsh plugin --profile web add "$PWD/packages/md-editor"
 | `host.ts` | 读写工作区里的 `.md` |
 | `client.ts` | 接进 dsh；它导出的，就是别的插件能用的编辑器 |
 | `both/` | 页面用的接口叫什么 |
-| `shared-with-plugins/` | 另外两个插件也用、打包时各带一份的：检查请求、报错、读文本，按路径找文件，哪些算 Markdown 文件，按文字找回一段话 |
+| `shared-with-plugins/` | 别的插件也用、打包时各带一份的：检查请求、报错、读文本，按路径找文件，哪些算 Markdown 文件，按文字找回一段话，画图标，把样式放进页面 |
 | `client/open-file/` | 文件标签页，自动保存和冲突 |
 | `client/editor/`、`client/menus/`、`client/code-blocks/` | 编辑器；工具栏、`/` 菜单和颜色；代码块 |
 | `client/markdown/` | Markdown 的读入和写回 |

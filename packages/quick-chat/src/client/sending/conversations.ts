@@ -9,11 +9,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
 import { isText, partsOf, textFrom } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
 import { BySubject, type PlaceOf } from '../../shared-with-plugins/client/by-subject.ts'
+import type { Outbound, Picture, Target } from '../../shared-with-plugins/client/outgoing.ts'
+import { KEYS } from '../browser-keys.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** The conversation in the box, and one that is being sent something. */
-    agentNote: unknown
+    quickChat: unknown
   }
 }
 
@@ -22,16 +24,13 @@ type RequestId = NonNullable<Parameters<ISession['prompt']>[3]>
 /** The Host half of dsh has something else by the name of `sessions`, and its type is the one that `Context` has here. */
 export type Services = Pick<Context, 'workspaces' | 'uiWorkspace' | 'uiSession' | 'conversation'> & { readonly sessions: ISessions }
 
-const SOURCE = 'agentNote'
+const SOURCE = 'quickChat'
 /** The way of working that keeps the tools of plugins from no model that is given dsh's tools: dsh's standard one. */
 const WITH_TOOLS = 'standard'
 /** In this one an agent calls tools from programs it writes, */
 const IN_PROGRAMS = 'ptc'
 /** and models that come through this do not get what runs programs. */
 const WITHOUT_PROGRAMS = 'antigravity'
-/** Where a message goes: a conversation there is, or a new one in a workspace. */
-export type Target = { readonly session: string } | { readonly workspace: string | undefined }
-
 export interface Conversation {
   readonly id: string
   readonly title: string
@@ -233,28 +232,6 @@ function until<T>(source: Source<T>, isSo: (value: T) => boolean): Promise<void>
 /** Stores of dsh need their `this`, which React does not keep. */
 const sourceOf = <T>(store: Source<T>): Source<T> => ({ getSnapshot: () => store.getSnapshot(), subscribe: listener => store.subscribe(listener) })
 
-/** A picture as dsh takes it. */
-export interface Picture {
-  /** Stands for what is in it: the same as long as that is, and another one for anything else. It is what tells a message that is sent again. */
-  readonly id: string
-  readonly name: string
-  readonly mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
-  /** Base64. */
-  readonly data: string
-  /** The text says where it is as well, so a model that takes no pictures gets the message without it. */
-  readonly isNamed?: true
-}
-
-/** What goes to a conversation. */
-export interface Outbound {
-  readonly text: string
-  /** What tells it from another message besides its pictures, if not all of its text does: some of that may be new when the user sends the same again. */
-  readonly same?: string
-  readonly pictures?: readonly Picture[]
-  /** Title for the conversation if it is a new one. dsh would make one of the first words, which are a path. */
-  readonly name: string
-}
-
 /** A message nobody has answered for. dsh may have taken it all the same, and takes the same request only once. */
 interface Attempt {
   readonly message: string
@@ -270,9 +247,9 @@ interface Attempt {
 const requestId = (): RequestId => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('') as RequestId
 
 export class Talk {
-  readonly chosen = new Chosen({ key: 'agent-notes.chosen', read: choiceFrom })
+  readonly chosen = new Chosen({ key: KEYS.chosen, read: choiceFrom })
   /** The conversations that are at work for something, or were and have said something the user has not put away yet. */
-  readonly followed = new BySubject<readonly string[]>({ key: 'agent-notes.followed', read: value => Array.isArray(value) && value.every(isText) ? value : undefined })
+  readonly followed = new BySubject<readonly string[]>({ key: KEYS.followed, read: value => Array.isArray(value) && value.every(isText) ? value : undefined })
   /** What is being sent. The page may show something else meanwhile, and come back before it is done. */
   readonly sends = new BySubject<SendState>()
   readonly sessions: Source<SessionListState>
@@ -492,11 +469,4 @@ export class Talk {
   async #ready(): Promise<void> {
     await Promise.all([this.sessions, this.workspaces].map(source => until<{ readonly phase: string }>(source, ({ phase }) => phase === 'ready')))
   }
-}
-
-/** Set while this dsh has conversations. */
-export class TalkSource extends Store<Talk | undefined> {
-  constructor() { super(undefined) }
-
-  override set(talk: Talk | undefined): void { super.set(talk) }
 }

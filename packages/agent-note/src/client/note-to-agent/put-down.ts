@@ -1,5 +1,5 @@
 /** Puts down beside a note what a conversation has got of it. */
-import { WordedError } from '../../../../quick-chat/src/client/sending/failure.ts'
+import { WordedError } from '../../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 import type { TalkTranslate } from '../talk-locales.ts'
 
 /** How often, and how far apart. The agent has it by then, and would get it again. */

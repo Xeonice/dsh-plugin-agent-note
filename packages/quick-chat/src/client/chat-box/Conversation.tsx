@@ -9,7 +9,8 @@ import { waitingIn, type Source, type Talk, type Waiting } from '../sending/conv
 import { talkFailure } from '../sending/failure.ts'
 import { lastWords, type LastWords, type Reading } from './last-words.ts'
 import { Without } from './dsh-field.ts'
-import { OPENS_ITSELF, Over } from './over.ts'
+import { OPENS_ITSELF } from '../../shared-with-plugins/client/opens-itself.ts'
+import { Over } from './over.ts'
 import type { Setting } from '../../shared-with-plugins/client/setting.ts'
 import type { ChatTranslate } from './words.ts'
 
@@ -43,17 +44,17 @@ interface ConversationOwner extends Shown {
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** The conversation itself. A slot, as dsh hands a conversation down to those only. */
-    'agent-note.conversation': { kind: 'single'; scope: 'session'; owner: ConversationOwner }
+    'quick-chat.conversation': { kind: 'single'; scope: 'session'; owner: ConversationOwner }
   }
 
   interface SlotFactoryMap {
     /** The conversation in the box, for any page that has one. */
-    'agent-note.chat': {
+    'quick-chat.chat': {
       scope: 'root'
       props: ConversationOver
       inject: HeldInjected
-      locale: 'agentNote'
-      children: { 'agent-note.conversation': { kind: 'single'; scope: 'session' } }
+      locale: 'quickChat'
+      children: { 'quick-chat.conversation': { kind: 'single'; scope: 'session' } }
     }
   }
 }
@@ -68,7 +69,7 @@ export function useWaiting(talk: Talk, session: string | undefined): Waiting | u
   return useSyncExternalStore(pending?.subscribe ?? subscribeNothing, () => waitingIn(pending))
 }
 
-type HeldProps = ConversationOver & InjectFace<HeldInjected> & Pick<PropsRenderSlots<'agent-note.conversation'>, 'renderSlot' | 'SessionProvider'> & { readonly t: ChatTranslate }
+type HeldProps = ConversationOver & InjectFace<HeldInjected> & Pick<PropsRenderSlots<'quick-chat.conversation'>, 'renderSlot' | 'SessionProvider'> & { readonly t: ChatTranslate }
 
 export function HeldConversation(props: HeldProps) {
   return <Held key={props.session} {...props} />
@@ -97,7 +98,7 @@ function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, lat
   if (held === undefined) return undefined
   return (
     <SessionProvider session={held}>
-      {renderSlot('agent-note.conversation', { over, isOpen, latest, setting, onOpen, onPage, onDismiss, waiting, hasCard })}
+      {renderSlot('quick-chat.conversation', { over, isOpen, latest, setting, onOpen, onPage, onDismiss, waiting, hasCard })}
     </SessionProvider>
   )
 }
@@ -115,7 +116,7 @@ export interface ConversationInjected {
   hooks: { reading: Source<Reading> }
 }
 
-type ConversationProps = PropsRuntime<'agent-note.conversation'> & PropsRenderFactories & InjectFace<ConversationInjected> & { readonly t: ChatTranslate }
+type ConversationProps = PropsRuntime<'quick-chat.conversation'> & PropsRenderFactories & InjectFace<ConversationInjected> & { readonly t: ChatTranslate }
 
 export function Conversation(props: ConversationProps) {
   return props.isOpen ? <Whole {...props} /> : <Line {...props} />
@@ -155,9 +156,9 @@ function Whole({ sessionId, useSession, renderFactorySlot, over, latest, setting
   }
   return (
     <Over value={over}>
-      {isBeside && waiting !== undefined ? <p role="status" className="agent-note-beside">{t(waiting === 'there' ? 'box.planBeside' : 'box.askingBeside')}</p>
-        : waiting === 'there' && <button type="button" className="agent-note-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
-      <div ref={talk} className="agent-note-talk" onClickCapture={opensBeside ? undefined : divert}>
+      {isBeside && waiting !== undefined ? <p role="status" className="quick-chat-beside">{t(waiting === 'there' ? 'box.planBeside' : 'box.askingBeside')}</p>
+        : waiting === 'there' && <button type="button" className="quick-chat-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
+      <div ref={talk} className="quick-chat-talk" onClickCapture={opensBeside ? undefined : divert}>
         <Without value={isBeside ? 'must' : takesAllDrops || hasCard ? 'keeps' : 'better'}>
           {renderFactorySlot('conversation.content', {
             variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
@@ -185,11 +186,11 @@ function Line({ sessionId, useSession, useChat, useProjection, setting: { shownB
   // A plan is only to be read on the page of the conversation.
   const show = waiting === 'there' ? undefined : onOpen
   return (
-    <div className="agent-note-line" data-running={isRunning || undefined} data-asking={isAsking || undefined}>
-      {isRunning && <i className="agent-note-busy" />}
+    <div className="quick-chat-line" data-running={isRunning || undefined} data-asking={isAsking || undefined}>
+      {isRunning && <i className="quick-chat-busy" />}
       <button type="button" title={t(show === undefined ? 'chat.open' : 'box.open')} aria-live={isRunning ? 'off' : 'polite'} onClick={show ?? onPage}>{text}</button>
-      {onOpen !== undefined && <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={onOpen}><IconChevronUpOutlineRegular size={16} /></button>}
-      {!running && <button type="button" className="agent-note-icon" title={t('box.dismiss')} aria-label={t('box.dismiss')} onClick={onDismiss}><IconCloseOutlineRegular size={16} /></button>}
+      {onOpen !== undefined && <button type="button" className="quick-chat-icon" title={t('box.open')} aria-label={t('box.open')} onClick={onOpen}><IconChevronUpOutlineRegular size={16} /></button>}
+      {!running && <button type="button" className="quick-chat-icon" title={t('box.dismiss')} aria-label={t('box.dismiss')} onClick={onDismiss}><IconCloseOutlineRegular size={16} /></button>}
     </div>
   )
 }

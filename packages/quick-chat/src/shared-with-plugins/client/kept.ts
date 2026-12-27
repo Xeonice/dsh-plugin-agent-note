@@ -1,7 +1,6 @@
 /** What the user has begun in the box and not sent, by the id of what it is about. The box is drawn and gone meanwhile, and a conversation comes and goes. */
 import { BySubject } from './by-subject.ts'
-import type { Picture } from '../../client/sending/conversations.ts'
-import type { Parcel } from '../../client/sending/deliver.ts'
+import type { Parcel, Picture } from './outgoing.ts'
 
 /** One for as long as the page is there. Whoever has it takes along what is in it when something goes elsewhere. */
 export interface Kept {

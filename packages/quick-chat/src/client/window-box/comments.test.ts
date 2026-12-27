@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { CommentsFace, UnsentComments } from '../../../../md-comments/src/shared-with-plugins/client/file-comments.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { WordedError } from '../sending/failure.ts'
+import { WordedError } from '../../shared-with-plugins/client/outgoing.ts'
 import { CommentsInBox } from './comments.ts'
 
 /** Comments on one file. Whoever takes them over changes what is known of it, as that plugin does it. */

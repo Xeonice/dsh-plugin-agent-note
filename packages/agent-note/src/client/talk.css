@@ -1,8 +1,5 @@
 /* Looks of what dsh's own conversations show of notes. */
 
-/* In the box, whose colour is that of dsh's bubbles. */
-.agent-note-talk [data-message-bubble] .md-comments-sent > button { background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent); }
-
 /* Below an answer of an agent's, in the row of dsh's own buttons. */
 .agent-note-saved { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
 .agent-note-saved button { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-label-secondary); font: inherit; white-space: nowrap; cursor: pointer; }

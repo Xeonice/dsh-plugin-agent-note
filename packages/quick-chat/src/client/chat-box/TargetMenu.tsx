@@ -3,7 +3,8 @@ import { useState, useSyncExternalStore } from 'react'
 import { IconChevronDownOutlineRegular, IconPlusOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { ChatTranslate } from './words.ts'
-import { conversationsOf, workspaceFor, type Talk, type Target } from '../sending/conversations.ts'
+import { conversationsOf, workspaceFor, type Talk } from '../sending/conversations.ts'
+import type { Target } from '../../shared-with-plugins/client/outgoing.ts'
 
 /** The user has more conversations than anyone would look through here. */
 const MOST_RECENT = 10
@@ -39,7 +40,7 @@ export function TargetMenu({ talk, root, target, shownByDsh, disabled, onPick, t
     ...recent.length === 0 ? [] : [{ type: 'separator' as const, id: 'line' }, { type: 'label' as const, id: 'recent', text: t('send.recent') }],
     ...recent.map(({ id, title, running }) => ({
       id: `to:${id}`,
-      label: <span className="agent-note-conversation"><span>{title}</span>{running && <i role="img" aria-label={t('send.running')} title={t('send.running')} />}</span>,
+      label: <span className="quick-chat-conversation"><span>{title}</span>{running && <i role="img" aria-label={t('send.running')} title={t('send.running')} />}</span>,
     })),
   ]
   const name = 'session' in target ? sessions.ids.flatMap(id => id === target.session ? sessions.byId[id]?.displayTitle ?? [] : [])[0] ?? ''
@@ -49,9 +50,9 @@ export function TargetMenu({ talk, root, target, shownByDsh, disabled, onPick, t
       open={open && !disabled}
       portal
       side="top"
-      listClassName="agent-note-targets"
+      listClassName="quick-chat-targets"
       anchor={(
-        <button type="button" className="agent-note-target" disabled={disabled} title={t('send.to', { name: 'session' in target ? name : newIn(target.workspace) })} aria-haspopup="menu" aria-expanded={open && !disabled} onClick={() => { setOpen(!open) }}>
+        <button type="button" className="quick-chat-target" disabled={disabled} title={t('send.to', { name: 'session' in target ? name : newIn(target.workspace) })} aria-haspopup="menu" aria-expanded={open && !disabled} onClick={() => { setOpen(!open) }}>
           <span>{name}</span>
           <IconChevronDownOutlineRegular size={12} />
         </button>

@@ -3,12 +3,12 @@ import { useContext, useSyncExternalStore } from 'react'
 import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+import { Over } from 'dsh-plugin-quick-chat/client'
 import { ApiError, Glyph, failureText } from 'dsh-plugin-md-editor/client'
 import { newNotePath } from '../../both/contract.ts'
 import type { NoteApi } from '../api.ts'
 import { noteIo } from '../api.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 
 export type Saved = { readonly state: 'saving' } | { readonly state: 'saved'; readonly path: string } | { readonly state: 'failed'; readonly cause: unknown }
 

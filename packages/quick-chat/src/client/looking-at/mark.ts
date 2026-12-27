@@ -6,7 +6,7 @@ import { placesOf, rangeAt } from './find-again.ts'
 import { around, sessionOf, tabAround } from './tabs.ts'
 import { before } from './viewers/viewer.ts'
 
-const NAME = 'agent-note-picked'
+const NAME = 'quick-chat-picked'
 /** The page can change all the time, as it does while an agent writes. */
 const PAUSE = 200
 

@@ -27,7 +27,7 @@ export function freeOf(over: Edges, whole: Edges, at: Edges | undefined, { scrol
  * @param scroll - brings that to the middle of what the scroller says is free, at once.
  */
 export function clearOf(field: Element | null, scroller: HTMLElement | undefined, target: Element | undefined, scroll: () => void): void {
-  const box = field?.closest('.agent-note-box')
+  const box = field?.closest('.quick-chat-box')
   if (!box || scroller === undefined) { scroll(); return }
   const { top, bottom } = freeOf(box.getBoundingClientRect(), scroller.getBoundingClientRect(), target?.getBoundingClientRect(), scroller)
   // For this only: the user can still write on both sides of the box, and the text is not to go away from there.

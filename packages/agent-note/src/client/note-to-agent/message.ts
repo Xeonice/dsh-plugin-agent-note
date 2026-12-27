@@ -34,6 +34,7 @@ export { lastOf, mentionOf, type Told } from '../../../../md-comments/src/shared
 const MENTIONS = /(?<!\S)@(?:"([^"\n]+)"|(\S+?\.md))(?=[\s.,;:!?，。；：！？]|$)/g
 /** Where the notes of the user are, with names that only say when they were started. */
 const IN_LIBRARY = /[\\/]dsh-plugin-agent-note[\\/]notes[\\/].+\.md$/
+export const isNotePath = (path: string): boolean => IN_LIBRARY.test(path)
 
 /** The first note of the user's that a message names, from a place in it on. */
 export function findMention(text: string, from: number): { readonly path: string; readonly start: number; readonly end: number } | undefined {
@@ -41,7 +42,7 @@ export function findMention(text: string, from: number): { readonly path: string
   mentions.lastIndex = from
   for (const { 0: { length }, 1: quoted, 2: plain, index } of text.matchAll(mentions)) {
     const path = quoted ?? plain!
-    if (IN_LIBRARY.test(path)) return { path, start: index, end: index + length }
+    if (isNotePath(path)) return { path, start: index, end: index + length }
   }
   return undefined
 }

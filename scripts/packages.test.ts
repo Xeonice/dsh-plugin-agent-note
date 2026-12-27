@@ -1,4 +1,4 @@
-/** What has to hold between the three plugins, and for the folders in each of them. */
+/** What has to hold between the four plugins, and for the folders in each of them. */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path/posix'
@@ -6,14 +6,22 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-/** The folders of the plugins, each built on the ones before it. */
-const LAYERS = ['packages/md-editor', 'packages/md-comments', 'packages/agent-note']
-/** The box is in a folder beside them, and built into the notes. */
-const BUILT_IN = 'packages/quick-chat'
+/** The folders of the plugins. None takes anything from one behind it. */
+const LAYERS = ['packages/md-editor', 'packages/md-comments', 'packages/quick-chat', 'packages/agent-note']
 
 const at = (path: string): string => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const read = (path: string): string => readFileSync(at(path), 'utf8')
-const [editor, comments, notes] = LAYERS.map(path => JSON.parse(read(`${path}/package.json`)))
+const plugins = LAYERS.map(path => JSON.parse(read(`${path}/package.json`)))
+const [editor, comments, quickChat, notes] = plugins
+/**
+ * Which others each plugin is put together from. It brings them along and is only there while all of them are; any other
+ * one it does without. Notes are what brings all of them together, and each of the others can be installed without notes.
+ */
+const BUILT_ON = new Map([[editor, []], [comments, [editor]], [quickChat, []], [notes, [editor, quickChat]]])
+/** Which ones a plugin brings along besides, for that installing it is enough. It is there without them, so they can be switched off by themselves. */
+const ALSO_BRINGS = new Map([[notes, [comments]]])
+/** What stands for a plugin in the context while it is there: `mdEditor` for `dsh-plugin-md-editor`. */
+const serviceOf = ({ name }: { readonly name: string }): string => name.replace('dsh-plugin-', '').replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())
 
 /** Every file of this repository, without what is installed, built or git's. */
 const filesIn = (folder: string): string[] => readdirSync(at(folder), { withFileTypes: true }).flatMap((entry) => {
@@ -24,71 +32,104 @@ const files = filesIn('.')
 
 /** Tests, and what they stand on. */
 const isForTests = (path: string): boolean => path.endsWith('.test.ts') || path.includes('/test-setup/')
-const layerOf = (path: string): number => path.startsWith(`${BUILT_IN}/`) ? 2 : LAYERS.findIndex(layer => path.startsWith(`${layer}/`))
+const layerOf = (path: string): number => LAYERS.findIndex(layer => path.startsWith(`${layer}/`))
 /** Where a file runs: in dsh, in the page, or in both. */
 const sideOf = (path: string): string | undefined => /\/src\/(?:shared-with-plugins\/)?(host|client|both)[/.]/.exec(path)?.[1]
 
-/** The page's half of the editor, which plugins ask dsh for by this name instead of bundling it. */
-const EDITOR = `${editor.name}/client`
-/** Files other than by their path. */
-const BY_NAME = new Map([editor, comments, notes].flatMap(({ name }, layer) => [[name, `${LAYERS[layer]}/src/host.ts`], [`${name}/client`, `${LAYERS[layer]}/src/client.ts`]]))
+/** Files other than by their path: the two halves of each plugin. */
+const BY_NAME = new Map<string, string>(plugins.flatMap(({ name }, layer) => [[name, `${LAYERS[layer]}/src/host.ts`], [`${name}/client`, `${LAYERS[layer]}/src/client.ts`]]))
 
-/** What is asked for by `import` and `export … from`, at the top, within code and in types. */
-function modulesIn(node: ts.Node): string[] {
+/** What is asked for by `import`, `export … from` and `require`, at the top, within code and in types. Nothing is left of types in what is built. */
+function modulesIn(node: ts.Node): { readonly name: string; readonly isType: boolean }[] {
   const asked = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
-    : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0]
+    : ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || ts.isIdentifier(node.expression) && node.expression.text === 'require') ? node.arguments[0]
     : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined
-  const names = asked !== undefined && ts.isStringLiteralLike(asked) ? [asked.text] : []
+  const isType = ts.isImportTypeNode(node) || ts.isImportDeclaration(node) && node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword || ts.isExportDeclaration(node) && node.isTypeOnly
+  const names = asked !== undefined && ts.isStringLiteralLike(asked) ? [{ name: asked.text, isType }] : []
   ts.forEachChild(node, (child) => { names.push(...modulesIn(child)) })
   return names
 }
 
 /** Which file takes which other one of this repository. */
 const imports = files.filter(path => layerOf(path) !== -1 && /\.(tsx?|css)$/.test(path)).flatMap((path) => {
-  const names = path.endsWith('.css') ? [...read(path).matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/g)].map(([, name]) => name!)
+  const names = path.endsWith('.css') ? [...read(path).matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/g)].map(([, name]) => ({ name: name!, isType: false }))
     : modulesIn(ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest))
-  return names.flatMap((name) => {
+  return names.flatMap(({ name, isType }) => {
     const target = name.startsWith('.') ? join(dirname(path), name) : BY_NAME.get(name)
-    return target === undefined ? [] : [{ path, name, target, says: `${path} imports ${name}` }]
+    return target === undefined ? [] : [{ path, name, isType, target, says: `${path} imports ${name}` }]
   })
 })
 /** Those of what is built. */
 const built = imports.filter(({ path }) => !isForTests(path))
 
 test('these are all the plugins there are', () => {
-  assert.deepEqual(readdirSync(at('packages')).filter(name => existsSync(at(`packages/${name}/package.json`))).map(name => `packages/${name}`).toSorted(), [...LAYERS, BUILT_IN].toSorted())
+  assert.deepEqual(readdirSync(at('packages')).filter(name => existsSync(at(`packages/${name}/package.json`))).map(name => `packages/${name}`).toSorted(), LAYERS.toSorted())
 })
 
-test('the notes and the comments depend on the editor of this repository', () => {
-  for (const plugin of [notes, comments]) {
-    assert.equal(plugin.version, editor.version)
+test('a file is asked for by the name it has', () => {
+  // The build finds one without its ending as well, and nothing here would know what is taken from it.
+  assert.deepEqual(imports.filter(({ target }) => !files.includes(target)).map(({ says }) => says), [])
+})
+
+test('git has nothing of what is built, and npm nothing of what that is built from', () => {
+  for (const name of ['.gitignore', '.npmignore']) for (const layer of LAYERS) assert.equal(existsSync(at(`${layer}/${name}`)) && read(`${layer}/${name}`), read(`${LAYERS[0]}/${name}`), `${layer}/${name}`)
+})
+
+test('a plugin comes with the ones it is built on and those it brings besides, as they are here', () => {
+  assert.deepEqual([...BUILT_ON.keys()], plugins)
+  for (const [plugin, needed] of BUILT_ON) {
+    const others = plugins.filter(other => needed.includes(other) || ALSO_BRINGS.get(plugin)?.includes(other))
+    assert.equal(plugin.version, editor.version, 'they are released together')
     // pnpm links the one here only for this very version, and takes any other from npm.
-    assert.equal(plugin.dependencies?.[editor.name], editor.version)
+    assert.deepEqual(plugin.dependencies ?? {}, Object.fromEntries(others.map(({ name, version }) => [name, version])), plugin.name)
+    assert.deepEqual(plugins.filter(({ name }) => name in { ...plugin.optionalDependencies, ...plugin.peerDependencies }).map(({ name }) => name), [], plugin.name)
+    // dsh loads each by its name, which is how it finds the title and the icon, and by its id only once.
+    const rows = read(`${LAYERS[plugins.indexOf(plugin)]}/cordis.patch.yml`).split('\n').filter(line => !line.startsWith('#') && line !== '')
+    assert.deepEqual(rows, ['- insert:', ...[...others, plugin].flatMap(({ name }) => [`    - id: ${name.replace('dsh-plugin-', '')}`, `      name: ${name}`])], plugin.name)
   }
 })
 
-test('all plugins load the editor by its name, which is how dsh finds its title and icon', () => {
-  const row = `- id: md-editor\n      name: ${editor.name}\n`
-  for (const layer of LAYERS) assert.ok(read(`${layer}/cordis.patch.yml`).includes(row), layer)
+test('the page of a plugin takes the ones it is built on from the plugins that have them', () => {
+  // Bundled a second time, it would be another editor, with schemas and classes of its own, and a box of which nothing that is drawn in it knows.
+  // The page of a plugin does not start when it asks for one that is not there, so all others are not in this.
+  for (const [plugin, others] of BUILT_ON) assert.deepEqual(plugin.dsh.client.external ?? [], others.map(({ name }) => `${name}/client`), plugin.name)
 })
 
-test('the page of a plugin takes the editor from the plugin that has it', () => {
-  // Bundled a second time, it would be another editor, with schemas and classes of its own.
-  for (const plugin of [notes, comments]) assert.ok(plugin.dsh.client.external.includes(EDITOR), plugin.name)
+test('a plugin is there as long as the ones it is built on are, and waits for no other one', () => {
+  // Any other is waited for within, by what has to do with it, and all else is there without.
+  for (const [layer, plugin] of plugins.entries()) for (const half of ['host', 'client']) {
+    const source = read(`${LAYERS[layer]}/src/${half}.ts`)
+    const waits = /^export const inject\b/m.test(source) ? /^export const inject = \[([^\]]*)\]/m.exec(source)![1]!.match(/\w+/g) ?? [] : []
+    const others = BUILT_ON.get(plugin)!
+    assert.deepEqual(waits.filter(name => plugins.some(other => serviceOf(other) === name)), others.map(serviceOf), `${plugin.name}, ${half}`)
+    // With only one half of it waiting, notes would have tools and no page.
+    for (const other of others) assert.ok(read(`${LAYERS[plugins.indexOf(other)]}/src/${half}.ts`).includes(`ctx.provide('${serviceOf(other)}', `), `${other.name}, ${half}`)
+  }
 })
 
-test('no layer takes anything from the ones that are built on it', () => {
-  assert.ok(built.some(({ path, target }) => layerOf(path) === 2 && layerOf(target) === 1), 'the notes take the comments from their package')
+test('a plugin that is there without another one takes nothing but types from it by name', () => {
+  // dsh hands over what is asked for by name only while that plugin is switched on. The box finds the comments in its context, when they are there.
+  // Anything else by name would be bundled, all of that plugin, also when a shared file asks for it.
+  const taken = built.filter(({ isType }) => !isType)
+  for (const [layer, { name: plugin, dsh }] of plugins.entries()) {
+    const external: readonly string[] = dsh.client.external ?? []
+    const reached = new Set([`${LAYERS[layer]}/src/client.ts`])
+    for (const from of reached) for (const { path, name, target } of taken) if (path === from && !external.includes(name)) reached.add(target)
+    assert.deepEqual(taken.filter(({ path, name }) => reached.has(path) && BY_NAME.has(name) && !external.includes(name)).map(({ says }) => `${plugin}: ${says}`), [])
+  }
+})
+
+test('no plugin takes anything from the ones behind it', () => {
+  for (const [taker, giver] of [[3, 2], [3, 1], [2, 1], [1, 0]]) assert.ok(built.some(({ path, target }) => layerOf(path) === taker && layerOf(target) === giver), `${LAYERS[taker!]} takes nothing from ${LAYERS[giver!]}`)
   assert.deepEqual(imports.filter(({ path, target }) => layerOf(target) > layerOf(path)).map(({ says }) => says), [])
 })
 
 test('a plugin takes from another one only what that shares', () => {
   // A test may look further, at what the other plugin really does.
   const isShared = (path: string): boolean => path.includes('/src/shared-with-plugins/')
-  assert.deepEqual(built.filter(({ path, name, target }) => layerOf(path) !== layerOf(target) && !isShared(target) && name !== EDITOR).map(({ says }) => says), [])
+  assert.deepEqual(built.filter(({ path, name, target }) => layerOf(path) !== layerOf(target) && !isShared(target) && !BY_NAME.has(name)).map(({ says }) => says), [])
   // Whatever a shared file takes is bundled by others too, so it has to be seen from its place that it is.
-  // The box has only the notes that bundle it, and its shared files still take types from the rest of it.
-  assert.deepEqual(built.filter(({ path, name, target }) => isShared(path) && !isShared(target) && name !== EDITOR && !path.startsWith(`${BUILT_IN}/`)).map(({ says }) => says), [])
+  assert.deepEqual(built.filter(({ path, name, target }) => isShared(path) && !isShared(target) && !BY_NAME.has(name)).map(({ says }) => says), [])
 })
 
 test('what runs in dsh and what runs in the page do not take from each other', () => {
@@ -96,12 +137,17 @@ test('what runs in dsh and what runs in the page do not take from each other', (
   assert.deepEqual(built.filter(({ path, target }) => sideOf(target) !== sideOf(path) && sideOf(target) !== 'both').map(({ says }) => says), [])
 })
 
-test('the looks a plugin takes over from the editor are there', () => {
+test('the looks a plugin takes over from another one are there', () => {
   // By the names of its classes and variables, which nothing else would miss when they change.
-  const namesIn = (path: string): string[] => read(path).match(/(?<![\w-])(?:--)?md-editor-[a-z][\w-]*/g) ?? []
   const looks = files.filter(path => /\/src\/.*\.(tsx?|css)$/.test(path) && !isForTests(path))
-  const known = new Set(looks.filter(path => layerOf(path) === 0).flatMap(namesIn))
-  assert.deepEqual(looks.filter(path => layerOf(path) > 0).flatMap(path => namesIn(path).filter(name => !known.has(name)).map(name => `${path} uses ${name}`)), [])
+  for (const [layer, prefix] of [[0, 'md-editor'], [2, 'quick-chat']] as const) {
+    const namesIn = (path: string): string[] => read(path).match(new RegExp(`(?<![\\w-])(?:--)?${prefix}-[a-z][\\w-]*`, 'g')) ?? []
+    const known = new Set(looks.filter(path => layerOf(path) === layer).flatMap(namesIn))
+    assert.deepEqual(looks.filter(path => layerOf(path) !== layer).flatMap(path => namesIn(path).filter(name => !known.has(name)).map(name => `${path} uses ${name}`)), [])
+  }
+  // The box is there without the others. It may look for what is theirs, and say how that looks within the box, but has no looks from them for itself.
+  const own = looks.filter(path => layerOf(path) === 2)
+  assert.deepEqual(own.flatMap(path => (read(path).match(path.endsWith('.tsx') ? /(?<!['/])\bmd-(?:editor|comments)-[\w-]*/g : /var\(--md-[\w-]*/g) ?? []).map(name => `${path} uses ${name}`)), [])
 })
 
 test('a test is where it is run, beside what it is about', () => {
@@ -112,12 +158,14 @@ test('a test is where it is run, beside what it is about', () => {
   assert.deepEqual(tests.filter(path => path.startsWith('packages/') && !hasSource(path)), [])
 })
 
-/** The box to write to an agent in, and what brings its messages there. They are over a note today, and can be over anything. */
-const BOX = `${BUILT_IN}/src/client/chat-box/`
-const SENDING = `${BUILT_IN}/src/client/sending/`
-const SHARED = `${BUILT_IN}/src/shared-with-plugins/client/`
+/** The box to write to an agent in, and what brings its messages there. They are over the whole window, over a note, and can be over anything. */
+const BOX = 'packages/quick-chat/src/client/chat-box/'
+const SENDING = 'packages/quick-chat/src/client/sending/'
+const SHARED = 'packages/quick-chat/src/shared-with-plugins/client/'
 const COMMENTS = 'packages/md-comments/src/shared-with-plugins/'
-/** What they take from elsewhere here. There is nothing about files, comments or passages in it. */
+/** The names under which the browser keeps what was begun, which tell where the box is from. */
+const KEPT = 'packages/quick-chat/src/client/browser-keys.ts'
+/** What they take from elsewhere. There is nothing about files, comments or passages in it. */
 const NEUTRAL = [
   ...files.filter(path => path.startsWith(SHARED) && !isForTests(path)),
   `${COMMENTS}client/store.ts`, `${COMMENTS}client/stored.ts`, `${COMMENTS}client/inbox.ts`, `${COMMENTS}both/lines.ts`,
@@ -126,20 +174,19 @@ const isBox = (path: string): boolean => path.startsWith(BOX) || path.startsWith
 
 test('the box takes nothing from what it is over, and sending nothing from the box', () => {
   assert.ok(built.some(({ path, target }) => path.startsWith(BOX) && target.startsWith(SENDING)))
-  assert.deepEqual(built.filter(({ path, target }) => isBox(path) && !NEUTRAL.includes(target) && !target.startsWith(SENDING) && !(path.startsWith(BOX) && target.startsWith(BOX))).map(({ says }) => says), [])
-  // Those are neutral only as long as they take nothing else, but for what a message is.
-  assert.deepEqual(built.filter(({ path, target }) => NEUTRAL.includes(path) && !NEUTRAL.includes(target) && !(path.startsWith(SHARED) && target.startsWith(SENDING))).map(({ says }) => says), [])
+  assert.deepEqual(built.filter(({ path, target }) => isBox(path) && !NEUTRAL.includes(target) && target !== KEPT && !target.startsWith(SENDING) && !(path.startsWith(BOX) && target.startsWith(BOX))).map(({ says }) => says), [])
+  // Those are neutral only as long as they take nothing else.
+  assert.deepEqual(built.filter(({ path, target }) => NEUTRAL.includes(path) && !NEUTRAL.includes(target)).map(({ says }) => says), [])
 })
 
 test('there is one way for a message to get to a conversation', () => {
-  const callers = (call: RegExp): string[] => files.filter(path => layerOf(path) === 2 && sideOf(path) === 'client' && !isForTests(path) && call.test(read(path)))
+  const callers = (call: RegExp): string[] => files.filter(path => /^packages\/(?:quick-chat|agent-note)\/src\/client\//.test(path) && !isForTests(path) && call.test(read(path)))
   assert.deepEqual(callers(/\.prompt\(/), [`${SENDING}conversations.ts`])
   assert.deepEqual(callers(/\btalk\??\.send\(/), [`${SENDING}deliver.ts`])
 })
 
 test('the box does not say what it is over', () => {
-  /** `agent-note` is only the name of the plugin, in classes, in slots and in what the browser keeps. Except for these three, which are of the page of a note. */
-  const own = /agent-notes?(?!-(?:view|text|top)\b)(?:[-.][\w.-]+)?|agentNote|'(?:\.\.\/)+md-comments\/[^']+'/g
+  const own = /'(?:\.\.\/)+md-comments\/[^']+'/g
   /** Within names as well, as in `noteTitle` and `lastComment`, and in what people read. */
   const other = /(?<![a-z])(?:notes?|comments?|passages?|threads?|library)(?![a-z])|(?:Notes?|Comments?|Passages?|Threads?|Library)(?![a-z])|笔记|批注|选段|\[data-side|\.dsh\b|\bmd-(?:editor|comments)|tiptap|prosemirror/g
   const found = files.filter(path => (isBox(path) || NEUTRAL.includes(path)) && !isForTests(path)).flatMap(path => read(path).split('\n').flatMap((line, at) => [...line.replace(own, '').matchAll(other)].map(([word]) => `${path}:${at + 1} says ${word}`)))
@@ -152,8 +199,8 @@ test('the box has looks for all of itself, and for nothing else', () => {
   const selected = /\.([a-z][\w-]*)(?![^{]*;)/g
   const own = classesIn(read(`${BOX}chat.css`), selected)
   assert.deepEqual(own, classesIn(drawn, /[cC]lassName="([^"]+)"/g))
-  // What is around it does not reach into it, except for what a conversation shows of notes, which has to go with the colour of the bubbles there.
-  const shown = '.agent-note-talk [data-message-bubble] '
-  const others = files.filter(path => layerOf(path) === 2 && path.endsWith('.css') && !path.startsWith(BOX))
+  // What is around it does not reach into it, except for what a conversation shows of comments, which has to go with the colour of the bubbles there.
+  const shown = '.quick-chat-talk [data-message-bubble] '
+  const others = files.filter(path => layerOf(path) !== -1 && path.endsWith('.css') && !path.startsWith(BOX))
   assert.deepEqual(others.flatMap(path => classesIn(read(path).split('\n').filter(line => !line.startsWith(shown)).join('\n'), selected).filter(name => own.includes(name)).map(name => `${path} has looks for ${name}`)), [])
 })

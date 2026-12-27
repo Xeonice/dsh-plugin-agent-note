@@ -20,9 +20,9 @@ export function iconOf(thing: Thing | 'comments'): ReactNode {
 }
 
 /** An icon right in the button gets the colour of the box. */
-const FileIcon = ({ path }: { path: string }) => <i className="agent-note-file-icon"><FileTypeIcon path={path} size={SIZE} /></i>
+const FileIcon = ({ path }: { path: string }) => <i className="quick-chat-file-icon"><FileTypeIcon path={path} size={SIZE} /></i>
 
 function Picture({ path }: { path: string }) {
   const [isBroken, setBroken] = useState(false)
-  return isBroken ? <FileIcon path={path} /> : <img className="agent-note-picture" src={fileUrl(path)} alt="" onError={() => { setBroken(true) }} />
+  return isBroken ? <FileIcon path={path} /> : <img className="quick-chat-picture" src={fileUrl(path)} alt="" onError={() => { setBroken(true) }} />
 }

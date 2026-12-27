@@ -1,9 +1,8 @@
 /** Puts into words what an agent says of notes, and does with them, where there is one line for it. */
+import type { Reading, Source } from 'dsh-plugin-quick-chat/client'
 import type { NoteList } from '../../both/contract.ts'
 import { titleIn } from '../begun.ts'
 import type { Library } from '../library.ts'
-import type { Reading } from '../../../../quick-chat/src/client/chat-box/last-words.ts'
-import type { Source } from '../../../../quick-chat/src/client/sending/conversations.ts'
 import type { TalkTranslate } from '../talk-locales.ts'
 import { isNoteTool, nameIn, noteCall } from './note-call.ts'
 import { plainWith } from './titles.ts'

@@ -4,11 +4,13 @@ import { test } from 'node:test'
 import type { Anchor } from '../../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import type { Thread } from '../../both/contract.ts'
 import { deliver } from '../../../../quick-chat/src/client/sending/deliver.ts'
+import { enSending, type SendingTranslate } from '../../../../quick-chat/src/client/sending/words.ts'
 import { enTalk, type TalkTranslate } from '../talk-locales.ts'
 import { enclosed, quoteOf } from './enclosed.ts'
 import { askersOf, packNote, subjectOf, type NoteUnderBox } from './subject.ts'
 
 const t: TalkTranslate = (key, params = {}) => enTalk[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
+const sending: SendingTranslate = (key, params = {}) => enSending[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 const passage = (exact: string): Anchor => ({ exact, prefix: '', suffix: '', at: 0 })
 const thread = (id: string): Thread => ({ id, messages: [{ by: 'user', at: 1, text: `say ${id}` }] })
 const noteAt = (path: string, more: Partial<NoteUnderBox> = {}): NoteUnderBox => ({
@@ -65,7 +67,7 @@ test('a message with comments alone leaves the passages, and brings back what wa
   const quote = quoteOf(passage('x'))
   enclosed.put('/a.md', { quotes: [quote], without: ['a'] })
   const note = noteAt('/a.md', { threads: [thread('a')] })
-  await deliver({ begin: id => ({ id }), send: async () => 's', finish: () => {} }, '/a.md', { session: 's' }, where => packNote(note, { threads: note.threads, hasQuotes: false, text: '' }, where, t), t)
+  await deliver({ begin: id => ({ id }), send: async () => 's', finish: () => {} }, '/a.md', { session: 's' }, where => packNote(note, { threads: note.threads, hasQuotes: false, text: '' }, where, t), sending)
   assert.deepEqual(enclosed.of('/a.md'), { quotes: [quote], without: [] })
   enclosed.put('/a.md', undefined)
 })

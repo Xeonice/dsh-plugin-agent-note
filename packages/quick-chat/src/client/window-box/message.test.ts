@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Origin, Piece } from '../looking-at/piece.ts'
-import { enTalk, zhTalk, type TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
+import { en as enCopy, zh as zhCopy, type Translate } from '../locales.ts'
 import type { Thing } from './gathered.ts'
 import { labelOf, messageFor, type Outgoing } from './message.ts'
 
-const speak = (copy: typeof zhTalk): TalkTranslate => (key, params = {}) => copy[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
-const zh = speak(zhTalk)
-const en = speak(enTalk)
+const speak = (copy: typeof zhCopy): Translate => (key, params = {}) => copy[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
+const zh = speak(zhCopy)
+const en = speak(enCopy)
 
 const file = (path: string): Thing => ({ kind: 'file', path, address: path })
 const pieceOf = (from: string | Origin, text: string, where?: Piece['where']): Thing => ({

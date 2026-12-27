@@ -2,6 +2,7 @@
 import { MAX_PASSAGE, short } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
 import { isText, listFrom, partsOf, recall, remember, type Parts } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
+import { KEYS } from '../browser-keys.ts'
 import type { InFront, Origin, Piece, Where } from '../looking-at/piece.ts'
 
 /** Something as a whole, or a piece that the user has selected. */
@@ -44,13 +45,11 @@ export interface Opening {
   readonly hasText: boolean
 }
 
-const KEY = 'agent-notes.gathered'
-
 export class GatheredStore extends Store<Gathered> {
-  constructor() { super(gatheredFrom(recall(KEY, value => value, true))) }
+  constructor() { super(gatheredFrom(recall(KEYS.gathered, value => value, true))) }
 
   protected override set(value: Gathered): void {
-    remember(KEY, new Map(Object.entries(value)), true)
+    remember(KEYS.gathered, new Map(Object.entries(value)), true)
     super.set(value)
   }
 

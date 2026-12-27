@@ -2,9 +2,8 @@
 import type { ReactNode } from 'react'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Subject } from '../../shared-with-plugins/client/subject.ts'
-import type { Picture } from '../sending/conversations.ts'
-import { nameFrom, type Parcel } from '../sending/deliver.ts'
-import type { TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
+import { nameFrom, type Parcel, type Picture } from '../../shared-with-plugins/client/outgoing.ts'
+import type { Translate } from '../locales.ts'
 import type { CommentsInBox, MarkdownFile } from './comments.ts'
 import { idOf, sourceOf, type GatheredStore, type Thing } from './gathered.ts'
 import { calledOf, labelOf, messageFor } from './message.ts'
@@ -24,7 +23,7 @@ export interface InBox {
   readonly iconOf: (thing: Thing | 'comments') => ReactNode
 }
 
-export function subjectOf({ root, gathered, comments, show, pictureAt, iconOf }: InBox, t: TalkTranslate): Subject {
+export function subjectOf({ root, gathered, comments, show, pictureAt, iconOf }: InBox, t: Translate): Subject {
   const { things } = gathered.getSnapshot()
   const going = comments.getSnapshot()
   const press = (thing: Thing) => show !== undefined && sourceOf(thing).kind === 'file' ? { onPress: () => { show(thing) } } : {}
@@ -35,7 +34,7 @@ export function subjectOf({ root, gathered, comments, show, pictureAt, iconOf }:
     askers: [],
     enclosures: [
       ...going === undefined ? [] : [{
-        id: 'comments', icon: iconOf('comments'), label: t('window.comments', { count: going.count }), title: going.path, dropLabel: t('box.without'), isEnough: true,
+        id: 'comments', icon: iconOf('comments'), label: t('window.comments', { count: going.count }), title: going.path, dropLabel: t('window.without'), isEnough: true,
         ...press({ kind: 'file', path: going.path, address: going.address }), onDrop: () => { comments.leaveOut() },
       }],
       ...things.map(thing => ({
@@ -51,7 +50,7 @@ export function subjectOf({ root, gathered, comments, show, pictureAt, iconOf }:
 }
 
 /** All of it, where the label only says what it is. */
-function titleOf(thing: Thing, t: TalkTranslate): string {
+function titleOf(thing: Thing, t: Translate): string {
   if (thing.kind !== 'piece') return thing.kind === 'file' ? thing.path : thing.url
   const { text } = thing.piece
   return calledOf(thing, t).spot === undefined ? text : `${labelOf(thing, t)}\n\n${text}`
@@ -63,7 +62,7 @@ interface Said {
   readonly text: string
 }
 
-async function packAll({ things, going, text }: Said, { gathered, comments, pictureAt }: Pick<InBox, 'gathered' | 'comments' | 'pictureAt'>, t: TalkTranslate): Promise<Parcel> {
+async function packAll({ things, going, text }: Said, { gathered, comments, pictureAt }: Pick<InBox, 'gathered' | 'comments' | 'pictureAt'>, t: Translate): Promise<Parcel> {
   const said = messageFor({ things, commented: going?.path, text }, t)
   // A picture says more than the path of one, which goes along for the agent to work on the file.
   const read = await Promise.all(things.map(thing => thing.kind === 'file' ? pictureAt(thing.path) : undefined))

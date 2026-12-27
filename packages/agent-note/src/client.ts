@@ -1,7 +1,7 @@
-/** Browser half: the notes page, the note tab in the right sidebar, and the box over the whole window. */
+/** Browser half: puts notes together from the editor and the box to write to an agent in. The notes page, the note tab in the right sidebar, and what conversations show of notes. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { IconListPenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -14,9 +14,9 @@ import { Library } from './client/library.ts'
 import { SelectionStore, viewFor } from './client/notes-page/list.ts'
 import { en, zh, type NoteKey } from './client/locales.ts'
 import { NotesPage, type NotesPageInjected } from './client/notes-page/NotesPage.tsx'
+import { PANEL } from './client/notes-page/panel.ts'
 import { NoteTab, NoteTabTitle, type NoteTabInjected, type NoteTabTitleInjected } from './client/sidebar-tab/NoteTab.tsx'
 import { registerTalk } from './client/talk-slots.ts'
-import { registerWindowBox } from '../../quick-chat/src/client/window-box/register.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -26,12 +26,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 const ID = 'dsh-plugin-agent-note'
 const NS = 'agentNote'
-const PANEL = 'agent-notes' as MainPanelId
 
-// With the editor switched off, the Host half stops as well, and what is on this page would find nobody there.
-export const inject = ['mdEditor', 'slots', 'locale', 'resources', 'sidebarRightTabs']
+// With either of the first two switched off, the Host half stops as well, and what is on this page would find nobody there.
+export const inject = ['mdEditor', 'quickChat', 'slots', 'locale', 'resources', 'sidebarRightTabs']
 
 export function apply(ctx: Context): void {
+  const { quickChat } = ctx
   const library = new Library(noteApi)
   const documents = new OpenDocuments(path => openNoteIo(path, library.refresh))
   const noteAt = (address: string): NoteAddress | undefined => parseNoteAddress(address, library.getSnapshot().list)
@@ -45,12 +45,11 @@ export function apply(ctx: Context): void {
   // The editor speaks through the same `t`, so it can say "note" where it would say "file".
   ctx.effect(() => ctx.locale.register(NS, { zh: { ...copy.zh, ...zh }, en: { ...copy.en, ...en } }), 'agent-note: copy')
 
-  const talk = registerTalk(ctx, {
+  registerTalk(ctx, {
     api: noteApi,
     openNote: () => openPage,
     library,
   })
-  registerWindowBox(ctx, talk)
 
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: ID,
@@ -72,7 +71,8 @@ export function apply(ctx: Context): void {
       locate: noteApi.locate,
       margins: noteApi,
       openPage: () => openPage,
-      hooks: { library, talk },
+      quickChat,
+      hooks: { library },
     }),
   }, NoteTab))
   ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
@@ -97,8 +97,9 @@ export function apply(ctx: Context): void {
         library,
         select: selection.select,
         margins: noteApi,
+        quickChat,
         locale: () => ctx.locale.getSnapshot().active,
-        hooks: { library, selection, talk },
+        hooks: { library, selection },
       }),
     }, NotesPage))
 

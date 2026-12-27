@@ -1,12 +1,9 @@
-/** Copy of everything that has to do with conversations: what the box says, over a note and over the window, and what notes do. */
+/** Copy of everything that has to do with conversations: what the box says of a note, what goes to an agent with it, and what notes show of that. */
 import { enMessage, zhMessage } from '../../../md-comments/src/shared-with-plugins/client/words.ts'
-import { enChat, zhChat } from '../../../quick-chat/src/client/chat-box/words.ts'
-import { enWindow, zhWindow } from '../../../quick-chat/src/client/window-box/words.ts'
 
 export const zhTalk = {
   ...zhMessage,
-  ...zhChat,
-  ...zhWindow,
+  'send.going': '发送中…',
   'send.beside': '发到左边的会话',
   'send.go': '发送 {count} 条',
   'send.name': '按批注改《{title}》',
@@ -116,8 +113,7 @@ export type TalkTranslate = (key: TalkKey, params?: Record<string, string | numb
 
 export const enTalk: Record<TalkKey, string> = {
   ...enMessage,
-  ...enChat,
-  ...enWindow,
+  'send.going': 'Sending…',
   'send.beside': 'To the conversation on the left',
   'send.go': 'Send {count}',
   'send.name': 'Comments: {title}',

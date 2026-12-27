@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TWO, dsh, state, type Row } from '../../../test-setup/dsh.ts'
 import { ignoredIn } from '../../../../md-comments/src/shared-with-plugins/client/ignored.ts'
-import type { Thread } from '../../../../agent-note/src/both/contract.ts'
+import type { Thread } from '../../../../md-comments/src/shared-with-plugins/both/threads.ts'
 import { Talk, TalkError, conversationsOf, isThere, isWithoutTools, stateOf, targetFor, waitingIn, workspaceFor } from './conversations.ts'
 
 const reasonOf = (reason: string) => (error: unknown): boolean => error instanceof TalkError && error.reason === reason

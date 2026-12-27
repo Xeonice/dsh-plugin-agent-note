@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button, IconQuoteOutlineRegular, IconSparkleRegular, IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { DocumentView, Remarks, SaveStatus, failureText, reasonText, type Anchor, type OpenDocument, type Pictures } from 'dsh-plugin-md-editor/client'
+import type { BoxProps, Talk } from 'dsh-plugin-quick-chat/client'
 import { COMMENT } from '../../../../md-comments/src/shared-with-plugins/client/icons.tsx'
 import { useIgnored } from '../../../../md-comments/src/shared-with-plugins/client/ignored.ts'
 import { isUnsent, isWaiting, type MarginChange, type MarginNow } from '../../both/contract.ts'
@@ -13,10 +14,8 @@ import { NewsBadge } from '../notes-page/ListPane.tsx'
 import { enclosed, quoteOf } from '../note-to-agent/enclosed.ts'
 import { putDown } from '../note-to-agent/put-down.ts'
 import { subjectOf, type NoteToSend } from '../note-to-agent/subject.ts'
-import type { ChatBoxProps } from '../../../../quick-chat/src/client/chat-box/ChatBox.tsx'
 import { clearOf } from '../../../../quick-chat/src/shared-with-plugins/client/clear-of.ts'
-import type { Talk } from '../../../../quick-chat/src/client/sending/conversations.ts'
-import { WordedError, openFailure } from '../../../../quick-chat/src/client/sending/failure.ts'
+import { WordedError } from '../../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 import { NoteMargin } from './margin.ts'
 import { SidePane, type Side } from './SidePane.tsx'
 import { place } from './talking.tsx'
@@ -27,12 +26,14 @@ const SETTLE_MS = 800
 
 const ICONS = { comments: COMMENT, quote: <IconQuoteOutlineRegular size={14} /> }
 
-/** What the view does with conversations, as far as this dsh has any: over the note, or in the one the note is beside. */
+/** What the view does with conversations: over the note, or in the one the note is beside. */
 export type Talking = {
   readonly sessions: Talk['sessions']
   readonly open: (session: string) => Promise<void>
+  /** What the user is told when that fails. */
+  readonly openFailure: (cause: unknown) => string
 } & ({
-  readonly box: (over: Pick<ChatBoxProps, 'subject' | 'field' | 'onOpen'>) => ReactNode
+  readonly box: (over: Pick<BoxProps, 'subject' | 'field' | 'onOpen'>) => ReactNode
 } | {
   readonly sendBar: (note: NoteToSend) => ReactNode
   readonly ask: (about: { readonly path: string; readonly title: string; readonly passage: Anchor }) => void
@@ -46,7 +47,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   /** What is shown beside the note, if anything. */
   side: Side | undefined
   onSide: (side: Side | undefined) => void
-  talking?: Talking | undefined
+  talking: Talking
   autoFocus?: boolean
   /** Present for a deleted note, which is read-only until then. */
   onRestore?: (() => void) | undefined
@@ -95,7 +96,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
       show('comments')
     },
     ask: (passage) => {
-      if (talking !== undefined && 'ask' in talking) { talking.ask({ path, title, passage }); return }
+      if ('ask' in talking) { talking.ask({ path, title, passage }); return }
       enclosed.change(path, { quotes: [...enclosed.of(path).quotes, quoteOf(passage)] })
       field.current?.focus()
     },
@@ -103,7 +104,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   }
   const [remarks] = useState(() => new Remarks([
     { id: 'comment', label: () => now.current.t('comment.add'), icon: COMMENT, shortcut: 'Mod-Alt-m', run: (passage) => { now.current.comment(passage) } },
-    ...talking === undefined ? [] : [{ id: 'ask', label: () => now.current.t('side.ask'), icon: <IconSparkleRegular size={16} />, shortcut: 'Mod-Alt-k', run: (passage: Anchor) => { now.current.ask(passage) } }],
+    { id: 'ask', label: () => now.current.t('side.ask'), icon: <IconSparkleRegular size={16} />, shortcut: 'Mod-Alt-k', run: (passage) => { now.current.ask(passage) } },
   ]))
   const shown = useSyncExternalStore(remarks.subscribe, remarks.getSnapshot)
   const { active, pointed, changes, placed } = shown
@@ -190,9 +191,9 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   const revert = (ids?: readonly string[]): void => { if (ids === undefined) remarks.revert(); else for (const id of ids) remarks.revert(id) }
 
   const hasFile = margin?.version !== undefined
-  const open = (session: string): void => { talking?.open(session).catch((cause: unknown) => { say(openFailure(cause, t)) }) }
+  const open = (session: string): void => { talking.open(session).catch((cause: unknown) => { say(talking.openFailure(cause)) }) }
   const unsent = threads?.filter(isUnsent) ?? []
-  const ignored = useIgnored(threads, talking?.sessions)
+  const ignored = useIgnored(threads, talking.sessions)
   const sendAgain = async (): Promise<void> => {
     if (!await change({ kind: 'again', ids: ignored })) return
     enclosed.change(path, { without: enclosed.of(path).without.filter(id => !ignored.includes(id)) })
@@ -218,7 +219,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   }
   const source = margin?.source
   const isOpen = side !== undefined && !readOnly && margin !== undefined
-  const hasBox = !readOnly && talking !== undefined && 'box' in talking
+  const hasBox = !readOnly && 'box' in talking
   return (
     <div className="agent-note-view" data-side={isOpen ? side : undefined}>
       <div ref={frame} className="agent-note-text" data-under={hasBox && place.getSnapshot().y === 1 || undefined}>
@@ -250,7 +251,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
           )}
           notice={readOnly ? phase === 'missing' ? undefined : <>{t('note.readOnly')}<Button variant="outline" size="sm" onClick={onRestore}>{t('note.restore')}</Button></>
             : source === undefined ? undefined
-            : <span className="agent-note-source">{t('note.source')}<button type="button" disabled={talking === undefined} onClick={() => { open(source.session) }}>{source.title}</button></span>}
+            : <span className="agent-note-source">{t('note.source')}<button type="button" onClick={() => { open(source.session) }}>{source.title}</button></span>}
           t={t}
         />
         {hasBox && phase === 'ready' && margin !== undefined && talking.box({
@@ -292,7 +293,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
                   <button type="button" className="md-comments-action" onClick={() => { void sendAgain() }}>{t('send.again')}</button>
                 </footer>
               )}
-              {unsent.length === 0 || talking === undefined ? undefined
+              {unsent.length === 0 ? undefined
                 : 'sendBar' in talking ? talking.sendBar(note)
                 : unsent.some(({ id }) => without.includes(id)) && (
                   <footer className="md-comments-foot">

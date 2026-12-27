@@ -1,7 +1,7 @@
 /** What is left after a reload of the pictures in the box over the window. */
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import type { Picture } from '../sending/conversations.ts'
+import type { Picture } from '../../shared-with-plugins/client/outgoing.ts'
 import { BegunPictures } from './begun-pictures.ts'
 import { WINDOW } from './subject.ts'
 

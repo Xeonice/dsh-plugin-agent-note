@@ -18,7 +18,7 @@ const DIRECTIONS: Partial<Record<string, readonly [left: number, below: number]>
 }
 
 /** The box can be held by all that is not there for something else. */
-const NO_HANDLE = '.agent-note-box :is(button:not(.agent-note-grip), textarea, a, p, ul, .agent-note-talk)'
+const NO_HANDLE = '.quick-chat-box :is(button:not(.quick-chat-grip), textarea, a, p, ul, .quick-chat-talk)'
 
 /** What the user holds the box by. */
 interface Hold {
@@ -76,7 +76,7 @@ export function Movable({ box, place, findUnderneath, hasFade, children }: Where
         start: !isLow && top < ROOM_FOR_TITLE ? behind + 16 : 0,
       }
       const [before, isAtStart] = [contentTop(), scroller.scrollTop === 0]
-      for (const [name, value] of Object.entries(now)) frame.style.setProperty(`--agent-note-${name}`, `${value}px`)
+      for (const [name, value] of Object.entries(now)) frame.style.setProperty(`--quick-chat-${name}`, `${value}px`)
       const by = contentTop() - before
       // The text stays where it is, whatever the box does. Only when it is put over the beginning, that comes out from behind it.
       if (by !== 0 && !(isPut && isAtStart)) scroller.scrollTop += by
@@ -95,7 +95,7 @@ export function Movable({ box, place, findUnderneath, hasFade, children }: Where
   }, [box, findUnderneath, kept])
   useLayoutEffect(() => {
     const frame = room.current?.parentElement
-    return () => { for (const name of ['box', 'over', 'end', 'start']) frame?.style.removeProperty(`--agent-note-${name}`) }
+    return () => { for (const name of ['box', 'over', 'end', 'start']) frame?.style.removeProperty(`--quick-chat-${name}`) }
   }, [])
 
   const isHandle = (target: EventTarget): target is Element =>
@@ -116,7 +116,7 @@ export function Movable({ box, place, findUnderneath, hasFade, children }: Where
     hold.current = { pointer: pointerId, x: clientX, y: clientY, left: clientX - left, below: bottom - clientY }
     hasMoved.current = false
     // Other parts of the box may go while it is held by them. The grip stays, and has to know about a double click.
-    const held = target.matches('.agent-note-grip') ? target : box.current!
+    const held = target.matches('.quick-chat-grip') ? target : box.current!
     held.setPointerCapture(pointerId)
   }
   const onPointerMove = ({ pointerId, clientX, clientY }: PointerEvent): void => {
@@ -133,21 +133,21 @@ export function Movable({ box, place, findUnderneath, hasFade, children }: Where
   }
   const share = `${y * 100}%`
   // As a share, this can get too little for a line when the window gets lower.
-  const below = at === undefined && kept === place.home ? `var(--agent-note-rest, ${share})`
+  const below = at === undefined && kept === place.home ? `var(--quick-chat-rest, ${share})`
     : at === undefined && y !== LOWEST && findUnderneath !== undefined ? `max(${share}, ${ROOM_FOR_LINE}px)` : share
   return (
     <>
-      {hasFade && y === LOWEST && <i className="agent-note-fade" />}
+      {hasFade && y === LOWEST && <i className="quick-chat-fade" />}
       <div
         ref={room}
-        className="agent-note-room"
+        className="quick-chat-room"
         data-moving={at !== undefined || undefined}
-        style={{ '--agent-note-x': x, '--agent-note-below': below } as CSSProperties}
+        style={{ '--quick-chat-x': x, '--quick-chat-below': below } as CSSProperties}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onLostPointerCapture={letGo}
         // The second press can also be the start of a move.
-        onDoubleClick={({ target }) => { if (target instanceof Element && target.matches('.agent-note-grip') && !hasMoved.current) place.put(place.home) }}
+        onDoubleClick={({ target }) => { if (target instanceof Element && target.matches('.quick-chat-grip') && !hasMoved.current) place.put(place.home) }}
         // The user may be in the middle of a sentence, and goes on with it.
         onMouseDown={(event) => { if (isHandle(event.target)) event.preventDefault() }}
         onClickCapture={onClickCapture}
@@ -169,5 +169,5 @@ export function Grip({ box, place, findUnderneath, t }: Where & { t: ChatTransla
     const at = placeAt(now.left - whole.left + direction[0], whole.bottom - now.bottom + direction[1], whole, now, place.getSnapshot())
     place.put(findUnderneath === undefined ? at : restOf(at, whole.height))
   }
-  return <button type="button" className="agent-note-grip" title={t('box.move')} aria-label={t('box.move')} onKeyDown={onKeyDown} />
+  return <button type="button" className="quick-chat-grip" title={t('box.move')} aria-label={t('box.move')} onKeyDown={onKeyDown} />
 }

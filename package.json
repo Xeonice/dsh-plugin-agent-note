@@ -1,6 +1,6 @@
 {
   "private": true,
-  "description": "Three plugins for DeepSeek Harness, each in a folder of packages/. This folder itself is not published.",
+  "description": "Four plugins for DeepSeek Harness, each in a folder of packages/. This folder itself is not published.",
   "license": "MIT",
   "type": "module",
   "engines": {

@@ -8,6 +8,7 @@ import {
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Glyph, Message, failureText, useDocument, type OpenDocuments, type Pictures } from 'dsh-plugin-md-editor/client'
+import type { QuickChat } from 'dsh-plugin-quick-chat/client'
 import { MINE, newNotePath, type NoteChange, type NoteList, type NoteRow } from '../../both/contract.ts'
 import { dropBegun, isBegun, unwritten, whereIn } from '../begun.ts'
 import { FolderList } from './FolderList.tsx'
@@ -17,7 +18,6 @@ import type { NoteApi } from '../api.ts'
 import { ListPane, type Crossing } from './ListPane.tsx'
 import { useMoves } from '../moves.ts'
 import { NoteView } from '../open-note/NoteView.tsx'
-import type { TalkSource } from '../../../../quick-chat/src/client/sending/conversations.ts'
 import { talkingOnPage } from '../open-note/talking.tsx'
 
 /** A list, a note and what is beside it need this much together. Without it, the list makes room. */
@@ -29,8 +29,9 @@ export interface NotesPageInjected {
   library: Library
   select: (change: Partial<Selection>) => void
   margins: Pick<NoteApi, 'margin' | 'changeMargin' | 'follow'>
+  readonly quickChat: QuickChat
   locale: () => string
-  readonly hooks: { readonly library: Library; readonly selection: SelectionStore; readonly talk: TalkSource }
+  readonly hooks: { readonly library: Library; readonly selection: SelectionStore }
 }
 
 type NotesPageProps = PropsRuntime<'main'> & InjectFace<NotesPageInjected> & PropsRenderFactories & PropsLocale<'agentNote'>
@@ -42,11 +43,11 @@ interface Question {
   readonly run: () => void
 }
 
-export function NotesPage({ documents, picturesOf, library, select, margins, locale, useLibrary, useSelection, useTalk, renderFactorySlot, t }: NotesPageProps) {
+export function NotesPage({ documents, picturesOf, library, select, margins, quickChat, locale, useLibrary, useSelection, renderFactorySlot, t }: NotesPageProps) {
   const { list, query, found, error } = useLibrary(state => state)
   const { view, path, isAsked, step, listHidden, foldersHidden, side, left } = useSelection(state => state)
-  const talk = useTalk(state => state)
-  const talking = useMemo(() => talk && talkingOnPage(talk, renderFactorySlot, t), [talk, renderFactorySlot, t])
+  const { talk } = quickChat
+  const talking = useMemo(() => talkingOnPage(quickChat, renderFactorySlot), [quickChat, renderFactorySlot])
   const news = useSyncExternalStore(unwritten.subscribe, unwritten.getSnapshot)
   const [menu, setMenu] = useState<{ readonly row: NoteRow; readonly x: number; readonly y: number; readonly inHeader?: boolean }>()
   const [question, setQuestion] = useState<Question>()
@@ -78,16 +79,15 @@ export function NotesPage({ documents, picturesOf, library, select, margins, loc
   // A new note is one as long as the user is there, or has begun something beside it or said something about it.
   const notes = useMemo(() => {
     const listed = list?.notes ?? []
-    return [...[...news.values()].filter(row => !listed.some(({ path }) => path === row.path) && (row.path === path || row.path === here || isBegun(row.path) || talk?.isAbout(row.path) === true)).reverse(), ...listed]
+    return [...[...news.values()].filter(row => !listed.some(({ path }) => path === row.path) && (row.path === path || row.path === here || isBegun(row.path) || talk.isAbout(row.path))).reverse(), ...listed]
   }, [here, list, news, path, talk])
   useEffect(() => {
-    // Right after the page has loaded, nothing is known yet of what was said about them.
-    if (talk !== undefined) for (const row of news.values()) if (!notes.includes(row)) unwritten.put(row.path, undefined)
-  }, [news, notes, talk])
+    for (const row of news.values()) if (!notes.includes(row)) unwritten.put(row.path, undefined)
+  }, [news, notes])
   /** Forget what the user has begun beside a note with it. */
   const forget = (path: string): void => {
     dropBegun(path)
-    talk?.drop(path)
+    talk.drop(path)
   }
 
   const shown = searching ? (found ?? []).filter(row => (row.deletedAt !== undefined) === (view === TRASH)) : notes.filter(row => inView(row, view))

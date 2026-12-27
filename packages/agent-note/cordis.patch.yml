@@ -1,6 +1,12 @@
-# The editor comes with the notes, which are built on it. Installed on its own as well, it has the same id and is loaded once.
+# Notes are put together from the editor, the box to write to an agent in, and what is only about notes: none of the notes is there
+# while one of these is switched off. Comments on any other Markdown file are installed with them, and can be switched off by
+# themselves. All but the notes can be installed on their own, also beside them: each has the same id there and is loaded once.
 - insert:
     - id: md-editor
       name: dsh-plugin-md-editor
+    - id: md-comments
+      name: dsh-plugin-md-comments
+    - id: quick-chat
+      name: dsh-plugin-quick-chat
     - id: agent-note
       name: dsh-plugin-agent-note

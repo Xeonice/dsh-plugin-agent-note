@@ -29,7 +29,7 @@ export interface AskInEditorInjected {
   readonly onShown: (file: MarkdownFile) => () => void
 }
 
-type InEditorProps = PropsRuntime<'md-editor.file.side'> & InjectFace<AskInEditorInjected> & PropsLocale<'agentNote'>
+type InEditorProps = PropsRuntime<'md-editor.file.side'> & InjectFace<AskInEditorInjected> & PropsLocale<'quickChat'>
 
 /** The editor has a place for the button itself. This also says which Markdown file is on the screen, as nobody else knows that. */
 export function AskInEditor({ address, path, remarks, ask, onShown, t }: InEditorProps) {
@@ -38,7 +38,7 @@ export function AskInEditor({ address, path, remarks, ask, onShown, t }: InEdito
   useEffect(() => {
     if (path === undefined) return
     return remarks.offer({
-      id: 'agent-note.ask',
+      id: 'quick-chat.ask',
       // Behind the comments, as in notes. Those come later, once their file is read.
       order: 1,
       label: () => speak.current('window.ask'),
@@ -62,7 +62,7 @@ export function AskInEditor({ address, path, remarks, ask, onShown, t }: InEdito
       leave?.()
     }
   }, [address, path, onShown])
-  return <i ref={sign} className="agent-note-in-sight" />
+  return <i ref={sign} className="quick-chat-in-sight" />
 }
 
 export interface AskInConversationInjected {
@@ -70,13 +70,13 @@ export interface AskInConversationInjected {
   readonly titleOf: (session: SessionId) => string
 }
 
-type InConversationProps = PropsRuntime<'conversation.chat.selection-actions'> & InjectFace<AskInConversationInjected> & PropsLocale<'agentNote'>
+type InConversationProps = PropsRuntime<'conversation.chat.selection-actions'> & InjectFace<AskInConversationInjected> & PropsLocale<'quickChat'>
 
 export function AskInConversation({ sessionId, readText, dismiss, ask, titleOf, t }: InConversationProps) {
   return (
     <button
       type="button"
-      className="agent-note-ask-too"
+      className="quick-chat-ask-too"
       // The browser would take back the selection.
       onPointerDown={(event) => { event.preventDefault() }}
       onClick={() => {

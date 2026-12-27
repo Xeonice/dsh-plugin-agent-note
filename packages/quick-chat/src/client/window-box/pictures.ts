@@ -2,7 +2,7 @@
 import { classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { fileMediaUrl, pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { pictureOf } from '../chat-box/picture.ts'
-import type { Picture } from '../sending/conversations.ts'
+import type { Picture } from '../../shared-with-plugins/client/outgoing.ts'
 
 export const isPicture = (path: string): boolean => classifyFileType(path) === 'image'
 

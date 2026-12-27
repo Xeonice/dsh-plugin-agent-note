@@ -2,11 +2,11 @@
 import { useLayoutEffect, useRef } from 'react'
 import { IconQuoteOutlineRegular, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Selected } from '../looking-at/piece.ts'
-import type { TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
+import type { Translate } from '../locales.ts'
 import { besideOf } from './beside.ts'
 import { ownNow } from './own.ts'
 
-export function AskBar({ selected, onAsk, t }: { selected: Selected; onAsk: () => void; t: TalkTranslate }) {
+export function AskBar({ selected, onAsk, t }: { selected: Selected; onAsk: () => void; t: Translate }) {
   const bar = useRef<HTMLDivElement>(null)
   // Each time it is drawn: the store says anew what is selected when that may have moved.
   useLayoutEffect(() => {
@@ -20,7 +20,7 @@ export function AskBar({ selected, onAsk, t }: { selected: Selected; onAsk: () =
   })
   return (
     // What is selected stays so while the user presses the button.
-    <MenuSurface ref={bar} className="agent-note-ask" role="toolbar" aria-label={t('window.ask')} onMouseDown={(event) => { event.preventDefault() }}>
+    <MenuSurface ref={bar} className="quick-chat-ask" role="toolbar" aria-label={t('window.ask')} onMouseDown={(event) => { event.preventDefault() }}>
       <button type="button" tabIndex={-1} onClick={onAsk}><IconQuoteOutlineRegular size={14} />{t('window.ask')}</button>
     </MenuSurface>
   )

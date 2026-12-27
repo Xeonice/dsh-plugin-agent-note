@@ -1,7 +1,7 @@
 /** What was sent is put down beside the note, wherever that is by then. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { WordedError } from '../../../../quick-chat/src/client/sending/failure.ts'
+import { WordedError } from '../../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 import { putDown } from './put-down.ts'
 
 const t = (key: string): string => key

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Agent 笔记",
-    "description": "一个笔记页：你自己的 Markdown 笔记，加上 Agent 自己维护的草稿。可以批注、发给 Agent 改，再逐处查看和退回。"
+    "description": "一个笔记页：你自己的 Markdown 笔记，加上 Agent 自己维护的草稿。可以批注、发给 Agent 改，再逐处查看和退回。编辑器、快速对话和 .md 文件的批注会一起装上。"
   }
 }

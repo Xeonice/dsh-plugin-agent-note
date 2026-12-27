@@ -4,7 +4,8 @@
  */
 import type { CommentsFace } from '../../../../md-comments/src/shared-with-plugins/client/file-comments.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { WordedError, reasonOf } from '../sending/failure.ts'
+import { reasonOf } from '../sending/failure.ts'
+import { WordedError } from '../../shared-with-plugins/client/outgoing.ts'
 
 export interface MarkdownFile {
   /** What dsh calls it in a tab. */

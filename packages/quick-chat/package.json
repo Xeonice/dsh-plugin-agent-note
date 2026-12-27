@@ -1,8 +1,77 @@
 {
-  "private": true,
-  "description": "The box to write to an agent in. Notes are built with it; it is not a plugin of its own.",
+  "name": "dsh-plugin-quick-chat",
+  "version": "0.4.0",
+  "description": "A small box over the whole DeepSeek Harness window: ask an agent about the file, table, page, terminal output or answer you are looking at.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "chat",
+    "quick-chat",
+    "assistant",
+    "agent"
+  ],
+  "author": "Xeonice",
   "license": "MIT",
+  "homepage": "https://github.com/Xeonice/dsh-plugin-agent-note/tree/master/packages/quick-chat#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Xeonice/dsh-plugin-agent-note.git",
+    "directory": "packages/quick-chat"
+  },
+  "bugs": "https://github.com/Xeonice/dsh-plugin-agent-note/issues",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "type": "module",
+  "main": "./lib/index.js",
+  "icon": "icon.svg",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-resources",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.3.0-0 <0.4.0-0",
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build.mjs packages/quick-chat",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "prepare": "node ../../scripts/build.mjs packages/quick-chat"
+  },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.2.1",
     "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.4",

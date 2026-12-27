@@ -7,17 +7,22 @@
 
 页面左边只有一栏：上面是文件夹、Agent 的笔记和最近删除，下面是选中那一项里的笔记。点标题可以收起上面的文件夹，下次打开还是你上次的样子；要专心写时，整栏也能收起来，只留正文。
 
-## 三个插件
+## 它是一个集成插件
 
-仓库里有三个插件，另外两个都建立在编辑器之上：
+笔记由三部分合成：正文用编辑器写，和 agent 说话用快速对话，它自己管笔记的存放、笔记页和给 agent 的工具。给普通 `.md` 写批注的插件也跟着一起来。装笔记，就是把下面四个一起装上，不用再单独装另外三个：
 
 | 插件 | 作用 |
 | --- | --- |
 | [`dsh-plugin-md-editor`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md) | 编辑器。工作区里的 `.md` 文件点开就能改，自动保存；不管新建、移动和删除，也没有给 agent 的工具 |
 | [`dsh-plugin-md-comments`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md) | 包含编辑器，再加上给工作区里任意 `.md` 写批注、发给 agent、收它的答复 |
-| `dsh-plugin-agent-note` | 包含编辑器，再加上笔记的存放、管理页和给 agent 的工具。笔记的批注它自己就有；想给普通 `.md` 写批注，另外装上面那个 |
+| [`dsh-plugin-quick-chat`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/quick-chat/README.md) | 快速对话。窗口右下角的圆钮，看着文件、选段、终端或回答时随手问 agent；笔记上的对话框用的也是它 |
+| `dsh-plugin-agent-note` | 上面三个和笔记，一起装上。笔记的批注是它自己的，不靠批注插件 |
 
-装笔记插件会一起装上编辑器；只想编辑 `.md` 的话，可以[单独装编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#安装)，两个都装也只会加载一次（更新时请两个一起更新）。插件页的“包含的组件”里能看到这两个，停用编辑器时笔记也会一起停用；两个都单独装了的话，那里的编辑器开关点不了，请用各自插件顶部的开关，只关编辑器不会停，因为笔记还要用它。
+不要笔记、只想要其中一个的话，单独装那一个就行。和笔记都装了，也只会加载一次（更新时请一起更新）。插件页的“包含的组件”里能看到它们：
+
+- 停用编辑器或快速对话，笔记也会一起停用，再打开就回来，笔记文件和写了一半的话都在。停用期间插件页会提示“本页面的插件未能完成同步”，那是笔记在等它们，点重试没有用。
+- 停用批注，笔记和笔记的批注照常，普通 `.md` 的批注整个停下：文件上的按钮和批注栏、给 agent 的 `md_comment` 都没有了，圆钮的对话框也不带它们，以前发过的批注在会话里显示成原文。写下的批注留在文件旁边，再打开还在。
+- 其中哪个也单独装了的话，那里的开关点不了，请用各自插件顶部的开关。只关单独装的那个不会停，因为笔记也带着它；只想停用批注的，先卸掉单独装的那个，这里的开关就能点了。
 
 怎么写、怎么存成 Markdown，见[编辑器的说明](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#编辑)。
 
@@ -51,19 +56,7 @@ agent 自己的笔记，要等你打开过，之后的改动才会标出来；�
 
 ## 看别的东西时也能问
 
-不在笔记页的时候，窗口右下角有一个圆钮，点开也是一个对话框。看着代码、PDF、表格或终端，想问一句，不用离开，也不会打断左边的会话：默认发到新会话，左边输入框里写了一半的话不动。
-
-- **问正开着的**：点圆钮打开时，右侧栏正开着的文件或网址会自动带上，不想带就点叉。
-- **问选中的**：在文件、终端或会话里选中一段，点旁边的“问这段”。它会带着出处变成一个标签，比如“fetch-statement.ts 第 77–79 行”“对账报告.pdf 第 1 页”“差异.xlsx Sheet1!A2:C5”。可以从几个地方各选几段，攒好了一起问；点文件的标签会回到那一处。
-- **图片**：用加号从电脑选，粘贴，或者拖到框里。
-- **批注**：装了[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md)的话，开着批注栏的 `.md` 还没发的批注也会成为一个标签，不写字就能发。这时批注栏里的“发送”先收起来，拿掉这个标签或收起对话框就回来。
-- **收起**：点右上角的箭头，或者光标在输入框里时按 Esc，整个框收成圆钮，写了一半的话和攒下的都留着，退出 dsh 再打开也在（图片不留）。圆钮上的数字是攒了几样，转圈是还在做，圆点是有新的回答或在等你。看过的回答收起以后，再打开是新会话；要接着聊，从发送键左边选回那个会话。切到笔记页、插件页这类没有会话的页面时，它会自己收起。
-
-消息也可以发给左边正开着的会话。那时 agent 要问你什么、要你授权，都在左边答复。
-
-它会让开 dsh 的输入框；还是挡住了就拖走，双击上沿放回原处。它的位置和笔记上的对话框各记各的。
-
-出处能说多细，看是在哪里选的：代码和纯文本到行，PDF、Word 和 PPT 到页，表格到单元格，`.md` 说在哪个标题下面（dsh 自带的预览里是“约第几行”），终端和会话只说是哪一个。桌面版在插件页开着实验性的“Office 只读预览”时，Word、PPT 和表格里选不了一段，只能整个文件一起问。网页里选中的文字读不到，要问哪一段，请自己贴进来。
+不在笔记页的时候，窗口右下角有一个圆钮，点开也是一个对话框。看着代码、PDF、表格或终端，想问一句，不用离开，也不会打断左边的会话。它就是一起装上的[快速对话插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/quick-chat/README.md)，怎么用见它的说明。它的位置和笔记上的对话框各记各的。
 
 ## 安装
 
@@ -76,9 +69,9 @@ dsh --profile web
 
 装完最后如果提示 `peer dependencies have issues`，可以忽略：那几个包由 dsh 自己提供。
 
-更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。单独装过编辑器或批注插件的，请一起更新到同一个版本，不然 `.md` 里选中文字时可能没有“问这段”。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.4.0`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
+更新时换成 `dsh-plugin-agent-note@latest` 再运行一次，然后重启 dsh。单独装过编辑器、快速对话或批注插件的，请一起更新到同一个版本，不然 `.md` 里选中文字时可能没有“问这段”。更新以后笔记自己带着它们，单独装的也可以卸掉，写过的批注都在。新版发布不到一天时，pnpm 可能还给旧版，把 `latest` 换成版本号（如 `@0.4.0`）就行。每一版改了什么，见 [Releases](https://github.com/Xeonice/dsh-plugin-agent-note/releases)。
 
-桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。更新时在插件页点开它，按“更新到…”，不用重启。编辑器或批注插件也单独装着的，先把它们和笔记都停用，逐个更新完再都打开：有一个还开着，dsh 就会拒绝更新，还会把正在更新的那个关掉。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
+桌面版在客户端的“插件 → 添加插件”里填 `dsh-plugin-agent-note` 安装。更新时在插件页点开它，按“更新到…”，不用重启。编辑器、快速对话或批注插件也单独装着的，先把它们和笔记都停用，逐个更新完再都打开：有一个还开着，dsh 就会拒绝更新，还会把正在更新的那个关掉。npm 装的 `dsh` 管不了桌面版；想用命令的话，在客户端菜单的“管理 dsh 命令…”里装上它自带的那个，退出客户端后再运行，profile 是 `desktop`。
 
 或者从源码装，在仓库里：
 
@@ -155,9 +148,8 @@ dsh plugin --profile web add "$PWD/packages/agent-note"
 | `client/note-to-agent/` | 把一篇笔记交给对话框和发送：带上哪些批注和选段，写成一条什么样的消息，发出去以后在笔记旁边记下 |
 | `client/library.ts`、`moves.ts`、`begun.ts` | 几处页面共用的：笔记列表，笔记被挪走时跟过去，写到一半还没发的 |
 | `client/api.ts`、`talk-slots.ts` | 调用 dsh 那一半的接口；把上面这些放进 dsh 的会话页 |
-| [`packages/quick-chat/src/`](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/README.md#对话框-packagesquick-chatsrc) | 对话框：框本身、发送、圆钮，和认出选中了哪一段。构建时打进这个插件 |
 
-批注的规则、卡片和消息的写法，用的是[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md#代码)里的，打包时各带一份。
+批注的规则、卡片和消息的写法，用的是[批注插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-comments/README.md#代码)里的，打包时各带一份。编辑器和对话框不打包，用的是一起装上的那两个插件里正在运行的，怎么接见[编辑器](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/md-editor/README.md#给别的插件用)和[快速对话插件](https://github.com/Xeonice/dsh-plugin-agent-note/blob/master/packages/quick-chat/README.md#用在别的插件里)。
 
 ## 许可
 

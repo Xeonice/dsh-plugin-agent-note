@@ -8,7 +8,7 @@ export function FieldFrame({ children }: { readonly children?: ReactNode }) {
 
 function Outside({ children }: { readonly children?: ReactNode }) {
   const count = useSyncExternalStore(taken.subscribe, taken.getSnapshot)
-  return count === 0 ? children : withField(children, field => cloneElement(field, { key: `agent-note-${count}` })) ?? children
+  return count === 0 ? children : withField(children, field => cloneElement(field, { key: `quick-chat-${count}` })) ?? children
 }
 
 function Inside({ children }: { readonly children?: ReactNode }) {

@@ -1,11 +1,12 @@
 /** What an agent is sent, and that the page finds its own part of it again, and nothing else. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findMention, lastOf, mentionOf, messageFor, questionAbout, readMessage } from './message.ts'
+import { findMention, isNotePath, lastOf, mentionOf, messageFor, questionAbout, readMessage } from './message.ts'
 import { enTalk, zhTalk, type TalkTranslate } from '../talk-locales.ts'
 import { messageFor as fileMessage, readMessage as readFileMessage } from '../../../../md-comments/src/client/sending/file-message.ts'
 import { speak as files } from '../../../../md-comments/test-setup/speak.ts'
 import { path as file, threads as fileThreads } from '../../../../md-comments/test-setup/threads.ts'
+import { sentPieces } from '../../../../quick-chat/src/client/window-box/sent-pieces.ts'
 import type { Anchor } from '../../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import type { Message, Thread } from '../../both/contract.ts'
 
@@ -199,5 +200,13 @@ test('comments on notes and on files are told apart, though they look the same',
   for (const [ours, theirs] of [[zh, files.zh], [en, files.en]] as const) {
     assert.equal(readMessage(fileMessage(file, fileThreads, theirs)), undefined)
     for (const title of ['', 'Plan']) assert.equal(readFileMessage(messageFor({ path: file, title, threads: fileThreads, text: '' }, ours)), undefined)
+  }
+})
+
+test('what is quoted from a note is no piece for the box over the window, whatever the heading it is under is called', () => {
+  const pieces = sentPieces(isNotePath)
+  for (const heading of ['第 3 页', 'lines 2–4', 'Q4!A2', 'Done!']) {
+    const text = messageFor({ path: '/home/data/dsh-plugin-agent-note/notes/1.md', title: '读书', threads: [], asked: [{ passage: '第一句', heading: '序' }, { passage: '记下的这一句', heading }], text: '展开说说' }, zh)
+    assert.equal(pieces.match(text, 0, {} as never), undefined, heading)
   }
 })

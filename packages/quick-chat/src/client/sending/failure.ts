@@ -1,12 +1,10 @@
 /** Puts into words why a message did not get there, or a conversation cannot be shown. */
+import { isWorded } from '../../shared-with-plugins/client/outgoing.ts'
 import { TalkError } from './conversations.ts'
 import type { SendingTranslate } from './words.ts'
 
-/** Something that has failed, with what the user is told about it: only who did it knows how to say that. */
-export class WordedError extends Error {}
-
 export function talkFailure(cause: unknown, t: SendingTranslate): string {
-  return cause instanceof WordedError ? cause.message
+  return isWorded(cause) ? cause.message
     : cause instanceof TalkError ? t(`send.error.${cause.reason}`)
     : t('send.failed', { error: reasonOf(cause) })
 }

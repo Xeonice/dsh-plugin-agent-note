@@ -18,7 +18,7 @@
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { inert, linesOf, mentionOf, oneLine, quoted } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 import type { Piece } from '../looking-at/piece.ts'
-import type { TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
+import type { Translate } from '../locales.ts'
 import { sourceOf, type Thing } from './gathered.ts'
 
 export interface Outgoing {
@@ -29,7 +29,7 @@ export interface Outgoing {
   readonly text: string
 }
 
-export function messageFor({ things, commented, text }: Outgoing, t: TalkTranslate): string {
+export function messageFor({ things, commented, text }: Outgoing, t: Translate): string {
   const said = linesOf(text).join('\n').trim()
   const parts = sourcesOf(things, commented).flatMap(({ name, pieces }) => [...name === undefined ? [] : [name], ...pieces.map(piece => quoteOf(piece, t))])
   const [only] = things.length === 1 && things[0]!.kind !== 'piece' ? parts : []
@@ -58,20 +58,20 @@ function nameOf(source: ReturnType<typeof sourceOf>): string | undefined {
   return source.kind === 'file' ? mentionOf(source.path) : source.kind === 'site' ? source.url : undefined
 }
 
-function quoteOf(piece: Piece, t: TalkTranslate): string {
+function quoteOf(piece: Piece, t: Translate): string {
   const place = placeOf(piece, t)
   return [...linesOf(inert(piece.text)), ...place === undefined ? [] : ['', `— ${inert(place)}`]].map(quoted).join('\n')
 }
 
 /** Where a piece is, in words. Undefined when what shows it does not say. */
-function placeOf({ origin, where }: Piece, t: TalkTranslate): string | undefined {
+function placeOf({ origin, where }: Piece, t: Translate): string | undefined {
   if (origin.kind === 'conversation') return t('window.ofConversation', { title: oneLine(origin.title) })
   if (origin.kind === 'other') return t('window.ofTerminal', { title: oneLine(origin.title) })
   return where?.kind === 'heading' ? oneLine(where.heading) : spotOf(where, t)
 }
 
 /** A place that is short and says exactly where it is. */
-function spotOf(where: Piece['where'], t: TalkTranslate): string | undefined {
+function spotOf(where: Piece['where'], t: Translate): string | undefined {
   if (where === undefined || where.kind === 'heading') return undefined
   if (where.kind === 'cells') return `${where.sheet}!${where.range}`
   const { from, to } = where
@@ -87,7 +87,7 @@ export interface Called {
   readonly spot?: string
 }
 
-export function calledOf(thing: Thing, t: TalkTranslate): Called {
+export function calledOf(thing: Thing, t: Translate): Called {
   if (thing.kind === 'site') return { label: siteOf(thing.url) }
   if (thing.kind === 'file') return { label: pathPartsOf(thing.path).name }
   const { origin, text, where } = thing.piece
@@ -96,7 +96,7 @@ export function calledOf(thing: Thing, t: TalkTranslate): Called {
 }
 
 /** All of that in one line. */
-export function labelOf(thing: Thing, t: TalkTranslate): string {
+export function labelOf(thing: Thing, t: Translate): string {
   const { label, spot } = calledOf(thing, t)
   return spot === undefined ? label : `${label} ${spot}`
 }

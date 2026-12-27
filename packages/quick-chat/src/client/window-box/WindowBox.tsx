@@ -12,7 +12,8 @@ import { Movable } from '../chat-box/Movable.tsx'
 import type { PlaceStore } from '../../shared-with-plugins/client/place.ts'
 import type { Setting } from '../../shared-with-plugins/client/setting.ts'
 import { standingIn, useStanding, type Standing } from '../chat-box/standing.ts'
-import type { Talk, TalkSource } from '../sending/conversations.ts'
+import type { Guests } from '../guests.ts'
+import type { Talk } from '../sending/conversations.ts'
 import { openFailure } from '../sending/failure.ts'
 import type { AroundStore } from './around.ts'
 import { AskBar } from './AskBar.tsx'
@@ -28,6 +29,7 @@ import { BARS, ROOM, TOP, openHeight, type Rest } from './rest.ts'
 import { WINDOW, subjectOf } from './subject.ts'
 
 export interface WindowBoxInjected {
+  readonly talk: Talk
   readonly kept: Kept
   readonly place: PlaceStore
   readonly gathered: GatheredStore
@@ -41,20 +43,18 @@ export interface WindowBoxInjected {
   /** The user presses the round button. */
   readonly onOpen: () => void
   readonly onAsk: (selected: Selected) => void
-  readonly hooks: { readonly talk: TalkSource; readonly selected: SelectedStore; readonly around: AroundStore }
+  readonly hooks: { readonly selected: SelectedStore; readonly around: AroundStore; readonly guests: Guests }
 }
 
-type LayerProps = PropsRuntime<'shell.overlay'> & InjectFace<WindowBoxInjected> & PropsRenderFactories & PropsLocale<'agentNote'>
-type Props = LayerProps & { readonly talk: Talk }
+type Props = PropsRuntime<'shell.overlay'> & InjectFace<WindowBoxInjected> & PropsRenderFactories & PropsLocale<'quickChat'>
 
-export function WindowBox(props: LayerProps) {
-  const talk = props.useTalk(talk => talk)
+export function WindowBox(props: Props) {
   const Portal = props.useDocumentPortal()
-  return talk === undefined ? null : <Portal><Layer {...props} talk={talk} /></Portal>
+  return <Portal><Layer {...props} /></Portal>
 }
 
 function Layer(props: Props) {
-  const { talk, kept, place, gathered, comments, presence, rest, onAsk, useSelected, useAround, t } = props
+  const { talk, kept, place, gathered, comments, presence, rest, onAsk, useSelected, useAround, useGuests, t } = props
   const { isOpen } = useSyncExternalStore(presence.subscribe, presence.getSnapshot)
   const { things } = useSyncExternalStore(gathered.subscribe, gathered.getSnapshot)
   const going = useSyncExternalStore(comments.subscribe, comments.getSnapshot)
@@ -63,16 +63,17 @@ function Layer(props: Props) {
   const isMoved = useSyncExternalStore(place.subscribe, place.getSnapshot) !== place.home
   const selected = useSelected(selected => selected)
   const panel = useAround(({ panel }) => panel)
+  const hasOther = useGuests(guests => guests.some(({ page }) => page === panel))
   useLayoutEffect(() => rest.follow(), [rest])
   useEffect(bringOutBars, [])
   useLayoutEffect(() => talk.sends.subscribe(() => { comments.send(talk.sends.of(WINDOW)?.isGoing === true) }), [talk, comments])
 
   const count = things.length + pictures.length
-  const hasPlaceFor = (standing: Standing | undefined): boolean => hasPlace(panel, count > 0 || going !== undefined || kept.typed.get(WINDOW) !== undefined, standing)
+  const hasPlaceFor = (standing: Standing | undefined): boolean => hasPlace(panel, hasOther, count > 0 || going !== undefined || kept.typed.get(WINDOW) !== undefined, standing)
   // Where the user has put it, there is as much room as they want there to be.
-  const style = { '--agent-note-room': `calc(${TOP}px + var(${BARS}, 0px))`, '--agent-note-rest': `${resting.below - ROOM}px`, ...isMoved ? {} : { '--agent-note-height': `${openHeight(resting)}px` } } as CSSProperties
+  const style = { '--quick-chat-room': `calc(${TOP}px + var(${BARS}, 0px))`, '--quick-chat-rest': `${resting.below - ROOM}px`, ...isMoved ? {} : { '--quick-chat-height': `${openHeight(resting)}px` } } as CSSProperties
   return (
-    <div className="agent-note-window" style={style}>
+    <div className="quick-chat-window" style={style}>
       {isOpen ? <Box {...props} hasPlaceFor={hasPlaceFor} /> : <Round {...props} count={count} hasPlaceFor={hasPlaceFor} />}
       {selected !== undefined && <AskBar selected={selected} onAsk={() => { onAsk(selected) }} t={t} />}
     </div>
@@ -95,7 +96,7 @@ function Round({ talk, place, presence, count, hasPlaceFor, onOpen, useAround, t
   const says = [t('window.open'), ...count === 0 ? [] : [t('window.with', { count })], ...standing === undefined ? [] : [t(SAYS[standing])]].join(t('window.and'))
   return (
     <Movable box={button} place={place} findUnderneath={undefined} hasFade={false}>
-      <button ref={button} type="button" className="agent-note-round" data-standing={standing} title={says} aria-label={says} onClick={onOpen}>
+      <button ref={button} type="button" className="quick-chat-round" data-standing={standing} title={says} aria-label={says} onClick={onOpen}>
         <IconQuoteOutlineRegular size={20} />
         {count > 0 && <b>{count}</b>}
       </button>
@@ -139,7 +140,7 @@ function Box({ talk, kept, place, gathered, comments, presence, field, inFront, 
   useLayoutEffect(() => { if (isThere && takesKeyboard(occasion)) field.current?.focus() }, [isThere, occasion])
   // What the user asks about is not behind the box, also once that shows all of the conversation.
   useLayoutEffect(() => {
-    const box = field.current?.closest('.agent-note-box')
+    const box = field.current?.closest('.quick-chat-box')
     const about = occasion?.about
     if (!box || about === undefined) return
     let height = 0
@@ -158,7 +159,7 @@ function Box({ talk, kept, place, gathered, comments, presence, field, inFront, 
     const added = ids.findLastIndex(id => !before.current.includes(id))
     before.current = ids
     // The comments are in front of all that.
-    const list = field.current?.closest('.agent-note-box')?.querySelector(':scope > ul')
+    const list = field.current?.closest('.quick-chat-box')?.querySelector(':scope > ul')
     if (added !== -1) list?.children[list.children.length - ids.length + added]?.scrollIntoView({ block: 'nearest' })
   })
 
@@ -181,7 +182,7 @@ function Box({ talk, kept, place, gathered, comments, presence, field, inFront, 
             presence.leave()
           }, (cause: unknown) => { setFailure({ text: openFailure(cause, t) }) })
         }}
-        conversation={over => renderFactorySlot('agent-note.chat', over)}
+        conversation={over => renderFactorySlot('quick-chat.chat', over)}
         t={t}
       />
       {failure !== undefined && <Toast text={failure.text} icon={<IconWarningOutlineRegular size={16} />} holdMs={6000} onDone={() => { setFailure(undefined) }} />}

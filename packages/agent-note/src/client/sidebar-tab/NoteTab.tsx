@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-api-workspace-files/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { Message, failureText, useDocument, type OpenDocuments, type Pictures } from 'dsh-plugin-md-editor/client'
+import type { QuickChat } from 'dsh-plugin-quick-chat/client'
 import type { NoteAddress } from './address.ts'
 import { titleIn, whereIn } from '../begun.ts'
 import type { NoteApi } from '../api.ts'
@@ -15,7 +16,6 @@ import { takeAlong, useMoves } from '../moves.ts'
 import { useMissing } from '../in-conversations/NoteName.tsx'
 import { NoteView } from '../open-note/NoteView.tsx'
 import type { Side } from '../open-note/SidePane.tsx'
-import type { TalkSource } from '../../../../quick-chat/src/client/sending/conversations.ts'
 import { talkingBeside } from '../open-note/talking.tsx'
 
 export interface NoteTabInjected {
@@ -27,7 +27,8 @@ export interface NoteTabInjected {
   margins: Pick<NoteApi, 'margin' | 'changeMargin' | 'follow'>
   /** Show a note in the notes page; undefined where dsh has no room for one. */
   openPage: () => ((path: string) => void) | undefined
-  readonly hooks: { readonly library: Library; readonly talk: TalkSource }
+  readonly quickChat: QuickChat
+  readonly hooks: { readonly library: Library }
 }
 
 /** What was shown beside each note when the user last saw its tab. */
@@ -35,12 +36,12 @@ const sides = new Map<string, Side | undefined>()
 
 type NoteTabProps = PropsRuntime<'sidebar.right.pane.tab'> & InjectFace<NoteTabInjected> & PropsLocale<'agentNote'>
 
-export function NoteTab({ useTabInfo, useResource, documents, library, noteAt, picturesOf, locate, margins, openPage, useLibrary, useTalk, t }: NoteTabProps) {
+export function NoteTab({ useTabInfo, useResource, documents, library, noteAt, picturesOf, locate, margins, openPage, quickChat, useLibrary, t }: NoteTabProps) {
   const { signal, navigation: { address, revision } } = useTabInfo().tab
   const list = useLibrary(state => state.list)
   // With the list it is known where the library is, and that can make a note of an address.
   const note = useMemo(() => noteAt(address), [address, list?.library, noteAt])
-  const talk = useTalk(state => state)
+  const { talk } = quickChat
   const isFresh = useMoves(list, talk, { documents, library, margins })
 
   const lead = leadOf(signal)
@@ -96,7 +97,7 @@ export function NoteTab({ useTabInfo, useResource, documents, library, noteAt, p
 
   const [side, setSide] = useState(() => sides.get(address))
   useEffect(() => { sides.set(address, side) }, [address, side])
-  const talking = useMemo(() => note === undefined || talk === undefined ? undefined : talkingBeside(talk, note.sessionId, t), [note, talk, t])
+  const talking = useMemo(() => note === undefined ? undefined : talkingBeside(quickChat, note.sessionId, t), [note, quickChat, t])
 
   // The Host watches the file for every viewer of this address; its version says when to look again.
   // Of a file it can no longer read it keeps the last version, which says nothing.
@@ -114,7 +115,7 @@ export function NoteTab({ useTabInfo, useResource, documents, library, noteAt, p
   }
   // Before the list was there, it only looked like one.
   if (note === undefined && list !== undefined) return <Message>{t('file.missing')}</Message>
-  if (document === undefined || path === undefined || pictures === undefined) return <Message>{t('file.loading')}</Message>
+  if (document === undefined || path === undefined || pictures === undefined || talking === undefined) return <Message>{t('file.loading')}</Message>
   const open = openPage()
   return (
     <>

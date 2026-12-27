@@ -3,9 +3,10 @@ import { useContext, useEffect } from 'react'
 import { ReferenceChip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Over } from 'dsh-plugin-quick-chat/client'
 import { titleIn } from '../begun.ts'
 import type { Library } from '../library.ts'
-import { OPENS_ITSELF, Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
+import { OPENS_ITSELF } from '../../../../quick-chat/src/shared-with-plugins/client/opens-itself.ts'
 
 /** Read the library when a note is not in it: the page may not have done so yet, or not since the note is there. */
 export function useMissing(title: string | undefined, refresh: Library['refresh']): void {

@@ -1,5 +1,6 @@
 /** Works out from what is known of a conversation, and of what the box is over, how the box is right now. */
-import { isThere, isWithoutTools, targetFor, type SendState, type Talk, type Target, type Waiting } from '../sending/conversations.ts'
+import { isThere, isWithoutTools, targetFor, type SendState, type Talk, type Waiting } from '../sending/conversations.ts'
+import type { Target } from '../../shared-with-plugins/client/outgoing.ts'
 import type { Subject } from '../../shared-with-plugins/client/subject.ts'
 import type { ChatKey } from './words.ts'
 

@@ -24,14 +24,12 @@ export class PresenceStore extends Store<Presence> {
   leave(): void { this.set({ isOpen: false, occasion: undefined }) }
 }
 
-/** The page with the notes, each of which has a box of its own. */
-const NOTES = 'agent-notes'
-
 /**
  * Whether there is a place for it on a page.
  * @param panel - what dsh shows in place of a conversation. Null when it shows one.
+ * @param hasOther - whether that has such a box already.
  * @param hasContent - whether the user has begun something in it.
  * @param standing - how it goes on in its conversations.
  */
-export const hasPlace = (panel: string | null, hasContent: boolean, standing: Standing | undefined): boolean =>
-  panel === null || panel !== NOTES && (hasContent || standing !== undefined)
+export const hasPlace = (panel: string | null, hasOther: boolean, hasContent: boolean, standing: Standing | undefined): boolean =>
+  panel === null || !hasOther && (hasContent || standing !== undefined)

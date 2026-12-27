@@ -22,6 +22,6 @@ export function titleOf(tab: HTMLElement): string {
 }
 
 /** Whether something is ours and hangs over the page, as the box does. Whoever uses it is not done with what is under it. */
-export const isOverPage = (target: Element): boolean => tabAround(target) === undefined && around(target, '[class*="agent-note-"]') !== undefined
+export const isOverPage = (target: Element): boolean => tabAround(target) === undefined && around(target, '[class*="quick-chat-"]') !== undefined
 
 export const isFloating = (tab: HTMLElement): boolean => around(tab, '[data-dockkit-float]') !== undefined

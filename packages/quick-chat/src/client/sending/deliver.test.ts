@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dsh } from '../../../test-setup/dsh.ts'
-import { deliver, nameFrom } from './deliver.ts'
-import { WordedError } from './failure.ts'
+import { deliver } from './deliver.ts'
+import { WordedError } from '../../shared-with-plugins/client/outgoing.ts'
 import { enSending, type SendingTranslate } from './words.ts'
 
 const t: SendingTranslate = (key, params = {}) => enSending[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
@@ -81,8 +81,4 @@ test('something that is no file goes the same way, with pictures of its own', as
   const { talk, done } = dsh([{ id: 's' }])
   await deliver(talk, 'web:https://x.org', { session: 's' }, async where => ({ text: where(), name: '', pictures: [{ id: 'shot', name: 'shot.png', mediaType: 'image/png', data: '' }] }), t)
   assert.deepEqual(done, ['queue s: [shot.png] web:https://x.org'])
-})
-
-test('a new conversation is called after the first line, or something else', () => {
-  assert.deepEqual(['', ' \n ', 'One line\r\n\r\nmore', '一'.repeat(30)].map(text => nameFrom(text, 'else')), ['else', 'else', 'One line', `${'一'.repeat(24)}…`])
 })

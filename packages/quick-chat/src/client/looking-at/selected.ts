@@ -19,10 +19,10 @@ const VIEWERS: readonly Viewer[] = [source, code, plainText, markdown, pages, di
 const PAINTED: readonly PaintedViewer[] = [sheet, terminal]
 
 /** Where people write, and what has its own way to ask: conversations, our editor and notes. */
-const NOT_HERE = 'input, textarea, [contenteditable="true"], [data-conversation-content], .tiptap, [class*="md-editor"], [class*="md-comments-"], [class*="agent-note-"]'
+const NOT_HERE = 'input, textarea, [contenteditable="true"], [data-conversation-content], .tiptap, [class*="md-editor"], [class*="md-comments-"], [class*="quick-chat-"]'
 
 /** On the page while the user selects something with the pointer. What hangs over that lets the pointer through, or the selection would go on in there. */
-const SELECTING = 'data-agent-note-selecting'
+const SELECTING = 'data-quick-chat-selecting'
 
 /** Selections made without the pointer have no end that could be waited for. */
 const PAUSE = 150

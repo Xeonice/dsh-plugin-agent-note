@@ -15,7 +15,10 @@
     "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "paths": { "dsh-plugin-md-editor/client": ["./packages/md-editor/src/client.ts"] }
+    "paths": {
+      "dsh-plugin-md-editor/client": ["./packages/md-editor/src/client.ts"],
+      "dsh-plugin-quick-chat/client": ["./packages/quick-chat/src/client.ts"]
+    }
   },
   "include": ["css.d.ts", "scripts", "packages/*/src", "packages/*/test-setup"]
 }

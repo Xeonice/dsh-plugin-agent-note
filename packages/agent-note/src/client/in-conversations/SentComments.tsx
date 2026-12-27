@@ -2,10 +2,10 @@
 import { useContext } from 'react'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Over } from 'dsh-plugin-quick-chat/client'
 import { SentChip } from '../../../../md-comments/src/shared-with-plugins/client/SentChip.tsx'
 import { titleIn } from '../begun.ts'
 import { useMissing, type NoteNameInjected } from './NoteName.tsx'
-import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 
 export type SentCommentsInjected = Omit<NoteNameInjected, 'openNote'>
 type SentCommentsProps = UserTextNodeProps<'agentNote'> & InjectFace<SentCommentsInjected> & PropsLocale<'agentNote'>

@@ -8,7 +8,8 @@ import {
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular,
   IconStopFillRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { waitingIn, workspaceFor, type Talk, type Target } from '../sending/conversations.ts'
+import { waitingIn, workspaceFor, type Talk } from '../sending/conversations.ts'
+import type { Target } from '../../shared-with-plugins/client/outgoing.ts'
 import { deliver } from '../sending/deliver.ts'
 import { reasonOf, talkFailure } from '../sending/failure.ts'
 import { AddButton } from './AddButton.tsx'
@@ -190,7 +191,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
     return talk.pending.subscribe(() => {
       const [before, question] = [last, questionNow()]
       last = question
-      const inside = box.current?.querySelector<HTMLElement>('.agent-note-talk')
+      const inside = box.current?.querySelector<HTMLElement>('.quick-chat-talk')
       const { activeElement } = document
       if (question === undefined || question === before || !inside || activeElement === document.body || inside.contains(activeElement)) return
       // To give it back afterwards would be too late for a word that is being composed.
@@ -222,7 +223,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
     <Movable box={box} place={place} findUnderneath={findUnderneath} hasFade={setting.hasFade}>
       <section
         ref={box}
-        className="agent-note-box"
+        className="quick-chat-box"
         aria-label={t('box.label')}
         data-open={isOpen || undefined}
         onDragEnter={keepFiles}
@@ -251,7 +252,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
         {isOpen && session !== undefined && (
           <header>
             <TargetMenu talk={talk} root={root} target={target} shownByDsh={setting.shownByDsh} disabled={isSending} onPick={pick} t={t} />
-            <button type="button" className="agent-note-icon" title={t('chat.open')} aria-label={t('chat.open')} onClick={() => { onOpen(session) }}><IconRightUpOutlineRegular size={16} /></button>
+            <button type="button" className="quick-chat-icon" title={t('chat.open')} aria-label={t('chat.open')} onClick={() => { onOpen(session) }}><IconRightUpOutlineRegular size={16} /></button>
             <PutAway label={t(putAway === undefined ? 'box.close' : 'box.putAway')} onPress={putAway ?? close} />
           </header>
         )}
@@ -261,7 +262,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
         {isInVain && withoutTools !== undefined && (
           <p role="status">
             {withoutTools}{' '}
-            <button type="button" className="agent-note-action" onClick={() => { pick({ workspace: workspaceFor(root, sessions, workspaces) }) }}>{t('send.useNew')}</button>
+            <button type="button" className="quick-chat-action" onClick={() => { pick({ workspace: workspaceFor(root, sessions, workspaces) }) }}>{t('send.useNew')}</button>
           </p>
         )}
         {(enclosures.length > 0 || pictures.length > 0) && (
@@ -274,7 +275,7 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
             ))}
           </ul>
         )}
-        <div className="agent-note-row">
+        <div className="quick-chat-row">
           <AddButton
             offers={offers}
             onPick={(offer) => {
@@ -316,15 +317,15 @@ export function ChatBox({ subject, talk, kept, setting, findUnderneath, field, o
             }}
           />
           {!isOpen && isReady && <TargetMenu talk={talk} root={root} target={target} shownByDsh={setting.shownByDsh} disabled={isSending} onPick={pick} t={t} />}
-          {!isOpen && !isFollowed && canOpen && <button type="button" className="agent-note-icon" title={t('box.open')} aria-label={t('box.open')} onClick={open}><IconChevronUpOutlineRegular size={16} /></button>}
+          {!isOpen && !isFollowed && canOpen && <button type="button" className="quick-chat-icon" title={t('box.open')} aria-label={t('box.open')} onClick={open}><IconChevronUpOutlineRegular size={16} /></button>}
           {!isOpen && putAway !== undefined && <PutAway label={t('box.putAway')} onPress={putAway} />}
           {(!canStop || canSend) && (
-            <button key="send" type="button" className="agent-note-go" title={t(isSending ? 'send.going' : 'box.send')} aria-label={t(isSending ? 'send.going' : 'box.send')} disabled={!canSend} onClick={() => { void send(); focus() }}>
-              {isSending ? <i className="agent-note-busy" /> : SEND}
+            <button key="send" type="button" className="quick-chat-go" title={t(isSending ? 'send.going' : 'box.send')} aria-label={t(isSending ? 'send.going' : 'box.send')} disabled={!canSend} onClick={() => { void send(); focus() }}>
+              {isSending ? <i className="quick-chat-busy" /> : SEND}
             </button>
           )}
           {/* The second press of a double click is still for what was there before it. */}
-          {canStop && <button key="stop" type="button" className="agent-note-go" data-stop="" title={t('box.stop')} aria-label={t('box.stop')} onClick={({ detail }) => { if (detail < 2) void stop(session!) }}><IconStopFillRegular size={14} /></button>}
+          {canStop && <button key="stop" type="button" className="quick-chat-go" data-stop="" title={t('box.stop')} aria-label={t('box.stop')} onClick={({ detail }) => { if (detail < 2) void stop(session!) }}><IconStopFillRegular size={14} /></button>}
         </div>
         <input
           ref={chooser}
@@ -353,7 +354,7 @@ function keepFiles(event: ReactDragEvent): void {
 }
 
 function PutAway({ label, onPress }: { label: string; onPress: () => void }) {
-  return <button type="button" className="agent-note-icon" title={label} aria-label={label} onClick={onPress}><IconChevronDownOutlineRegular size={16} /></button>
+  return <button type="button" className="quick-chat-icon" title={label} aria-label={label} onClick={onPress}><IconChevronDownOutlineRegular size={16} /></button>
 }
 
 /** Something that goes with the message. */

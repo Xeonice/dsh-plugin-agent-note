@@ -1,132 +1,132 @@
 /*
  * Looks of the box, and of all that it is in. The element around it has to be positioned, and can say more about itself:
- *   --agent-note-room   how far from its upper edge the box has to stay
- *   --agent-note-side   and from its sides
- *   --agent-note-over-all set to `fixed` to have it over the whole window, however large the element is that it is in
- *   --agent-note-rest   how far from the lower end, 16px from the edge, the box is until the user moves it, if it is not at that
- *   --agent-note-width  how wide the box is, as far as there is room
- *   --agent-note-height how high it is with all of a conversation
- *   --agent-note-chip   how wide the name of something that goes with the message can get
- *   --agent-note-writing how high the field can get with all of a conversation above it
- *   --agent-note-more   set to `agent-note-more` to have the list of what goes with the message fade out as long as there is more of it further down
- *   --agent-note-grip   how much is to be seen of what the box is held by while nobody holds it, from 0 to 1
- *   --agent-note-lines  how many lines of an answer there is room for while the box is not open
- *   --agent-note-mark   the colour of icons on what goes with the message
- *   --agent-note-pointer set to `none` to let the pointer through to what is under the box
- *   --agent-note-behind a colour behind that of the box, which a theme can make one to look through
+ *   --quick-chat-room   how far from its upper edge the box has to stay
+ *   --quick-chat-side   and from its sides
+ *   --quick-chat-over-all set to `fixed` to have it over the whole window, however large the element is that it is in
+ *   --quick-chat-rest   how far from the lower end, 16px from the edge, the box is until the user moves it, if it is not at that
+ *   --quick-chat-width  how wide the box is, as far as there is room
+ *   --quick-chat-height how high it is with all of a conversation
+ *   --quick-chat-chip   how wide the name of something that goes with the message can get
+ *   --quick-chat-writing how high the field can get with all of a conversation above it
+ *   --quick-chat-more   set to `quick-chat-more` to have the list of what goes with the message fade out as long as there is more of it further down
+ *   --quick-chat-grip   how much is to be seen of what the box is held by while nobody holds it, from 0 to 1
+ *   --quick-chat-lines  how many lines of an answer there is room for while the box is not open
+ *   --quick-chat-mark   the colour of icons on what goes with the message
+ *   --quick-chat-pointer set to `none` to let the pointer through to what is under the box
+ *   --quick-chat-behind a colour behind that of the box, which a theme can make one to look through
  * The box says there how much it is in front of, all in px, for what is under it to make up for that:
- *   --agent-note-box    how much at the lower edge, from the upper edge of the box on
- *   --agent-note-over   how much at the upper edge, when the box is put there
- *   --agent-note-end    what to leave free behind the last line
- *   --agent-note-start  and before the first one
+ *   --quick-chat-box    how much at the lower edge, from the upper edge of the box on
+ *   --quick-chat-over   how much at the upper edge, when the box is put there
+ *   --quick-chat-end    what to leave free behind the last line
+ *   --quick-chat-start  and before the first one
  * Something else that is to be where the box would be goes into `Movable` as well. That says for it
- *   --agent-note-x      how much of the room it leaves beside it is on its left, from 0 to 1
+ *   --quick-chat-x      how much of the room it leaves beside it is on its left, from 0 to 1
  */
 
 /* Leaves the scroll bar free. */
-.agent-note-fade { position: absolute; z-index: 5; inset: auto 12px 0 0; height: 84px; background: linear-gradient(transparent, var(--dsw-alias-bg-base) 72%); pointer-events: none; }
+.quick-chat-fade { position: absolute; z-index: 5; inset: auto 12px 0 0; height: 84px; background: linear-gradient(transparent, var(--dsw-alias-bg-base) 72%); pointer-events: none; }
 /* Where the box can be. It keeps to its place as far as there is room, whatever becomes of its height or of that of what it is over. */
-.agent-note-room { position: var(--agent-note-over-all, absolute); z-index: 6; inset: var(--agent-note-room, 16px) var(--agent-note-side, 20px) 16px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
-.agent-note-room::after { flex: 0 1 var(--agent-note-below); content: ''; }
+.quick-chat-room { position: var(--quick-chat-over-all, absolute); z-index: 6; inset: var(--quick-chat-room, 16px) var(--quick-chat-side, 20px) 16px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.quick-chat-room::after { flex: 0 1 var(--quick-chat-below); content: ''; }
 /* In the desktop app, what is under it can be there to move the window by. */
-.agent-note-box { app-region: no-drag; --agent-note-line: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); --agent-note-wide: min(var(--agent-note-width, 560px), 100%); position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--agent-note-wide); max-height: 100%; margin-left: calc((100% - var(--agent-note-wide)) * var(--agent-note-x)); border-radius: 22px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--agent-note-behind, transparent); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 20px; cursor: grab; pointer-events: var(--agent-note-pointer, auto); }
-[data-ds-dark-theme] .agent-note-box { box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18); }
+.quick-chat-box { app-region: no-drag; --quick-chat-line: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); --quick-chat-wide: min(var(--quick-chat-width, 560px), 100%); position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--quick-chat-wide); max-height: 100%; margin-left: calc((100% - var(--quick-chat-wide)) * var(--quick-chat-x)); border-radius: 22px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--quick-chat-behind, transparent); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 20px; cursor: grab; pointer-events: var(--quick-chat-pointer, auto); }
+[data-ds-dark-theme] .quick-chat-box { box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18); }
 /* All that is not there for something else is to hold the box by. This shows it, and is there where little else is. */
-.agent-note-grip { app-region: no-drag; position: absolute; inset: -4px 22px auto; height: 11px; padding: 0; border: 0; outline: none; background: none; cursor: inherit; touch-action: none; }
-.agent-note-grip::before { position: absolute; top: 8px; left: 50%; width: 32px; height: 3px; border-radius: 2px; background: var(--dsw-alias-label-tertiary); opacity: var(--agent-note-grip, 0); transform: translateX(-50%); transition: opacity 0.12s; content: ''; }
-.agent-note-box:hover > .agent-note-grip::before, .agent-note-room[data-moving] .agent-note-grip::before { opacity: 0.6; }
-.agent-note-grip:focus-visible::before { background: var(--dsw-alias-state-business-primary); opacity: 1; }
-@media (hover: none) { .agent-note-grip::before { opacity: 0.6; } }
-.agent-note-box > :is(p, ul), .agent-note-talk { cursor: auto; }
-.agent-note-room[data-moving] .agent-note-box { cursor: grabbing; }
-.agent-note-box > header, .agent-note-line, .agent-note-row { touch-action: none; }
-.agent-note-row { display: flex; flex: none; align-items: flex-end; gap: 2px; box-sizing: border-box; min-height: 44px; padding: 7px; }
+.quick-chat-grip { app-region: no-drag; position: absolute; inset: -4px 22px auto; height: 11px; padding: 0; border: 0; outline: none; background: none; cursor: inherit; touch-action: none; }
+.quick-chat-grip::before { position: absolute; top: 8px; left: 50%; width: 32px; height: 3px; border-radius: 2px; background: var(--dsw-alias-label-tertiary); opacity: var(--quick-chat-grip, 0); transform: translateX(-50%); transition: opacity 0.12s; content: ''; }
+.quick-chat-box:hover > .quick-chat-grip::before, .quick-chat-room[data-moving] .quick-chat-grip::before { opacity: 0.6; }
+.quick-chat-grip:focus-visible::before { background: var(--dsw-alias-state-business-primary); opacity: 1; }
+@media (hover: none) { .quick-chat-grip::before { opacity: 0.6; } }
+.quick-chat-box > :is(p, ul), .quick-chat-talk { cursor: auto; }
+.quick-chat-room[data-moving] .quick-chat-box { cursor: grabbing; }
+.quick-chat-box > header, .quick-chat-line, .quick-chat-row { touch-action: none; }
+.quick-chat-row { display: flex; flex: none; align-items: flex-end; gap: 2px; box-sizing: border-box; min-height: 44px; padding: 7px; }
 /* A button that is only a picture, as everywhere else in dsh. */
-.agent-note-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.quick-chat-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
 /* dsh makes the corners of everything a little square. */
-.agent-note-icon, .agent-note-go, .agent-note-busy, .agent-note-conversation > i { corner-shape: round; }
-.agent-note-row :is(.agent-note-icon, .agent-note-go) { width: 30px; height: 30px; }
-.agent-note-box textarea { flex: 1; box-sizing: border-box; min-width: 120px; max-height: 162px; margin: 0 6px 0 4px; padding: 4px 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); field-sizing: content; resize: none; }
-.agent-note-box textarea::placeholder { overflow: hidden; color: var(--dsw-alias-label-tertiary); text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-box textarea[readonly] { color: var(--dsw-alias-label-tertiary); }
-.agent-note-go { display: grid; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--dsw-alias-state-business-primary); color: #fff; cursor: pointer; }
-.agent-note-go:disabled { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-tertiary); cursor: default; }
+.quick-chat-icon, .quick-chat-go, .quick-chat-busy, .quick-chat-conversation > i { corner-shape: round; }
+.quick-chat-row :is(.quick-chat-icon, .quick-chat-go) { width: 30px; height: 30px; }
+.quick-chat-box textarea { flex: 1; box-sizing: border-box; min-width: 120px; max-height: 162px; margin: 0 6px 0 4px; padding: 4px 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); field-sizing: content; resize: none; }
+.quick-chat-box textarea::placeholder { overflow: hidden; color: var(--dsw-alias-label-tertiary); text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-box textarea[readonly] { color: var(--dsw-alias-label-tertiary); }
+.quick-chat-go { display: grid; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--dsw-alias-state-business-primary); color: #fff; cursor: pointer; }
+.quick-chat-go:disabled { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-tertiary); cursor: default; }
 /* As the page is without a theme, which can leave no colour to that. */
-.agent-note-go[data-stop] { background: var(--dsw-alias-label-primary); color: light-dark(#fff, #151517); }
-.agent-note-busy { flex: none; box-sizing: border-box; width: 13px; height: 13px; border: 1.6px solid color-mix(in srgb, currentcolor 24%, transparent); border-top-color: currentcolor; border-radius: 50%; animation: agent-note-turn-round 0.8s linear infinite; }
-@keyframes agent-note-turn-round { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .agent-note-busy { animation-duration: 3s; } }
-.agent-note-box > p { flex: none; margin: 0; padding: 10px 15px 2px; color: var(--dsw-alias-state-error-primary); }
-.agent-note-box > p[role='status'] { color: var(--dsw-alias-label-secondary); }
+.quick-chat-go[data-stop] { background: var(--dsw-alias-label-primary); color: light-dark(#fff, #151517); }
+.quick-chat-busy { flex: none; box-sizing: border-box; width: 13px; height: 13px; border: 1.6px solid color-mix(in srgb, currentcolor 24%, transparent); border-top-color: currentcolor; border-radius: 50%; animation: quick-chat-turn-round 0.8s linear infinite; }
+@keyframes quick-chat-turn-round { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .quick-chat-busy { animation-duration: 3s; } }
+.quick-chat-box > p { flex: none; margin: 0; padding: 10px 15px 2px; color: var(--dsw-alias-state-error-primary); }
+.quick-chat-box > p[role='status'] { color: var(--dsw-alias-label-secondary); }
 /* Goes on in the line with what it is about, and stands with its words where that ends, or where the next line begins. */
-.agent-note-action { display: inline-flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-state-business-primary); font: inherit; white-space: nowrap; vertical-align: top; cursor: pointer; }
+.quick-chat-action { display: inline-flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-state-business-primary); font: inherit; white-space: nowrap; vertical-align: top; cursor: pointer; }
 
 /* Where the message goes. */
-.agent-note-target { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; min-width: 0; max-width: 190px; height: 28px; margin: 1px 4px 1px 0; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 12.5px; cursor: pointer; }
-.agent-note-target > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-target > svg { flex: none; }
+.quick-chat-target { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; min-width: 0; max-width: 190px; height: 28px; margin: 1px 4px 1px 0; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 12.5px; cursor: pointer; }
+.quick-chat-target > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-target > svg { flex: none; }
 /* A long name makes room for what the user writes. The menu puts something of its own around its button. */
-.agent-note-row > :has(> .agent-note-target) { flex: 0 1 auto; min-width: 0; }
-.agent-note-target:disabled { cursor: default; }
+.quick-chat-row > :has(> .quick-chat-target) { flex: 0 1 auto; min-width: 0; }
+.quick-chat-target:disabled { cursor: default; }
 
 /* What goes with it. */
-.agent-note-box > ul { display: flex; flex: none; flex-wrap: wrap; gap: 6px; max-height: 92px; margin: 0; padding: 9px 10px 1px 12px; overflow: hidden auto; list-style: none; }
+.quick-chat-box > ul { display: flex; flex: none; flex-wrap: wrap; gap: 6px; max-height: 92px; margin: 0; padding: 9px 10px 1px 12px; overflow: hidden auto; list-style: none; }
 /* Goes with how far the list is scrolled, and does nothing when there is no more of it than is to be seen. */
-.agent-note-box > ul { animation: var(--agent-note-more, none) linear both; animation-timeline: scroll(self); }
-@keyframes agent-note-more { 0%, 99% { mask-image: linear-gradient(#000 calc(100% - 20px), transparent); } 100% { mask-image: none; } }
-.agent-note-box > ul > li { display: inline-flex; align-items: center; min-width: 0; max-width: var(--agent-note-chip, 220px); height: 26px; border-radius: 8px; background: var(--dsw-alias-interactive-bg-active); font-size: 12.5px; }
-.agent-note-box > ul button { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 0 0 9px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
-.agent-note-box > ul button:disabled { cursor: default; }
-.agent-note-box > ul button > :is(span, b) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-box > ul { animation: var(--quick-chat-more, none) linear both; animation-timeline: scroll(self); }
+@keyframes quick-chat-more { 0%, 99% { mask-image: linear-gradient(#000 calc(100% - 20px), transparent); } 100% { mask-image: none; } }
+.quick-chat-box > ul > li { display: inline-flex; align-items: center; min-width: 0; max-width: var(--quick-chat-chip, 220px); height: 26px; border-radius: 8px; background: var(--dsw-alias-interactive-bg-active); font-size: 12.5px; }
+.quick-chat-box > ul button { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 0 0 9px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.quick-chat-box > ul button:disabled { cursor: default; }
+.quick-chat-box > ul button > :is(span, b) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The name gives way first, down to how it begins. By that much, as the place loses its last letter with the first bit of a pixel. */
-.agent-note-box > ul button > span:has(+ b) { flex: 0 100000 auto; min-width: 3em; }
-.agent-note-box > ul button > b { margin-left: -2px; font-weight: inherit; }
-.agent-note-box > ul button > svg { flex: none; width: 14px; height: 14px; color: var(--agent-note-mark, #f0b429); }
-.agent-note-box > ul button > img { flex: none; width: 18px; height: 18px; margin-left: -4px; border-radius: 4px; object-fit: cover; }
-.agent-note-box > ul button + button { flex: none; padding: 0 7px 0 6px; }
-.agent-note-box > ul button + button > svg { width: 12px; height: 12px; color: var(--dsw-alias-label-tertiary); }
+.quick-chat-box > ul button > span:has(+ b) { flex: 0 100000 auto; min-width: 3em; }
+.quick-chat-box > ul button > b { margin-left: -2px; font-weight: inherit; }
+.quick-chat-box > ul button > svg { flex: none; width: 14px; height: 14px; color: var(--quick-chat-mark, #f0b429); }
+.quick-chat-box > ul button > img { flex: none; width: 18px; height: 18px; margin-left: -4px; border-radius: 4px; object-fit: cover; }
+.quick-chat-box > ul button + button { flex: none; padding: 0 7px 0 6px; }
+.quick-chat-box > ul button + button > svg { width: 12px; height: 12px; color: var(--dsw-alias-label-tertiary); }
 
 /* What the agent does, or has said. */
-.agent-note-line { display: flex; flex: none; align-items: flex-start; gap: 2px; padding: 9px 9px 8px 15px; border-bottom: 0.5px solid var(--agent-note-line); }
-.agent-note-line > .agent-note-busy { margin: 7px 6px 0 0; }
-.agent-note-line > button:not(.agent-note-icon) { display: -webkit-box; flex: 1; min-width: 0; margin: 4px 6px 4px 0; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: var(--agent-note-lines, 3); }
-.agent-note-line[data-running] > button:not(.agent-note-icon) { color: var(--dsw-alias-label-secondary); -webkit-line-clamp: 1; }
-.agent-note-line[data-asking] > button:not(.agent-note-icon) { color: var(--dsw-alias-state-business-primary); font-weight: 500; }
+.quick-chat-line { display: flex; flex: none; align-items: flex-start; gap: 2px; padding: 9px 9px 8px 15px; border-bottom: 0.5px solid var(--quick-chat-line); }
+.quick-chat-line > .quick-chat-busy { margin: 7px 6px 0 0; }
+.quick-chat-line > button:not(.quick-chat-icon) { display: -webkit-box; flex: 1; min-width: 0; margin: 4px 6px 4px 0; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: var(--quick-chat-lines, 3); }
+.quick-chat-line[data-running] > button:not(.quick-chat-icon) { color: var(--dsw-alias-label-secondary); -webkit-line-clamp: 1; }
+.quick-chat-line[data-asking] > button:not(.quick-chat-icon) { color: var(--dsw-alias-state-business-primary); font-weight: 500; }
 
 /* All of the conversation. */
-.agent-note-box[data-open] { height: var(--agent-note-height, 400px); }
-.agent-note-box[data-open] textarea { max-height: var(--agent-note-writing, 162px); }
-.agent-note-box > header { display: flex; flex: none; align-items: center; gap: 2px; box-sizing: border-box; height: 44px; padding: 0 9px; border-bottom: 0.5px solid var(--agent-note-line); }
-.agent-note-box > header > :first-child { display: flex; flex: 1; min-width: 0; }
-.agent-note-box > header .agent-note-target { max-width: 100%; color: inherit; font-size: 13px; font-weight: 500; }
-.agent-note-box > header .agent-note-target > svg { color: var(--dsw-alias-label-tertiary); }
+.quick-chat-box[data-open] { height: var(--quick-chat-height, 400px); }
+.quick-chat-box[data-open] textarea { max-height: var(--quick-chat-writing, 162px); }
+.quick-chat-box > header { display: flex; flex: none; align-items: center; gap: 2px; box-sizing: border-box; height: 44px; padding: 0 9px; border-bottom: 0.5px solid var(--quick-chat-line); }
+.quick-chat-box > header > :first-child { display: flex; flex: 1; min-width: 0; }
+.quick-chat-box > header .quick-chat-target { max-width: 100%; color: inherit; font-size: 13px; font-weight: 500; }
+.quick-chat-box > header .quick-chat-target > svg { color: var(--dsw-alias-label-tertiary); }
 /* What dsh paints like the page there has to look like the box, and its bubbles, which have the colour of the box, have to differ from that. */
-.agent-note-talk { --dsw-alias-bg-base: var(--dsw-specific-input-major); --dsw-specific-bubble: light-dark(color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent), color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent)); container-type: size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
+.quick-chat-talk { --dsw-alias-bg-base: var(--dsw-specific-input-major); --dsw-specific-bubble: light-dark(color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent), color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent)); container-type: size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
 /* The width dsh leaves free on either side is for its own field, which is wider than the text. */
-.agent-note-talk [data-conversation-variant] { --dsh-chat-content-width: 100%; --dsh-composer-side-clearance: 0px; }
+.quick-chat-talk [data-conversation-variant] { --dsh-chat-content-width: 100%; --dsh-composer-side-clearance: 0px; }
 /* The field of the box is the one to write in. dsh shows what went wrong with a message where its own field is, so that is still there. */
-.agent-note-talk [data-composer-dock] { display: none; }
-.agent-note-talk [data-composer-card] { position: absolute; inset: auto 0 0; height: 0; min-height: 0; padding: 0; overflow: hidden; border: 0; visibility: hidden; }
+.quick-chat-talk [data-composer-dock] { display: none; }
+.quick-chat-talk [data-composer-card] { position: absolute; inset: auto 0 0; height: 0; min-height: 0; padding: 0; overflow: hidden; border: 0; visibility: hidden; }
 /* Without that, nothing is in front of the last lines. */
-.agent-note-talk [data-conversation-scroll]:not(:has(> [data-composer-seat])) { --dsh-composer-height: 0px !important; }
+.quick-chat-talk [data-conversation-scroll]:not(:has(> [data-composer-seat])) { --dsh-composer-height: 0px !important; }
 /* What dsh asks the user there stays, and scrolls in itself, so that its question and its buttons are both in view. */
-.agent-note-talk [data-composer-seat] { --dsh-composer-text-max-height: max(80px, calc(100cqh - 124px)); }
-.agent-note-talk [data-question-key] > section { max-height: calc(100cqh - 16px); }
-.agent-note-plan { display: flex; flex: none; align-items: center; gap: 6px; margin: 0; padding: 8px 15px; border: 0; border-bottom: 0.5px solid var(--agent-note-line); background: none; color: var(--dsw-alias-state-business-primary); font: inherit; font-weight: 500; text-align: start; cursor: pointer; }
-.agent-note-beside { flex: none; margin: 0; padding: 8px 15px; border-bottom: 0.5px solid var(--agent-note-line); color: var(--dsw-alias-state-business-primary); font-weight: 500; }
-.agent-note-talk [data-message-bubble] { padding: 7px 12px; }
+.quick-chat-talk [data-composer-seat] { --dsh-composer-text-max-height: max(80px, calc(100cqh - 124px)); }
+.quick-chat-talk [data-question-key] > section { max-height: calc(100cqh - 16px); }
+.quick-chat-plan { display: flex; flex: none; align-items: center; gap: 6px; margin: 0; padding: 8px 15px; border: 0; border-bottom: 0.5px solid var(--quick-chat-line); background: none; color: var(--dsw-alias-state-business-primary); font: inherit; font-weight: 500; text-align: start; cursor: pointer; }
+.quick-chat-beside { flex: none; margin: 0; padding: 8px 15px; border-bottom: 0.5px solid var(--quick-chat-line); color: var(--dsw-alias-state-business-primary); font-weight: 500; }
+.quick-chat-talk [data-message-bubble] { padding: 7px 12px; }
 /* What dsh offers for selected text would go to the field that is out of sight. */
-.agent-note-talk [data-text-interaction-surface] { display: none; }
+.quick-chat-talk [data-text-interaction-surface] { display: none; }
 /* When it was, and what it took, is for the page of the conversation. */
-.agent-note-talk :is([data-clock='start'], [data-clock='end'] > span:last-child) { display: none; }
+.quick-chat-talk :is([data-clock='start'], [data-clock='end'] > span:last-child) { display: none; }
 
 /* Conversations in a menu. Their names can be as long as a sentence. */
-.agent-note-targets { max-width: min(320px, calc(100vw - 24px)); }
-.agent-note-conversation { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.agent-note-conversation > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-note-conversation > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-business-primary); }
+.quick-chat-targets { max-width: min(320px, calc(100vw - 24px)); }
+.quick-chat-conversation { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.quick-chat-conversation > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-conversation > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-business-primary); }
 
-:is(.agent-note-icon, .agent-note-action):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+:is(.quick-chat-icon, .quick-chat-action):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
 @media (hover: hover) {
-  :is(.agent-note-icon, .agent-note-action):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+  :is(.quick-chat-icon, .quick-chat-action):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
 }

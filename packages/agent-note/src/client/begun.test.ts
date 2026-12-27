@@ -7,7 +7,7 @@ import { MINE, type NoteRow } from '../both/contract.ts'
 import { begun, drafts, dropBegun, fieldOf, isBegun, keep, moveBegun, pictures, titleIn, unwritten, whereIn } from './begun.ts'
 import { enclosed, quoteOf } from './note-to-agent/enclosed.ts'
 import { BySubject, moveKeys } from '../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
-import type { Picture } from '../../../quick-chat/src/client/sending/conversations.ts'
+import type { Picture } from '../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 
 const passage: Anchor = { exact: 'x', prefix: '', suffix: '', at: 0 }
 
