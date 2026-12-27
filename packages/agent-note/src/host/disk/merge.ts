@@ -22,8 +22,9 @@ const WORDS = /\p{Script=Han}|(?:(?!\p{Script=Han})[\p{L}\p{M}\p{N}_])+|[^\S\n]+
  * Do to `theirs` what turned `base` into `mine`. A correction inside a passage that `theirs` has otherwise is part of
  * that passage, and left out; whole lines added there are not, and come behind it. A change that goes beyond the passage
  * settles it: there the result says what `mine` says.
+ * @param isKept - nothing is settled: what `theirs` has otherwise stays, along with all that `mine` has done to that place.
  */
-export function merge(base: string, mine: string, theirs: string): string {
+export function merge(base: string, mine: string, theirs: string, isKept = false): string {
   if (theirs === base) return mine
   const [changes, others] = [hunksOf(base, mine), hunksOf(base, theirs)]
   const text = new Text()
@@ -34,6 +35,7 @@ export function merge(base: string, mine: string, theirs: string): string {
     const first = isFirst(changes[0], others[0]) ? changes[0]! : others[0]!
     const { from } = first
     let { to } = first
+    if (first === changes[0] && isInto(others[0], base, theirs, first) && !mine.slice(first.start, first.end).endsWith('\n')) to = others[0]!.to
     const [ours, own]: [Hunk[], Hunk[]] = [[], []]
     for (let found = true; found;) {
       found = false
@@ -48,6 +50,12 @@ export function merge(base: string, mine: string, theirs: string): string {
     text.add(base.slice(done, from))
     const start = from + growth
     growth += ours.reduce((sum, hunk) => sum + (hunk.end - hunk.start) - (hunk.to - hunk.from), 0)
+    done = to
+    if (isKept && ours.length > 0 && own.length > 0) {
+      const [head, tail] = [own[0]!, own.at(-1)!]
+      text.add(theirs.slice(head.start - (head.from - from), tail.end + (to - tail.to)))
+      continue
+    }
     const said = mine.slice(start, to + growth)
     const kept = own.length === 1 && own[0]!.from === from && own[0]!.to === to ? theirs.slice(own[0]!.start, own[0]!.end) : undefined
     if (from === to && !text.isBetween && isBetweenLines(base, from) && said.endsWith('\n')) {
@@ -65,7 +73,6 @@ export function merge(base: string, mine: string, theirs: string): string {
       const theirOwn = new Set(linesOf(base.slice(from, to)).map(line => line.trim()))
       for (const { start, end } of ours) text.owe(addedLines(mine, start, end).filter(line => isEmpty(line) || !theirOwn.has(line.trim())))
     } else text.add(said)
-    done = to
   }
   text.add(base.slice(done))
   return text.toString()
@@ -143,6 +150,18 @@ function isFirst(change: Hunk | undefined, other: Hunk | undefined): boolean {
 /** Whether a part has something of a range, or nothing just like it does, in the same place. */
 function meets(hunk: Hunk, from: number, to: number): boolean {
   return hunk.from < to && hunk.to > from || from === to && hunk.from === from && hunk.to === to
+}
+
+/** What makes a line a heading, an item, a quote, a row or the edge of code, as long as nothing comes before it. */
+const SIGN = /^[^\S\n]*(?:#{1,6}\s|[-*+]\s|\d{1,9}[.)]\s|>|\||```|~~~)/
+
+/**
+ * Whether something that is added at the start of a line is a part of the change of an agent that begins there: `theirs` does not have
+ * the line at all, or has one instead that would not be what it is with that before it.
+ */
+function isInto(other: Hunk | undefined, base: string, theirs: string, { from, to }: Hunk): boolean {
+  if (from !== to || other?.from !== from || other.to === from || !isBetweenLines(base, from)) return false
+  return other.start === other.end ? isBetweenLines(base, other.to) : SIGN.test(theirs.slice(other.start, other.end))
 }
 
 /** Where two texts differ, by words. Lines are compared first, as there are less of them. */

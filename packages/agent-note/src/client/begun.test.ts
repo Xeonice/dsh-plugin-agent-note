@@ -4,10 +4,10 @@ import { test } from 'node:test'
 import { going, listOf, row } from '../../test-setup/lists.ts'
 import type { Anchor } from '../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import { MINE, type NoteRow } from '../both/contract.ts'
-import { begun, drafts, dropBegun, fieldOf, isBegun, keep, moveBegun, pictures, titleIn, unwritten, whereIn } from './begun.ts'
+import { begun, drafts, dropBegun, fieldOf, files, isBegun, keep, moveBegun, pictures, titleIn, unwritten, whereIn } from './begun.ts'
 import { enclosed, quoteOf } from './note-to-agent/enclosed.ts'
 import { BySubject, moveKeys } from '../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
-import type { Picture } from '../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
+import type { AddedFile, Picture } from '../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 
 const passage: Anchor = { exact: 'x', prefix: '', suffix: '', at: 0 }
 
@@ -73,19 +73,23 @@ test('what the user has begun is found again wherever its note went, and forgott
   keep(fieldOf('/lib/a.md', 'c1', 'reply'), 'yes')
   drafts.set('/lib/a.md', {})
   const picture: Picture = { id: 'p', name: 'p.png', mediaType: 'image/png', data: '' }
+  const table: AddedFile = { id: 't', name: 't.csv', file: new Blob(['t']) }
   pictures.add('/lib/a.md', [picture])
+  files.add('/lib/a.md', [table])
   moveBegun(path => whereIn({ moved }, path))
   assert.deepEqual([isBegun('/lib/a.md'), isBegun('/lib/Done/a.md'), begun.get('/lib/Done/a.md'), drafts.has('/lib/Done/a.md')], [false, true, 'say', true])
-  assert.deepEqual([pictures.of('/lib/a.md'), pictures.of('/lib/Done/a.md')], [[], [picture]])
+  assert.deepEqual([pictures, files].map(store => [store.of('/lib/a.md'), store.of('/lib/Done/a.md')]), [[[], [picture]], [[], [table]]])
   unwritten.put('/lib/Done/a.md', row('/lib/Done/a.md'))
   dropBegun('/lib/Done/a.md')
   assert.deepEqual([isBegun('/lib/Done/a.md'), drafts.has('/lib/Done/a.md'), unwritten.getSnapshot().size], [false, false, 0])
   // Also when there is nothing else beside it.
-  pictures.add('/lib/b.md', [picture])
-  moveBegun(going('/lib/b.md', '/lib/new.md'))
-  assert.deepEqual([isBegun('/lib/b.md'), isBegun('/lib/new.md')], [false, true])
-  dropBegun('/lib/new.md')
-  assert.equal(isBegun('/lib/new.md'), false)
+  for (const add of [() => { pictures.add('/lib/b.md', [picture]) }, () => { files.add('/lib/b.md', [table]) }]) {
+    add()
+    moveBegun(going('/lib/b.md', '/lib/new.md'))
+    assert.deepEqual([isBegun('/lib/b.md'), isBegun('/lib/new.md')], [false, true])
+    dropBegun('/lib/new.md')
+    assert.equal(isBegun('/lib/new.md'), false)
+  }
 })
 
 test('what is begun beside a note is not written over by what comes there with another one', () => {

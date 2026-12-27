@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from 'dsh-plugin-quick-chat/client'
+import { isTrashPath, noteNameOf } from '../both/contract.ts'
 import type { NoteApi } from './api.ts'
 import type { Library } from './library.ts'
 import { NOTE_TOOLS } from './in-conversations/note-call.ts'
@@ -23,6 +24,12 @@ import { PANEL } from './notes-page/panel.ts'
 
 const NS = 'agentNote'
 
+/** Whether the file at this path is shown as a note, also one of an agent's, or one in the trash. */
+const isNote = (path: string): boolean => {
+  const slashed = path.replaceAll('\\', '/')
+  return isNotePath(path) || noteNameOf(slashed) !== undefined || isTrashPath(slashed)
+}
+
 export interface TalkOptions {
   readonly api: Pick<NoteApi, 'list' | 'changeMargin'>
   /** Show a note in the notes page; undefined where dsh has no room for one. */
@@ -34,7 +41,7 @@ export interface TalkOptions {
 export function registerTalk(ctx: Context, { api, openNote, library }: TalkOptions): void {
   const titleOf = (path: string): string | undefined => library.getSnapshot().list?.notes.find(row => row.path === path)?.title
 
-  ctx.effect(() => ctx.quickChat.join({ page: PANEL, reading: readingFrom(library, ctx.locale.bind(NS)), saysHeadings: isNotePath }), 'agent-note: what the box is told')
+  ctx.effect(() => ctx.quickChat.join({ page: PANEL, reading: readingFrom(library, ctx.locale.bind(NS)), saysHeadings: isNotePath, writesItself: isNote }), 'agent-note: what the box is told')
 
   ctx.inject(['uiConversation', 'sessions'], (ctx) => {
     ctx.effect(() => ctx.uiConversation.userText.register(sentComments), 'agent-note: sent comments')

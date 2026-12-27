@@ -2,13 +2,12 @@
  * Looks of the box, and of all that it is in. The element around it has to be positioned, and can say more about itself:
  *   --quick-chat-room   how far from its upper edge the box has to stay
  *   --quick-chat-side   and from its sides
+ *   --quick-chat-right  and from its right side, if that is not the same
  *   --quick-chat-over-all set to `fixed` to have it over the whole window, however large the element is that it is in
  *   --quick-chat-rest   how far from the lower end, 16px from the edge, the box is until the user moves it, if it is not at that
  *   --quick-chat-width  how wide the box is, as far as there is room
  *   --quick-chat-height how high it is with all of a conversation
- *   --quick-chat-chip   how wide the name of something that goes with the message can get
  *   --quick-chat-writing how high the field can get with all of a conversation above it
- *   --quick-chat-more   set to `quick-chat-more` to have the list of what goes with the message fade out as long as there is more of it further down
  *   --quick-chat-grip   how much is to be seen of what the box is held by while nobody holds it, from 0 to 1
  *   --quick-chat-lines  how many lines of an answer there is room for while the box is not open
  *   --quick-chat-mark   the colour of icons on what goes with the message
@@ -26,29 +25,26 @@
 /* Leaves the scroll bar free. */
 .quick-chat-fade { position: absolute; z-index: 5; inset: auto 12px 0 0; height: 84px; background: linear-gradient(transparent, var(--dsw-alias-bg-base) 72%); pointer-events: none; }
 /* Where the box can be. It keeps to its place as far as there is room, whatever becomes of its height or of that of what it is over. */
-.quick-chat-room { position: var(--quick-chat-over-all, absolute); z-index: 6; inset: var(--quick-chat-room, 16px) var(--quick-chat-side, 20px) 16px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.quick-chat-room { position: var(--quick-chat-over-all, absolute); z-index: 6; inset: var(--quick-chat-room, 16px) var(--quick-chat-right, var(--quick-chat-side, 20px)) 16px var(--quick-chat-side, 20px); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .quick-chat-room::after { flex: 0 1 var(--quick-chat-below); content: ''; }
 /* In the desktop app, what is under it can be there to move the window by. */
-.quick-chat-box { app-region: no-drag; --quick-chat-line: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); --quick-chat-wide: min(var(--quick-chat-width, 560px), 100%); position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--quick-chat-wide); max-height: 100%; margin-left: calc((100% - var(--quick-chat-wide)) * var(--quick-chat-x)); border-radius: 22px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--quick-chat-behind, transparent); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 20px; cursor: grab; pointer-events: var(--quick-chat-pointer, auto); }
+.quick-chat-box { app-region: no-drag; --quick-chat-low: 31px; --quick-chat-tray: light-dark(color-mix(in srgb, var(--dsw-specific-input-major) 96%, var(--dsw-alias-label-primary)), color-mix(in srgb, var(--dsw-specific-input-major) 46%, var(--dsw-alias-bg-base))); --quick-chat-line: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); --quick-chat-wide: min(var(--quick-chat-width, 560px), 100%); position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--quick-chat-wide); max-height: 100%; margin-left: calc((100% - var(--quick-chat-wide)) * var(--quick-chat-x)); isolation: isolate; border-radius: 22px; background: linear-gradient(var(--quick-chat-tray) 0 0), var(--quick-chat-behind, var(--dsw-alias-bg-base)); box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-family); font-size: 13px; line-height: 20px; cursor: grab; pointer-events: var(--quick-chat-pointer, auto); }
 [data-ds-dark-theme] .quick-chat-box { box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2), 0 8px 28px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18); }
+/* Where the user reads and writes lies on the rest, which has below it where the message goes, and to what model. */
+.quick-chat-box::before { position: absolute; z-index: -1; inset: 0 0 var(--quick-chat-low); border-radius: 22px; background: var(--dsw-specific-input-major); box-shadow: 0 1px 0 rgb(0 0 0 / 0.16), 0 0 0 0.5px var(--dsw-alias-border-l2); content: ''; pointer-events: none; }
 /* All that is not there for something else is to hold the box by. This shows it, and is there where little else is. */
 .quick-chat-grip { app-region: no-drag; position: absolute; inset: -4px 22px auto; height: 11px; padding: 0; border: 0; outline: none; background: none; cursor: inherit; touch-action: none; }
 .quick-chat-grip::before { position: absolute; top: 8px; left: 50%; width: 32px; height: 3px; border-radius: 2px; background: var(--dsw-alias-label-tertiary); opacity: var(--quick-chat-grip, 0); transform: translateX(-50%); transition: opacity 0.12s; content: ''; }
 .quick-chat-box:hover > .quick-chat-grip::before, .quick-chat-room[data-moving] .quick-chat-grip::before { opacity: 0.6; }
 .quick-chat-grip:focus-visible::before { background: var(--dsw-alias-state-business-primary); opacity: 1; }
 @media (hover: none) { .quick-chat-grip::before { opacity: 0.6; } }
-.quick-chat-box > :is(p, ul), .quick-chat-talk { cursor: auto; }
+.quick-chat-talk { cursor: auto; }
 .quick-chat-room[data-moving] .quick-chat-box { cursor: grabbing; }
-.quick-chat-box > header, .quick-chat-line, .quick-chat-row { touch-action: none; }
-.quick-chat-row { display: flex; flex: none; align-items: flex-end; gap: 2px; box-sizing: border-box; min-height: 44px; padding: 7px; }
+.quick-chat-box > header, .quick-chat-line { touch-action: none; }
 /* A button that is only a picture, as everywhere else in dsh. */
 .quick-chat-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
 /* dsh makes the corners of everything a little square. */
 .quick-chat-icon, .quick-chat-go, .quick-chat-busy, .quick-chat-conversation > i { corner-shape: round; }
-.quick-chat-row :is(.quick-chat-icon, .quick-chat-go) { width: 30px; height: 30px; }
-.quick-chat-box textarea { flex: 1; box-sizing: border-box; min-width: 120px; max-height: 162px; margin: 0 6px 0 4px; padding: 4px 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); field-sizing: content; resize: none; }
-.quick-chat-box textarea::placeholder { overflow: hidden; color: var(--dsw-alias-label-tertiary); text-overflow: ellipsis; white-space: nowrap; }
-.quick-chat-box textarea[readonly] { color: var(--dsw-alias-label-tertiary); }
 .quick-chat-go { display: grid; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--dsw-alias-state-business-primary); color: #fff; cursor: pointer; }
 .quick-chat-go:disabled { background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-tertiary); cursor: default; }
 /* As the page is without a theme, which can leave no colour to that. */
@@ -56,35 +52,63 @@
 .quick-chat-busy { flex: none; box-sizing: border-box; width: 13px; height: 13px; border: 1.6px solid color-mix(in srgb, currentcolor 24%, transparent); border-top-color: currentcolor; border-radius: 50%; animation: quick-chat-turn-round 0.8s linear infinite; }
 @keyframes quick-chat-turn-round { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .quick-chat-busy { animation-duration: 3s; } }
-.quick-chat-box > p { flex: none; margin: 0; padding: 10px 15px 2px; color: var(--dsw-alias-state-error-primary); }
-.quick-chat-box > p[role='status'] { color: var(--dsw-alias-label-secondary); }
 /* Goes on in the line with what it is about, and stands with its words where that ends, or where the next line begins. */
 .quick-chat-action { display: inline-flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--dsw-alias-state-business-primary); font: inherit; white-space: nowrap; vertical-align: top; cursor: pointer; }
 
 /* Where the message goes. */
-.quick-chat-target { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; min-width: 0; max-width: 190px; height: 28px; margin: 1px 4px 1px 0; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 12.5px; cursor: pointer; }
+.quick-chat-target { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; min-width: 0; max-width: 190px; height: 26px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12.5px; cursor: pointer; }
 .quick-chat-target > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-chat-target > svg { flex: none; }
-/* A long name makes room for what the user writes. The menu puts something of its own around its button. */
-.quick-chat-row > :has(> .quick-chat-target) { flex: 0 1 auto; min-width: 0; }
 .quick-chat-target:disabled { cursor: default; }
 
-/* What goes with it. */
-.quick-chat-box > ul { display: flex; flex: none; flex-wrap: wrap; gap: 6px; max-height: 92px; margin: 0; padding: 9px 10px 1px 12px; overflow: hidden auto; list-style: none; }
-/* Goes with how far the list is scrolled, and does nothing when there is no more of it than is to be seen. */
-.quick-chat-box > ul { animation: var(--quick-chat-more, none) linear both; animation-timeline: scroll(self); }
-@keyframes quick-chat-more { 0%, 99% { mask-image: linear-gradient(#000 calc(100% - 20px), transparent); } 100% { mask-image: none; } }
-.quick-chat-box > ul > li { display: inline-flex; align-items: center; min-width: 0; max-width: var(--quick-chat-chip, 220px); height: 26px; border-radius: 8px; background: var(--dsw-alias-interactive-bg-active); font-size: 12.5px; }
-.quick-chat-box > ul button { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 0 0 9px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
-.quick-chat-box > ul button:disabled { cursor: default; }
-.quick-chat-box > ul button > :is(span, b) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What goes with it. A line above the text, in which nothing moves on to a second one. */
+.quick-chat-tags { position: relative; flex: 1 0 100%; box-sizing: border-box; min-width: 0; padding: 3px 4px 5px; }
+.quick-chat-tags > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* The same once more, for how wide each of them is. */
+.quick-chat-tags > [aria-hidden] { position: absolute; top: 0; left: 0; width: max-content; height: 0; overflow: hidden; visibility: hidden; }
+.quick-chat-tag { display: inline-flex; flex: none; align-items: center; box-sizing: border-box; min-width: 0; max-width: 190px; height: 26px; border-radius: 9px; background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-primary); font-size: 12.5px; line-height: 20px; }
+.quick-chat-tag > button:first-child { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 9px 0 8px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; cursor: pointer; }
+.quick-chat-tag > button:first-child:has(+ .quick-chat-cross) { padding-right: 1px; }
+.quick-chat-tag > button[aria-disabled='true'] { cursor: default; }
+.quick-chat-tag :is(span, b) { overflow: hidden; font-weight: inherit; text-overflow: ellipsis; white-space: nowrap; }
 /* The name gives way first, down to how it begins. By that much, as the place loses its last letter with the first bit of a pixel. */
-.quick-chat-box > ul button > span:has(+ b) { flex: 0 100000 auto; min-width: 3em; }
-.quick-chat-box > ul button > b { margin-left: -2px; font-weight: inherit; }
-.quick-chat-box > ul button > svg { flex: none; width: 14px; height: 14px; color: var(--quick-chat-mark, #f0b429); }
-.quick-chat-box > ul button > img { flex: none; width: 18px; height: 18px; margin-left: -4px; border-radius: 4px; object-fit: cover; }
-.quick-chat-box > ul button + button { flex: none; padding: 0 7px 0 6px; }
-.quick-chat-box > ul button + button > svg { width: 12px; height: 12px; color: var(--dsw-alias-label-tertiary); }
+.quick-chat-tag span:has(+ b) { flex: 0 100000 auto; min-width: 3em; }
+.quick-chat-tag b { flex: none; margin-left: -2px; }
+.quick-chat-tag :is(svg, img, i) { flex: none; }
+.quick-chat-tag > button:first-child > svg { width: 14px; height: 14px; }
+.quick-chat-tag > button:first-child > img { width: 16px; height: 16px; border-radius: 3px; object-fit: cover; }
+.quick-chat-tag:has(> [aria-expanded='true']) { box-shadow: 0 0 0 1px var(--dsw-alias-border-l2); }
+/* Without room for the icons, there are only the words. */
+.quick-chat-tags[data-plain] > :not([aria-hidden]) > .quick-chat-tag > button:first-child > :is(svg, img, i) { display: none; }
+.quick-chat-tags[data-plain] > :not([aria-hidden]) > .quick-chat-tag { flex: 0 1 auto; }
+/* As the same things are marked with where they are. */
+.quick-chat-tag[data-marked] > button:first-child > svg { color: var(--quick-chat-mark, #f0b429); }
+.quick-chat-type { display: inline-flex; flex: none; }
+.quick-chat-cross { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; margin: 0 4px 0 2px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
+.quick-chat-cross > svg { width: 11px; height: 11px; }
+:is(.quick-chat-cross, .quick-chat-offer):disabled { cursor: default; }
+/* Does not go along yet. */
+.quick-chat-offer { gap: 5px; padding: 0 9px 0 7px; border: 1px dashed var(--dsw-alias-border-l3, var(--dsw-alias-border-l2)); background: none; color: var(--dsw-alias-label-secondary); font-family: inherit; cursor: pointer; }
+/* The only one stands at the beginning of the text, which goes on around it. */
+.quick-chat-lead { display: contents; }
+.quick-chat-lead[data-away] { display: none; }
+[data-composer-card] .quick-chat-lead .quick-chat-tag { height: 22px; border-radius: 6px; }
+/* As high as a line of the text, whatever size the user has chosen for that. */
+[data-input-scroll] .quick-chat-lead { display: flex; float: left; align-items: center; height: calc(22px + var(--dsh-content-font-delta, 0px)); margin-right: 6px; }
+[data-input-scroll] .quick-chat-lead .quick-chat-tag { max-width: min(210px, calc(100cqi - 130px)); vertical-align: top; }
+[data-input-scroll] .quick-chat-lead .quick-chat-tag > button:first-child { padding-left: 6px; }
+/* All that one of them stands for. */
+.quick-chat-listing { position: absolute; z-index: 20; bottom: calc(100% + 6px); box-sizing: border-box; width: min(400px, calc(100% - 14px)); max-height: 304px; padding: 4px; overflow: hidden auto; border-radius: 14px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--dsw-alias-bg-base); box-shadow: 0 8px 28px rgb(0 0 0 / 0.24), 0 0 0 0.5px var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; cursor: auto; scrollbar-width: thin; }
+.quick-chat-listing > p { position: sticky; z-index: 1; top: -4px; display: flex; justify-content: space-between; gap: 8px; margin: -4px -4px 0; padding: 8px 12px 6px 14px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--dsw-alias-bg-base); color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.quick-chat-listing > p > button { flex: none; padding: 0; border: 0; background: none; color: var(--dsw-alias-label-secondary); font: inherit; cursor: pointer; }
+.quick-chat-listing > div { display: flex; align-items: center; border-radius: 10px; }
+.quick-chat-listing > div + div { margin-top: 1px; }
+.quick-chat-listing > div > button:first-child { display: grid; flex: 1; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; min-width: 0; padding: 8px 6px 8px 10px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.quick-chat-listing > div > button[aria-disabled='true'] { cursor: default; }
+.quick-chat-listing > div > button:first-child > :is(svg, img, i) { grid-row: 1; }
+.quick-chat-listing > div > button:first-child > :is(span, em) { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-listing > div > button:first-child > :is(span, em):first-child, .quick-chat-listing > div > button:first-child > span:first-child + em { grid-column: 1 / -1; }
+.quick-chat-listing em { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-style: normal; line-height: 18px; }
 
 /* What the agent does, or has said. */
 .quick-chat-line { display: flex; flex: none; align-items: flex-start; gap: 2px; padding: 9px 9px 8px 15px; border-bottom: 0.5px solid var(--quick-chat-line); }
@@ -95,30 +119,86 @@
 
 /* All of the conversation. */
 .quick-chat-box[data-open] { height: var(--quick-chat-height, 400px); }
-.quick-chat-box[data-open] textarea { max-height: var(--quick-chat-writing, 162px); }
-.quick-chat-box > header { display: flex; flex: none; align-items: center; gap: 2px; box-sizing: border-box; height: 44px; padding: 0 9px; border-bottom: 0.5px solid var(--quick-chat-line); }
-.quick-chat-box > header > :first-child { display: flex; flex: 1; min-width: 0; }
-.quick-chat-box > header .quick-chat-target { max-width: 100%; color: inherit; font-size: 13px; font-weight: 500; }
-.quick-chat-box > header .quick-chat-target > svg { color: var(--dsw-alias-label-tertiary); }
+.quick-chat-box > header { display: flex; flex: none; align-items: center; gap: 2px; box-sizing: border-box; height: 40px; padding: 0 9px 0 15px; border-bottom: 0.5px solid var(--quick-chat-line); }
+.quick-chat-box > header > h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font: inherit; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 /* What dsh paints like the page there has to look like the box, and its bubbles, which have the colour of the box, have to differ from that. */
-.quick-chat-talk { --dsw-alias-bg-base: var(--dsw-specific-input-major); --dsw-specific-bubble: light-dark(color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent), color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent)); container-type: size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
+.quick-chat-talk { --dsw-alias-bg-base: var(--dsw-specific-input-major); --dsw-specific-bubble: light-dark(color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent), color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent)); container: quick-chat / size; display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; }
 /* The width dsh leaves free on either side is for its own field, which is wider than the text. */
-.quick-chat-talk [data-conversation-variant] { --dsh-chat-content-width: 100%; --dsh-composer-side-clearance: 0px; }
-/* The field of the box is the one to write in. dsh shows what went wrong with a message where its own field is, so that is still there. */
-.quick-chat-talk [data-composer-dock] { display: none; }
-.quick-chat-talk [data-composer-card] { position: absolute; inset: auto 0 0; height: 0; min-height: 0; padding: 0; overflow: hidden; border: 0; visibility: hidden; }
-/* Without that, nothing is in front of the last lines. */
-.quick-chat-talk [data-conversation-scroll]:not(:has(> [data-composer-seat])) { --dsh-composer-height: 0px !important; }
+.quick-chat-talk [data-conversation-variant] { --dsh-chat-content-width: 100%; --dsh-composer-side-clearance: 0px; --dsh-composer-card-max-width: 100%; }
 /* What dsh asks the user there stays, and scrolls in itself, so that its question and its buttons are both in view. */
 .quick-chat-talk [data-composer-seat] { --dsh-composer-text-max-height: max(80px, calc(100cqh - 124px)); }
 .quick-chat-talk [data-question-key] > section { max-height: calc(100cqh - 16px); }
 .quick-chat-plan { display: flex; flex: none; align-items: center; gap: 6px; margin: 0; padding: 8px 15px; border: 0; border-bottom: 0.5px solid var(--quick-chat-line); background: none; color: var(--dsw-alias-state-business-primary); font: inherit; font-weight: 500; text-align: start; cursor: pointer; }
-.quick-chat-beside { flex: none; margin: 0; padding: 8px 15px; border-bottom: 0.5px solid var(--quick-chat-line); color: var(--dsw-alias-state-business-primary); font-weight: 500; }
 .quick-chat-talk [data-message-bubble] { padding: 7px 12px; }
-/* What dsh offers for selected text would go to the field that is out of sight. */
+/* What dsh offers for selected text would go to a field that may be out of sight. */
 .quick-chat-talk [data-text-interaction-surface] { display: none; }
+/* The messages go by under the field there, so it has the same two colours once more. On the right, the scroll bar takes 7px of
+   the round corner. Nothing may go beyond the seat there, or all of it scrolls sideways; and cut off, what opens above the field gets no clicks. */
+.quick-chat-box[data-open] .quick-chat-talk { overflow: clip; border-radius: 0 0 22px 22px; }
+.quick-chat-box[data-open]:not([data-plain]) .quick-chat-talk [data-composer-seat] { background: linear-gradient(var(--quick-chat-tray) 0 0) bottom / 100% calc(var(--quick-chat-low) + 22px) no-repeat; }
+.quick-chat-box[data-open]:not([data-plain]) .quick-chat-talk [data-composer-seat]::before { position: absolute; z-index: -1; inset: -20px 0 var(--quick-chat-low); border-radius: 0 0 15px 22px / 0 0 6px 22px; background: linear-gradient(transparent, var(--dsw-alias-bg-base) 20px); box-shadow: 0 1px 0 rgb(0 0 0 / 0.16); content: ''; }
 /* When it was, and what it took, is for the page of the conversation. */
 .quick-chat-talk :is([data-clock='start'], [data-clock='end'] > span:last-child) { display: none; }
+/* Without all of a conversation, there is only the field. */
+.quick-chat-box:not([data-open]) > .quick-chat-talk, .quick-chat-box:not([data-open]) .quick-chat-talk { container: quick-chat / inline-size; display: block; flex: none; }
+.quick-chat-box:not([data-open]) .quick-chat-talk :has([data-composer-card]) { position: static; height: auto; min-height: 0; margin: 0; padding: 0; overflow: visible; background: none; scrollbar-gutter: auto; }
+.quick-chat-box:not([data-open]) .quick-chat-talk :has([data-composer-card])::before, .quick-chat-box:not([data-open]) .quick-chat-talk :has([data-composer-card])::after { display: none; }
+/* In its place is something else then: what dsh asks, which the line above says, or nothing yet. */
+.quick-chat-box[data-plain]:not([data-open]) .quick-chat-talk, .quick-chat-box[data-plain] .quick-chat-talk [data-composer-card] { display: none; }
+
+/*
+ * dsh's own field, laid out for the box: the text between two buttons, and below that, on the tray, all that says where the
+ * message goes. dsh has its parts in several rows, one in the other. They are taken for one here, and each has its place in
+ * it by its number. What stands in for the field as long as dsh has none is laid out alike.
+ */
+.quick-chat-talk [data-composer-seat] :has(> [data-composer-card]) { padding: 0; }
+.quick-chat-talk [data-composer-card], .quick-chat-plain { position: relative; display: flex; flex-flow: row wrap; gap: 2px; align-items: center; box-sizing: border-box; width: 100%; max-width: none; min-height: 0; padding: 7px 7px 0; border: 0; background: none; box-shadow: none; }
+.quick-chat-plain { cursor: inherit; }
+.quick-chat-plain[hidden] { display: none; }
+.quick-chat-plain > .quick-chat-lead > * { order: 2; margin-left: 4px; }
+/* Everything behind this is on the tray. */
+.quick-chat-talk [data-composer-card]::after, .quick-chat-plain::after { position: static; flex: 1 0 100%; order: 4; height: 5px; border: 0; content: ''; }
+.quick-chat-talk [data-composer-card] > div:has([data-slot='conversation.input.left']), .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.left']):not([hidden]), .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.model']) { display: contents; }
+/* The menu of files and commands opens over all of the box. */
+.quick-chat-talk [data-composer-overlay] { z-index: 9; }
+.quick-chat-talk [data-composer-dock] { display: none; }
+/* The box has its own button for that, as its messages have more in them than dsh knows of. */
+.quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.model']) > :not(div) { display: none; }
+.quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.left']) > :has(button):not(div), .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.left']) > button, .quick-chat-plain > .quick-chat-icon { order: 1; align-self: flex-end; width: 30px; height: 30px; background: none; }
+.quick-chat-talk [data-input-scroll], .quick-chat-plain > textarea { flex: 1 1 0; order: 3; box-sizing: border-box; min-width: 0; max-height: 132px; margin: 4px 8px 4px 4px; }
+.quick-chat-box[data-open] :is([data-input-scroll], textarea) { max-height: var(--quick-chat-writing, 132px); }
+.quick-chat-talk [data-input-scroll] > :has(> [data-composer-input]) { display: block; }
+.quick-chat-talk [data-composer-input] { min-height: 22px; padding: 0; overflow: visible; }
+.quick-chat-talk [data-composer-input], .quick-chat-plain > textarea { font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); }
+.quick-chat-plain > textarea { padding: 0; border: 0; outline: none; background: none; color: inherit; font-family: inherit; field-sizing: content; resize: none; }
+.quick-chat-plain > textarea::placeholder { overflow: hidden; color: var(--dsw-alias-label-tertiary); text-overflow: ellipsis; white-space: nowrap; }
+.quick-chat-box[data-sending] :is([data-composer-input], textarea) { color: var(--dsw-alias-label-tertiary); }
+/* Says what the box is for, and not what dsh would say. */
+.quick-chat-talk [data-composer-placeholder] { inset: 0 0 auto; display: block; padding: 0 0 0 calc(var(--quick-chat-lead, -6px) + 6px); color: var(--dsw-alias-label-tertiary); font-size: 0; line-height: 0; }
+.quick-chat-talk [data-composer-placeholder]::before { display: block; overflow: hidden; font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); text-overflow: ellipsis; white-space: nowrap; content: var(--quick-chat-says); }
+.quick-chat-talk [data-composer-placeholder] > * { display: none; }
+:is(.quick-chat-talk [data-composer-card], .quick-chat-plain) .quick-chat-go { order: 3; align-self: flex-end; width: 30px; height: 30px; }
+/* What the box says stands above all that. What the user writes is in elements of the same kind. */
+:is(.quick-chat-talk [data-slot='conversation.input.left'], .quick-chat-plain) p { flex: 1 0 100%; box-sizing: border-box; margin: 0; padding: 3px 8px 5px; color: var(--dsw-alias-state-error-primary); font-size: 13px; line-height: 20px; }
+:is(.quick-chat-talk [data-slot='conversation.input.left'], .quick-chat-plain) p[role='status'] { color: var(--dsw-alias-label-secondary); }
+.quick-chat-to, .quick-chat-away, .quick-chat-talk [data-composer-card] > div:not([data-input-scroll]) > div > div:has(> [data-slot^='conversation.input.']) { display: inline-flex; flex: none; align-items: center; gap: 2px; min-width: 0; height: 31px; }
+.quick-chat-to { flex: 0 1 auto; order: 5; margin-left: 3px; }
+.quick-chat-to > * { min-width: 0; }
+.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.permission']) { order: 6; }
+.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.model']) { flex: 0 1 auto; order: 7; margin-left: auto; }
+.quick-chat-away { order: 8; margin-right: 1px; }
+.quick-chat-plain > .quick-chat-away { margin-left: auto; }
+.quick-chat-away .quick-chat-icon { width: 26px; height: 26px; }
+/* dsh has them in several sizes, and here they stand beside each other. */
+.quick-chat-talk [data-composer-card] :is([data-slot='conversation.input.permission'], [data-slot='conversation.input.plan'], [data-slot='conversation.input.model']) button { height: 26px; padding: 0 6px; border-radius: 8px; color: var(--dsw-alias-label-secondary); font-size: 12.5px; font-weight: 400; }
+.quick-chat-talk [data-composer-card] :is([data-slot='conversation.input.permission'], [data-slot='conversation.input.model']) button > span { font-size: 12.5px; font-weight: 400; }
+/* The name of the model is what the user looks for, and there is room for it as the rest is in lines of its own. */
+.quick-chat-talk [data-composer-card] > div { --dsh-composer-model-text-display: block !important; --dsh-composer-model-icon-display: none !important; }
+/* By name, as dsh's own rows are containers too, without a width of their own here. */
+@container quick-chat (width < 520px) {
+  .quick-chat-talk [data-slot='conversation.input.permission'] button > span:nth-child(2):not(:last-child) { display: none; }
+  .quick-chat-target { max-width: 110px; }
+}
 
 /* Conversations in a menu. Their names can be as long as a sentence. */
 .quick-chat-targets { max-width: min(320px, calc(100vw - 24px)); }
@@ -126,7 +206,8 @@
 .quick-chat-conversation > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-chat-conversation > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-business-primary); }
 
-:is(.quick-chat-icon, .quick-chat-action):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
+:is(.quick-chat-icon, .quick-chat-action, .quick-chat-tag > button, .quick-chat-offer, .quick-chat-cross, .quick-chat-listing button):focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; }
 @media (hover: hover) {
-  :is(.quick-chat-icon, .quick-chat-action):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+  :is(.quick-chat-icon, .quick-chat-action, .quick-chat-target, .quick-chat-cross, .quick-chat-offer, .quick-chat-listing > div):hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+  .quick-chat-listing > p > button:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }
 }

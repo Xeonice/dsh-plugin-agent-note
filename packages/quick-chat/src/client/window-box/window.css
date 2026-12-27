@@ -3,7 +3,10 @@
 /* Over a right sidebar that takes all of the window, and over tabs that float. Below menus and dialogs.
    It has no size of its own: in the desktop app, the user could not move the window by anything that is under it.
    What it is over is full of words, so nobody is to look through it, whatever the theme. */
-.quick-chat-window { --quick-chat-side: 16px; --quick-chat-width: 420px; --quick-chat-height: 360px; --quick-chat-chip: 260px; --quick-chat-grip: 0.6; --quick-chat-writing: 96px; --quick-chat-more: quick-chat-more; --quick-chat-over-all: fixed; --quick-chat-behind: light-dark(var(--dsw-static-neutral-bluish-00), var(--dsw-static-neutral-bluish-850)); position: fixed; z-index: 65; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+.quick-chat-window { --quick-chat-side: 16px; --quick-chat-width: 420px; --quick-chat-height: 360px; --quick-chat-grip: 0.6; --quick-chat-writing: 88px; --quick-chat-over-all: fixed; --quick-chat-behind: light-dark(var(--dsw-static-neutral-bluish-00), var(--dsw-static-neutral-bluish-850)); position: fixed; z-index: 65; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+
+/* What the box is beside ends above it, so that the last lines can be read. */
+div[data-sidebar-right-tab][data-quick-chat-under] { box-sizing: border-box; padding-bottom: var(--quick-chat-under); }
 
 /* While the user selects something under it. With a `*` for all that is in it, the browser would work out the looks of the
    whole page again, twice for every click. With a long file, everything would stand still for that. */

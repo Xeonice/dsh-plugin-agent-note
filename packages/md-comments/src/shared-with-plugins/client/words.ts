@@ -1,5 +1,7 @@
 /** Copy of the comments themselves, and the words around them in a message. Plugins that show comments start from it and say it their way where it is about something else than a file. */
 
+import { COMMENT_WORD } from '../both/message.ts'
+
 /** What the cards say. */
 export const zhComments = {
   'comment.add': '批注',
@@ -75,7 +77,7 @@ export const enComments: Record<CommentKey, string> = {
 
 /** What an agent reads around the comments. The page takes it off again when it shows the message, also from old ones: these words stay as they are. */
 export const zhMessage = {
-  'send.comment': '批注',
+  'send.comment': COMMENT_WORD.zh,
   'send.whole': '全文',
   'send.original': '批注时这里写的是：{text}',
   'send.user': '我：{text}',
@@ -87,7 +89,7 @@ export type MessageKey = keyof typeof zhMessage
 export type MessageTranslate = (key: MessageKey, params?: Record<string, string | number>) => string
 
 export const enMessage: Record<MessageKey, string> = {
-  'send.comment': 'Comment',
+  'send.comment': COMMENT_WORD.en,
   'send.whole': 'Whole file',
   'send.original': 'When I commented, this read: {text}',
   'send.user': 'Me: {text}',

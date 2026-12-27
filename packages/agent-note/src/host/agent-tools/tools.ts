@@ -501,6 +501,8 @@ export function registerNoteTools(ctx: Context, lastSeen: LastSeen, library: Not
           const open = (await library.margin(note.path)).threads.filter(({ resolved }) => resolved !== true)
           const session = exec.agent!.session!
           listed.set(session, (listed.get(session) ?? new Map<string, readonly Thread[]>()).set(note.path, open))
+          // Asked for in the conversation, they get here without having been sent.
+          if (open.some(isUnanswered)) await library.takeUp(note.path, session.id)
           return { ...await titled(note.path), comments: open.map(commentOf), left: open.filter(isUnanswered).length }
         }
         const by = authorOf(exec)

@@ -20,16 +20,22 @@ export function freeOf(over: Edges, whole: Edges, at: Edges | undefined, { scrol
   return { top: from - whole.top, bottom: whole.bottom - to }
 }
 
+/** The message field of a box, for whoever wants the user to go on writing there. The field itself can be another one from time to time. */
+export interface BoxField {
+  readonly focus: () => void
+  /** All of the box. */
+  readonly box: HTMLElement
+}
+
 /**
  * @param field - that of the box. Null when there is no box.
  * @param scroller - what scrolls under it.
  * @param target - what is drawn of what the user wants to see.
  * @param scroll - brings that to the middle of what the scroller says is free, at once.
  */
-export function clearOf(field: Element | null, scroller: HTMLElement | undefined, target: Element | undefined, scroll: () => void): void {
-  const box = field?.closest('.quick-chat-box')
-  if (!box || scroller === undefined) { scroll(); return }
-  const { top, bottom } = freeOf(box.getBoundingClientRect(), scroller.getBoundingClientRect(), target?.getBoundingClientRect(), scroller)
+export function clearOf(field: Pick<BoxField, 'box'> | null, scroller: HTMLElement | undefined, target: Element | undefined, scroll: () => void): void {
+  if (field === null || scroller === undefined) { scroll(); return }
+  const { top, bottom } = freeOf(field.box.getBoundingClientRect(), scroller.getBoundingClientRect(), target?.getBoundingClientRect(), scroller)
   // For this only: the user can still write on both sides of the box, and the text is not to go away from there.
   scroller.style.scrollPadding = `${top}px 0 ${bottom}px`
   scroll()

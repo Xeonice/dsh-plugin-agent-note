@@ -2,11 +2,12 @@
 import type { ReactNode } from 'react'
 import type { PlaceStore } from './place.ts'
 
-/** Something the user can add to the message, besides pictures of their own. */
+/** Something the user can have go with the message, and may well want to. */
 export interface Offer {
-  readonly id: string
   readonly icon: ReactNode
   readonly label: string
+  /** All of it, where the label is only the beginning. */
+  readonly title?: string
   readonly onPick: () => void
 }
 
@@ -16,15 +17,14 @@ export interface Setting {
   readonly place: PlaceStore
   /** Whether what is under the box fades out towards the lower edge. */
   readonly hasFade: boolean
-  /** Whether pictures can be dropped anywhere on the page while the conversation is open, and not on the box only. */
-  readonly takesAllDrops: boolean
   /** Whether dsh can open files beside what is under the box. Names of files in the conversation then do what they do in dsh. */
   readonly opensBeside: boolean
-  /** With any of these, the button to add pictures opens a menu, and they come first in it. */
-  readonly offers: readonly Offer[]
+  readonly offer: Offer | undefined
+  /** Have a file of the user's go with the message by its path, where the browser knows that. Undefined to send a copy. */
+  readonly onFile: ((path: string) => void) | undefined
   /**
-   * The conversation that dsh itself shows on the page. It has one message field of dsh's, and that has to be there. So the box
-   * does without: what the agent asks is answered there, and where this dsh does not let go of the field, only one line shows.
+   * The conversation that dsh itself shows on the page. It has one message field, which is there. So it is never the one in
+   * the box: when the user turns to it, what they have begun goes on there.
    */
   readonly shownByDsh: string | undefined
   /** Whether all of a conversation shows from the beginning, if it was sent something from here. */

@@ -1,7 +1,7 @@
 /** A message with comments that the user has sent is shown as what it is, and not with all that is in it for the agent. */
 import type { UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { readMessage } from '../sending/file-message.ts'
-import type { Told } from '../../shared-with-plugins/client/message.ts'
+import type { Told } from '../../shared-with-plugins/both/message.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface UserTextDataMap {

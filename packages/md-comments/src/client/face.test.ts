@@ -19,7 +19,7 @@ function page(...threads: Thread[]) {
       read: async () => answer(),
       change: async (_, change: FileChange) => {
         if (host.isDown) throw new Error('offline')
-        if (change.kind === 'sent') host.threads = host.threads.map(thread => ({ ...thread, sent: { session: change.session, messages: thread.messages.length } }))
+        if (change.kind === 'sent') host.threads = host.threads.map(thread => change.threads.some(({ id }) => id === thread.id) ? { ...thread, sent: { session: change.session, messages: thread.messages.length } } : thread)
         return answer()
       },
     },
@@ -32,15 +32,16 @@ function page(...threads: Thread[]) {
 }
 
 test('others see how many comments there are to send, and whether the column is open', async () => {
-  const { host, face, file, unsent } = page(comment('a'), comment('b'), comment('c', { resolved: true }))
+  const { host, face, file, unsent } = page(comment('a'), comment('b', { messages: [{ by: 'user', at: 1, text: 'b' }, { by: 'user', at: 2, text: 'b and more' }], passage: { exact: 'the words', prefix: '', suffix: '', at: 0 } }), comment('c', { resolved: true }))
   assert.equal(face.of(ADDRESS), unsent)
   assert.equal(unsent.getSnapshot(), undefined, 'nothing is known yet')
   let heard = 0
   const stop = unsent.subscribe(() => { heard += 1 })
   await file.refresh()
-  assert.deepEqual(unsent.getSnapshot(), { count: 2, isShown: false })
+  const items = [{ id: 'a', text: 'a', passage: undefined }, { id: 'b', text: 'b and more', passage: 'the words' }]
+  assert.deepEqual(unsent.getSnapshot(), { items, isShown: false })
   file.open()
-  assert.deepEqual(unsent.getSnapshot(), { count: 2, isShown: true })
+  assert.deepEqual(unsent.getSnapshot(), { items, isShown: true })
   assert.ok(heard > 0)
   stop()
   // Any other object is news to React, which would draw forever.
@@ -49,7 +50,7 @@ test('others see how many comments there are to send, and whether the column is 
   assert.equal(unsent.getSnapshot(), before)
   host.isNewer = true
   await file.refresh()
-  assert.deepEqual(unsent.getSnapshot(), { count: 0, isShown: true }, 'they can only be read')
+  assert.deepEqual(unsent.getSnapshot(), { items: [], isShown: true }, 'they can only be read')
   host.threads = []
   await file.refresh()
   assert.equal(unsent.getSnapshot(), undefined)
@@ -61,8 +62,22 @@ test('others can send them, and get to know what failed as the user is to hear i
   assert.match(text, /^@\/w\/docs\/plan\.md\n\n> 批注 a [^]*\n\nlook\n\n（共 1 条/)
   host.isDown = true
   await assert.rejects(onSent('s'), { message: 'words for unnoted' })
-  assert.deepEqual(unsent.getSnapshot(), { count: 1, isShown: false })
+  assert.deepEqual(unsent.getSnapshot(), { items: [{ id: 'a', text: 'a', passage: undefined }], isShown: false })
   host.isDown = false
   await assert.rejects(face.pack(ADDRESS, ''), { message: 'words for nothing' })
-  assert.deepEqual(unsent.getSnapshot(), { count: 0, isShown: false }, 'it is put down now')
+  assert.deepEqual(unsent.getSnapshot(), { items: [], isShown: false }, 'it is put down now')
+})
+
+test('others can leave some of them out, and have one shown in the text', async () => {
+  const { host, face, file, unsent } = page(comment('a'), comment('b'))
+  const { text, onSent } = await face.pack(ADDRESS, '', ['a'])
+  assert.match(text, /> 批注 b /)
+  assert.doesNotMatch(text, /> 批注 a /)
+  await onSent('s')
+  assert.deepEqual(host.threads.map(({ sent }) => sent?.session), [undefined, 's'])
+  assert.deepEqual(unsent.getSnapshot()?.items.map(({ id }) => id), ['a'])
+  await assert.rejects(face.pack(ADDRESS, '', ['a']), { message: 'words for nothing' })
+  face.point(ADDRESS, 'a')
+  const { isOpen, wanted } = file.getSnapshot()
+  assert.deepEqual({ isOpen, wanted }, { isOpen: true, wanted: 'a' })
 })

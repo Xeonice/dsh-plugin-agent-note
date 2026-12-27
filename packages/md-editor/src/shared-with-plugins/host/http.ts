@@ -80,14 +80,14 @@ export async function readMarkdown(fs: FileSystem, target: FsTarget): Promise<{ 
   return { text, version: info.version }
 }
 
-/** What the page sends to save: the text, and the version it started from. Without a version, there was no file. */
-export async function readSave(request: IncomingMessage): Promise<{ text: string; version: string | undefined }> {
-  const { text, version } = await readBody(request) as { text?: unknown; version?: unknown }
+/** What the page sends to save: the text, and the version it started from. Without a version, there was no file. `more` is up to the plugin. */
+export async function readSave(request: IncomingMessage): Promise<{ text: string; version: string | undefined; more: Readonly<Record<string, unknown>> }> {
+  const { text, version, ...more } = await readBody(request) as Record<string, unknown>
   if (typeof text !== 'string' || (version !== undefined && typeof version !== 'string')) {
     throw new Refusal(400, 'BAD_REQUEST', 'body needs text and an optional version')
   }
   if (Buffer.byteLength(text) > MAX_TEXT_BYTES) throw tooLarge()
-  return { text, version }
+  return { text, version, more }
 }
 
 export async function readBody(request: IncomingMessage): Promise<object> {

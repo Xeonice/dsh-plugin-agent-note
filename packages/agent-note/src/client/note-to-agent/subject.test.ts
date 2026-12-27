@@ -14,17 +14,20 @@ const sending: SendingTranslate = (key, params = {}) => enSending[key].replace(/
 const passage = (exact: string): Anchor => ({ exact, prefix: '', suffix: '', at: 0 })
 const thread = (id: string): Thread => ({ id, messages: [{ by: 'user', at: 1, text: `say ${id}` }] })
 const noteAt = (path: string, more: Partial<NoteUnderBox> = {}): NoteUnderBox => ({
-  path, title: 'Plan', threads: [], all: [], session: undefined, prepare: async () => {}, putDown: async () => {}, onSession: undefined, onComments: () => {}, onPoint: () => {},
+  path, title: 'Plan', threads: [], all: [], session: undefined, prepare: async () => {}, putDown: async () => {}, onSession: undefined, onComment: () => {}, onPoint: () => {},
   icons: { comments: 'c', quote: 'q' }, ...enclosed.of(path), ...more,
 })
 
 test('a note gives the box its comments and the passages, and only comments can go without a word', () => {
   enclosed.put('/a.md', { quotes: [quoteOf(passage('one  line'))], without: ['b'] })
   const { enclosures } = subjectOf(noteAt('/a.md', { threads: [thread('a'), thread('b'), thread('c')] }), t)
-  assert.deepEqual(enclosures.map(({ label, isEnough }) => [label, isEnough]), [['Comments: 2', true], ['one line', false]])
-  enclosures[0]!.onDrop()
-  assert.deepEqual(enclosed.of('/a.md').without, ['a', 'b', 'c'])
+  assert.deepEqual(enclosures.map(({ kind, label, isEnough }) => [kind?.all('2'), label, isEnough]), [['Selected: 2', 'one line', false], ['Comments: 2', 'say a', true], ['Comments: 2', 'say c', true]])
+  // One by one, or all of them at once.
   enclosures[1]!.onDrop()
+  assert.deepEqual(enclosed.of('/a.md').without, ['b', 'a'])
+  enclosures[2]!.onDrop()
+  assert.deepEqual(enclosed.of('/a.md').without, ['b', 'a', 'c'])
+  enclosures[0]!.onDrop()
   assert.deepEqual(enclosed.of('/a.md').quotes, [])
   enclosed.put('/a.md', undefined)
 })

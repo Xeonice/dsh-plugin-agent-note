@@ -50,7 +50,7 @@ test('what the user has added stays when they put the box away', () => {
   const nothing = { hasMore: false, hasText: false }
   const store = new GatheredStore()
   store.open(file('/a.ts'), opening())
-  store.add(pieceOf('/a.ts', 'x'))
+  store.add(pieceOf('/b.ts', 'x'))
   store.close(nothing)
   assert.equal(ids(store).length, 2)
   // The same file, once they want it themselves.
@@ -61,6 +61,45 @@ test('what the user has added stays when they put the box away', () => {
   other.add(file('/a.ts'))
   other.close(nothing)
   assert.deepEqual(ids(other), ['file:/a.ts'])
+})
+
+test('a piece of what has come by itself takes the place of that, and not of what the user has added', () => {
+  const store = new GatheredStore()
+  store.open(file('/a.ts'), opening())
+  const piece = store.add(pieceOf('/a.ts', 'x'))
+  assert.deepEqual(ids(store), [piece])
+  store.add(file('/a.ts'))
+  const other = store.add(pieceOf('/a.ts', 'y'))
+  assert.deepEqual(ids(store), [piece, 'file:/a.ts', other])
+})
+
+test('what is in the box goes by what is in front of the user until they begin something', () => {
+  const follow = (store: GatheredStore, path: string, more: Partial<Opening> = {}): string[] => {
+    store.follow(file(path), opening(more))
+    return ids(store)
+  }
+  const store = new GatheredStore()
+  assert.deepEqual([follow(store, '/a.ts'), follow(store, '/b.ts')], [['file:/a.ts'], ['file:/b.ts']])
+  // They have written something, or added something from elsewhere.
+  for (const more of [{ hasText: true }, { hasMore: true }]) assert.deepEqual(follow(store, '/c.ts', more), ['file:/b.ts'])
+  assert.deepEqual(follow(store, '/c.ts'), ['file:/c.ts'])
+  store.add(site)
+  assert.deepEqual(follow(store, '/d.ts'), ['file:/c.ts', idOf(site)])
+})
+
+test('what the user has taken out is not followed by the next one until they begin anew', () => {
+  const store = new GatheredStore()
+  store.follow(file('/a.ts'), opening())
+  store.drop('file:/a.ts')
+  store.follow(file('/b.ts'), opening())
+  assert.deepEqual(ids(store), [])
+  // They have sent something, or put the box away.
+  for (const begin of [() => { store.sent([], 's') }, () => { store.close({ hasMore: false, hasText: false }) }]) {
+    begin()
+    store.follow(file('/b.ts'), opening())
+    assert.deepEqual(ids(store), ['file:/b.ts'])
+    store.drop('file:/b.ts')
+  }
 })
 
 test('nothing comes by itself where there is something already', () => {

@@ -52,6 +52,13 @@ function opened(comments: readonly Thread[], now = DONE) {
       remarks.compare(undefined)
       reverts.accept(threads, was)
     },
+    /** Or what was changed for one comment, without which the note would say this. */
+    acceptOne: (id: string, rest: string) => {
+      const was = remarks.getSnapshot()
+      before = rest
+      remarks.compare(before)
+      reverts.accept(threads, was, id)
+    },
     /** The user adds something and sends it, or an agent answers. */
     say: (id: string, message: Message) => {
       threads = threads.map(thread => thread.id === id ? { ...thread, messages: [...thread.messages, message], sent: { session: 's', messages: thread.messages.length + 1 } } : thread)
@@ -218,4 +225,13 @@ test('what the user has accepted is not taken back with a later change at the sa
   assert.deepEqual(said(), { week: 'changed', whole: 'changed' })
   say('week', { ...answer, at: 4 })
   assert.deepEqual(said(), { week: 'changed, reverted', whole: 'changed' })
+})
+
+test('what the user has accepted for one comment is not taken back with the rest', () => {
+  const { revert, acceptOne, changes, said } = opened([thread('week', '观察一周'), thread('all', '全量发布')])
+  const count = changes().length
+  acceptOne('week', PLAN.replace('一周', '三天'))
+  assert.equal(changes().length, count - 1)
+  revert()
+  assert.deepEqual(said(), { week: 'changed', all: 'reverted' })
 })

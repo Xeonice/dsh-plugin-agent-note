@@ -23,18 +23,20 @@ interface Commented {
   readonly id?: string
   readonly left?: number
 }
-type Execution = { agent: { session: { id: string } }; signal: AbortSignal; toolStep?: object; parent?: object }
+type Header = { origin?: string; parentSession?: string }
+type Execution = { agent: { session: { id: string; header: Header } }; signal: AbortSignal; toolStep?: object; parent?: object }
 type Tool = { name: string; execute(args: object, exec: Execution): Promise<unknown>; output: Pick<ToolOutputDefinition, 'schema' | 'presentationMeta'> & { render(args: object, value: unknown): { text: string }[] } }
 type Handler = (request: IncomingMessage, response: ServerResponse, peer: object) => Promise<void>
 
 const cleanups: (() => Promise<void>)[] = []
 after(async () => { for (const cleanup of cleanups) await cleanup() })
 
-export async function setup() {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'agent-note-')))
+/** @param last - the `base` of another one, to start dsh once more with the files of that. */
+export async function setup(last?: string) {
+  const base = last ?? await realpath(await mkdtemp(join(tmpdir(), 'agent-note-')))
   /** The workspace of every Session. */
   const root = join(base, 'workspace')
-  await mkdir(root)
+  await mkdir(root, { recursive: true })
   process.env.DSH_HOME = join(base, 'home')
   const ctx = new Context()
   const tools = new Map<string, Tool>()
@@ -60,8 +62,11 @@ export async function setup() {
     await rm(base, { recursive: true, force: true })
   })
 
-  const session = (id: string) => {
-    const exec: Execution = { agent: { session: { id } }, signal: new AbortController().signal }
+  /** @param header - set for one that another session has started, or that takes the place of another. */
+  const session = (id: string, header: Header = {}) => {
+    const exec: Execution = { agent: { session: { id, header } }, signal: new AbortController().signal }
+    const report = (type: string): void => { ctx.emit('session/event', exec.agent.session as never, { type, data: { turn: 1 } } as never) }
+    const stops = (): void => { report('turn/end') }
     const call = async <T>(name: string, args: object): Promise<T> => {
       const { execute, output } = tools.get(name)!
       const value = await execute(args, exec)
@@ -75,6 +80,19 @@ export async function setup() {
     }
     return {
       call,
+      /**
+       * A turn begins with what the user, or anybody else, has sent, as dsh tells of it. What an agent does comes after that.
+       * @param isGoing - the turn has begun already, and this comes in the middle of it.
+       * @returns what ends it, whether it is done, was stopped or has failed.
+       */
+      hears: async (text: string, kind = 'user', isGoing = false): Promise<() => void> => {
+        if (!isGoing) report('turn/start')
+        const messages = [{ role: 'user', source: { kind }, content: [{ type: 'text', text }] }]
+        const enter = async () => ({ kind: 'enter', messages })
+        await ctx.waterfall('agent/pre-step', { agent: exec.agent, messages, turn: 1, step: 1, signal: exec.signal } as never, enter as never)
+        return stops
+      },
+      stops,
       /** The model answers once more: what it calls from now on, it calls after it has read the results so far. */
       nextStep: (): void => { exec.toolStep = {} },
       /** What a program calls. The model gets only what the program puts out, which may be nothing. */

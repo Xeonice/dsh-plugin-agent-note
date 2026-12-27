@@ -7,6 +7,7 @@ import type { DecorationSet } from '@tiptap/pm/view'
 import { find, withPlugins } from '../../../test-setup/editor.ts'
 import { openWith } from '../../../test-setup/remarks.ts'
 import type { Anchor } from '../../shared-with-plugins/both/passages.ts'
+import { dispatchTheirs } from '../editor/undo.ts'
 import { MarkdownDoc } from '../markdown/markdown.ts'
 import { editorExtensions } from '../markdown/schema.ts'
 import { withoutChanges } from './changes.ts'
@@ -31,11 +32,13 @@ const passage = (exact: string, more: Partial<Anchor> = {}): Anchor => ({ exact,
 /** A document that is open, with what there is to say about it. */
 function opened(text: string, comments: readonly Comment[] = []) {
   const remarks = new Remarks()
-  const { editor, theirs } = openWith(remarks, text)
+  const { editor, theirs, type } = openWith(remarks, text)
   const said = (from: number, to: number): string => editor.state.doc.textBetween(from, to, '|')
   remarks.comment(comments)
   return {
-    remarks, editor, theirs,
+    remarks, editor, theirs, type,
+    /** The user types right behind some words. */
+    typeBehind: (words: string, text: string): void => { editor.view.dispatch(editor.state.tr.insertText(text, find(editor.state.doc, words) + words.length)) },
     now: () => Object.fromEntries(remarks.getSnapshot().placed.map(comment => [comment.id, 'from' in comment ? `${comment.state} ${said(comment.from, comment.to)}` : comment.state])),
     changes: () => remarks.getSnapshot().changes.map(({ removed, added }) => `${removed}→${added}`),
     /** Which elements the text has, by a part of their class or another attribute. */
@@ -199,6 +202,102 @@ test('the original is what was read, for as long as there is something to compar
   assert.equal(remarks.original!.save(editor.state.doc), loose)
   remarks.compare(undefined)
   assert.equal(remarks.original, undefined)
+})
+
+test('what the text would be without some of the changes can be told, and nothing happens to it', () => {
+  const { remarks, editor, theirs, changes } = opened(NOTE)
+  const now = NOTE.replace('一周', '三天').replace('3. 全量发布', '3. 分批发布').replace('## 步骤', '## 怎么做')
+  theirs(now)
+  const all = remarks.getSnapshot().changes
+  const { doc } = editor.state
+  const idOf = (added: string): string => all.find(change => change.added.includes(added))!.id
+  assert.equal(remarks.textWithout([idOf('三天')], now), now.replace('三天', '一周'))
+  assert.equal(remarks.textWithout([idOf('分批'), idOf('怎么做')], now), NOTE.replace('一周', '三天'))
+  assert.equal(remarks.textWithout(all.map(({ id }) => id), now), NOTE)
+  assert.equal(remarks.textWithout([], now), now)
+  assert.equal(editor.state.doc, doc)
+  assert.equal(changes().length, all.length)
+})
+
+/** What the text would be without the changes, once the user has done something to `now`. */
+const known = ({ editor, remarks }: Pick<ReturnType<typeof opened>, 'editor' | 'remarks'>, now: string): string | undefined =>
+  remarks.beforeNow(new MarkdownDoc(now, editor.schema).save(editor.state.doc))
+
+test('what the text would be without the changes is known while the user takes some back and writes beside the others', () => {
+  const note = opened(NOTE)
+  const { editor, remarks, theirs, type, typeBehind } = note
+  // Nobody has said yet whether others have changed it.
+  assert.equal(known(note, NOTE), undefined)
+  const now = NOTE.replace('用一周', '用三天').replace('3. 全量发布', '3. 分批发布')
+  theirs(now)
+  assert.equal(known(note, now), NOTE)
+  remarks.revert([remarks.getSnapshot().changes[0]!.id])
+  assert.equal(known(note, now), NOTE)
+  typeBehind('分批发布', '，慢慢来')
+  const slower = NOTE.replace('全量发布', '全量发布，慢慢来')
+  assert.equal(known(note, now), slower)
+  type('新的')
+  assert.equal(known(note, now), slower.replace('# 发布', '# 新的发布'))
+  // That is not what the text says.
+  assert.equal(remarks.beforeNow(now), undefined)
+
+  // An undo can bring back what others wrote, so somebody else has to say what it was.
+  editor.commands.undo()
+  assert.equal(known(note, now), undefined)
+  remarks.compare(slower)
+  assert.equal(known(note, now), slower)
+})
+
+test('what the text would be without the changes is known also when what was at the end is put back, and gets an empty line below', () => {
+  for (const last of ['- 通知客服\n- 准备好开关', '```\nnpm publish\n```', '| 步骤 | 负责人 |\n| --- | --- |\n| 构建 | 小王 |', '> 出错就回滚。']) {
+    const was = `# 发布计划\n\n先用一周，再放给所有人。\n\n${last}\n`
+    const now = '# 发布计划\n\n先用三天，再放给所有人。\n'
+    const note = opened(now)
+    const { editor, remarks, typeBehind } = note
+    remarks.compare(was)
+    const { childCount } = editor.state.doc
+    remarks.revert([remarks.getSnapshot().changes.at(-1)!.id])
+    // Tiptap has put the line there.
+    assert.equal(editor.state.doc.childCount, childCount + 2)
+    assert.equal(known(note, now), was, last)
+    typeBehind('所有人', '，慢慢来')
+    assert.equal(known(note, now), was.replace('所有人', '所有人，慢慢来'), last)
+  }
+})
+
+test('without any changes the text is what it would be, until an undo may have brought some back', () => {
+  const note = opened(NOTE)
+  const { editor, remarks, theirs, typeBehind } = note
+  const now = NOTE.replace('用一周', '用三天')
+  theirs(now)
+  remarks.revert()
+  remarks.compare(undefined)
+  typeBehind('全量发布', '，慢慢来')
+  assert.equal(known(note, NOTE), NOTE.replace('全量发布', '全量发布，慢慢来'))
+  editor.commands.undo()
+  editor.commands.undo()
+  assert.equal(new MarkdownDoc(NOTE, editor.schema).save(editor.state.doc), now)
+  assert.equal(known(note, NOTE), undefined)
+})
+
+test('what the text would be without a change that somebody has written into is not known', () => {
+  const now = NOTE.replace('用一周', '用三天').replace('3. 全量发布', '3. 全量发布\n4. 写总结')
+  const done: Record<string, (note: ReturnType<typeof opened>) => unknown> = {
+    'into it': ({ typeBehind }) => { typeBehind('写总', '短') },
+    'over its edge': ({ editor }) => { const at = find(editor.state.doc, '用三天'); editor.view.dispatch(editor.state.tr.delete(at, at + 2)) },
+    'all of it bold': ({ editor }) => editor.chain().selectAll().setBold().run(),
+    'all of it quoted': ({ editor }) => editor.chain().selectAll().setBlockquote().run(),
+    'by others': ({ editor, remarks }) => {
+      dispatchTheirs(editor, editor.state.tr.insertText('新的', 1))
+      remarks.recompare()
+    },
+  }
+  for (const [name, run] of Object.entries(done)) {
+    const note = opened(NOTE)
+    note.theirs(now)
+    run(note)
+    assert.equal(known(note, now), undefined, name)
+  }
 })
 
 test('an undo of a revert is compared again, as the text was the same before', () => {

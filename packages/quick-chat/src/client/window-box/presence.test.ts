@@ -21,3 +21,13 @@ test('each time the user turns to it is another occasion', () => {
   presence.putAway()
   assert.equal(presence.getSnapshot().isOpen, false)
 })
+
+test('it can be there by itself, which is no occasion, until the user turns to it', () => {
+  const presence = new PresenceStore()
+  presence.stand()
+  assert.deepEqual(presence.getSnapshot(), { isOpen: true, occasion: undefined, isByItself: true })
+  presence.open()
+  assert.equal(presence.getSnapshot().isByItself, false)
+  presence.leave()
+  assert.deepEqual(presence.getSnapshot(), { isOpen: false, occasion: undefined, isByItself: false })
+})

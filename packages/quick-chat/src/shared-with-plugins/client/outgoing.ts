@@ -16,12 +16,21 @@ export interface Picture {
   readonly isNamed?: true
 }
 
+/** A file of the user's that is only in the browser. dsh gives the agent a path to a copy of it. */
+export interface AddedFile {
+  /** As that of a picture. */
+  readonly id: string
+  readonly name: string
+  readonly file: Blob
+}
+
 /** What goes to a conversation. */
 export interface Outbound {
   readonly text: string
-  /** What tells it from another message besides its pictures, if not all of its text does: some of that may be new when the user sends the same again. */
+  /** What tells it from another message besides its pictures and files, if not all of its text does: some of that may be new when the user sends the same again. */
   readonly same?: string
   readonly pictures?: readonly Picture[]
+  readonly files?: readonly AddedFile[]
   /** Title for the conversation if it is a new one. dsh would make one of the first words, which are a path. */
   readonly name: string
 }

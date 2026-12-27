@@ -1,6 +1,6 @@
 /**
- * What an agent gets when the user says something about a note, and how the page takes comments in it apart again to
- * show them. It is plain Markdown, as any model reads it and every dsh shows it, with or without this plugin:
+ * What an agent gets when the user says something about a note. It is plain Markdown, as any model reads it and every dsh
+ * shows it, with or without this plugin:
  *
  *     @/path/of/the/note.md
  *
@@ -20,15 +20,14 @@
  *
  *     （共 1 条批注。… note_comment …）
  *
- * The last line is there for comments only. A sentence alone stands right behind the name of the note.
+ * The last line is there for comments only. A sentence alone stands right behind the name of the note. `both/message.ts`
+ * takes it apart again.
  */
-import {
-  MAX_PASSAGE, closingLine, commentText, inert, linesOf, mentionOf, oneLine, quoted, readCommented, readMention, short, unsentOf, written, type Told,
-} from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
+import { MAX_PASSAGE, commentText, inert, linesOf, mentionOf, oneLine, quoted, short, unsentOf } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 import type { Thread } from '../../both/contract.ts'
-import { enTalk, zhTalk, type TalkTranslate } from '../talk-locales.ts'
+import type { TalkTranslate } from '../talk-locales.ts'
 
-export { lastOf, mentionOf, type Told } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
+export { lastOf, mentionOf } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 
 /** Up to the punctuation of the sentence it is in. */
 const MENTIONS = /(?<!\S)@(?:"([^"\n]+)"|(\S+?\.md))(?=[\s.,;:!?，。；：！？]|$)/g
@@ -77,42 +76,6 @@ export function messageFor({ path, title, threads, asked = [], text }: Outgoing,
 /** A message, and what tells it from another one. When the user sends the same again, the note may be called something else by then. */
 export function outboundFor(message: Outgoing, t: TalkTranslate): { readonly text: string; readonly same: string } {
   return { text: messageFor(message, t), same: messageFor({ ...message, title: '' }, t) }
-}
-
-export interface MessageParts {
-  /** Of the note. */
-  readonly path: string
-  readonly comments: readonly Told[]
-  /** Where the user's own sentence is. Without comments, the name of the note is in front of it. */
-  readonly from: number
-  readonly to: number
-}
-
-/** Says how many comments there are, which is the only number in it. */
-const CLOSING = closingLine([zhTalk['send.closing'], enTalk['send.closing']])
-/** Says what the note is called. */
-const TITLE = `\\n\\n${written([zhTalk['send.title'], enTalk['send.title']], '.*?')}`
-/** Before the closing line, or as the last line itself. */
-const TITLE_AT_END = new RegExp(`${TITLE}$`)
-
-/**
- * What says the title in any text, from a place in it on. It is not only at the end when the user has got a message back
- * into the field, where they see all of it, and has written on behind it.
- */
-export function findTitle(text: string, from: number): { readonly start: number; readonly end: number } | undefined {
-  const title = new RegExp(TITLE, 'g')
-  title.lastIndex = from
-  const found = title.exec(text)
-  return found === null ? undefined : { start: found.index, end: title.lastIndex }
-}
-
-/** Take a message of `messageFor` apart. Undefined for any other text, also when only a sign is different. */
-export function readMessage(message: string): MessageParts | undefined {
-  const mention = readMention(message)
-  const end = TITLE_AT_END.exec(message)?.index
-  if (mention !== undefined && end !== undefined) return { path: mention.path, comments: [], from: 0, to: end }
-  const parts = readCommented(message, CLOSING)
-  return parts === undefined ? undefined : { ...parts, to: Math.max(parts.from, TITLE_AT_END.exec(message.slice(0, parts.to))?.index ?? parts.to) }
 }
 
 /** A passage the user asks about. */

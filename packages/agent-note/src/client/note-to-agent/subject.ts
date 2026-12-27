@@ -2,10 +2,11 @@
 import type { ReactNode } from 'react'
 import { isUnsent, type SentUpTo, type Thread } from '../../both/contract.ts'
 import { rootOf } from '../library.ts'
-import type { Subject } from '../../../../quick-chat/src/shared-with-plugins/client/subject.ts'
+import type { Enclosure, Kind, Subject } from '../../../../quick-chat/src/shared-with-plugins/client/subject.ts'
 import { nameFrom, type Parcel } from '../../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
 import type { TalkTranslate } from '../talk-locales.ts'
 import { enclosed, type Enclosed } from './enclosed.ts'
+import { oneLine } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 import { lastOf, outboundFor } from './message.ts'
 
 /** A note there is something to say about. */
@@ -57,29 +58,32 @@ export interface NoteUnderBox extends NoteToSend, Enclosed {
   readonly all: readonly Thread[]
   /** Undefined while it has no file, to keep that beside. */
   readonly onSession: Subject['onSession']
-  /** Show the comments. */
-  readonly onComments: () => void
+  /** Show a comment beside the text. */
+  readonly onComment: (id: string) => void
   /** Show a passage the user asks about. */
   readonly onPoint: (id: string) => void
   readonly icons: { readonly comments: ReactNode; readonly quote: ReactNode }
 }
 
 export function subjectOf(note: NoteUnderBox, t: TalkTranslate): Subject {
-  const { path, threads, quotes, without, session, all, onSession, onComments, onPoint, icons } = note
+  const { path, threads, quotes, without, session, all, onSession, onComment, onPoint, icons } = note
   const going = threads.filter(({ id }) => !without.includes(id))
+  const comments: Kind = { id: 'comments', icon: icons.comments, all: count => t('chat.comments', { count }), isMarked: true }
+  const pieces: Kind = { id: 'pieces', icon: icons.quote, all: count => t('box.pieces', { count }) }
   return {
     id: path,
     root: rootOf(path),
     last: session,
     askers: askersOf(all),
     enclosures: [
-      ...going.length === 0 ? [] : [{
-        id: 'comments', icon: icons.comments, label: t('chat.comments', { count: going.length }), dropLabel: t('box.without'), isEnough: true,
-        onPress: onComments, onDrop: () => { enclosed.change(path, { without: threads.map(({ id }) => id) }) },
-      }],
-      ...quotes.map(({ id, passage: { exact } }) => ({
-        id, icon: icons.quote, label: exact.replace(/\s+/g, ' ').trim(), title: exact, isEnough: false,
-        onPress: () => { onPoint(id) }, onDrop: () => { enclosed.change(path, { quotes: quotes.filter(quote => quote.id !== id) }) },
+      ...quotes.map(({ id, passage: { exact, heading } }): Enclosure => ({
+        id, kind: pieces, icon: icons.quote, label: oneLine(exact), title: exact, ...heading === undefined ? {} : { detail: oneLine(heading) }, isEnough: false,
+        // Several can go at once, and each goes by what is left by then.
+        onPress: () => { onPoint(id) }, onDrop: () => { enclosed.change(path, { quotes: enclosed.of(path).quotes.filter(quote => quote.id !== id) }) },
+      })),
+      ...going.map(({ id, messages, passage }): Enclosure => ({
+        id, kind: comments, icon: icons.comments, label: oneLine(messages.at(-1)!.text), title: messages.at(-1)!.text, ...passage === undefined ? {} : { detail: oneLine(passage.exact) }, dropLabel: t('box.without'), isEnough: true,
+        onPress: () => { onComment(id) }, onDrop: () => { enclosed.change(path, { without: [...enclosed.of(path).without, id] }) },
       })),
     ],
     invite: t('box.ask'),

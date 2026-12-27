@@ -14,10 +14,12 @@ import { NewsBadge } from '../notes-page/ListPane.tsx'
 import { enclosed, quoteOf } from '../note-to-agent/enclosed.ts'
 import { putDown } from '../note-to-agent/put-down.ts'
 import { subjectOf, type NoteToSend } from '../note-to-agent/subject.ts'
-import { clearOf } from '../../../../quick-chat/src/shared-with-plugins/client/clear-of.ts'
+import { clearOf, type BoxField } from '../../../../quick-chat/src/shared-with-plugins/client/clear-of.ts'
 import { WordedError } from '../../../../quick-chat/src/shared-with-plugins/client/outgoing.ts'
+import { leftAfter } from './closing.ts'
 import { NoteMargin } from './margin.ts'
 import { Reverts } from './reverts.ts'
+import { ChangesInView, saveReverts, shownChanges } from './shown-changes.ts'
 import { SidePane, type Side } from './SidePane.tsx'
 import { place } from './talking.tsx'
 import { textUnder } from './text-under.ts'
@@ -78,7 +80,7 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   useEffect(() => { setShownDraft(shown => shown ?? earlier.find(draft => draft === drafts.get(path))) }, [earlier, path])
   const { quotes, without } = useSyncExternalStore(enclosed.subscribe, () => enclosed.of(path))
   /** Where the user writes to an agent. */
-  const field = useRef<HTMLTextAreaElement>(null)
+  const field = useRef<BoxField>(null)
   /** What the box can be moved about in. */
   const frame = useRef<HTMLDivElement>(null)
   const [failure, setFailure] = useState<{ readonly text: string; readonly id: number }>()
@@ -107,6 +109,16 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
     { id: 'comment', label: () => now.current.t('comment.add'), icon: COMMENT, shortcut: 'Mod-Alt-m', run: (passage) => { now.current.comment(passage) } },
     { id: 'ask', label: () => now.current.t('side.ask'), icon: <IconSparkleRegular size={16} />, shortcut: 'Mod-Alt-k', run: (passage) => { now.current.ask(passage) } },
   ]))
+  const [inView] = useState(() => new ChangesInView(remarks))
+  useEffect(() => {
+    const hide = shownChanges.show(path, inView)
+    return () => {
+      // What is not saved yet goes while there is still somebody to say what it was written beside. The document tells what comes of it.
+      document.flush().catch(() => {})
+      hide()
+    }
+  }, [document, inView, path])
+  useEffect(() => saveReverts(remarks, document), [document, remarks])
   const shown = useSyncExternalStore(remarks.subscribe, remarks.getSnapshot)
   const { active, pointed, changes, placed } = shown
   const onSide = (side: Side | undefined): void => {
@@ -139,9 +151,9 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
   useEffect(() => {
     if (!isCurrent) return
     const before = readOnly ? undefined : margin.before
-    remarks.compare(before)
+    inView.compare(before, { text: document.getSnapshot().text, version: margin.version })
     setIsRewritten(before !== undefined && remarks.getSnapshot().changes.length === 0)
-  }, [isCurrent, margin, readOnly, remarks])
+  }, [document, inView, isCurrent, margin, readOnly, remarks])
   /** Of what the user asks about, the text as it is now. */
   const renewQuotes = (): void => {
     const anchors = new Map(remarks.outdated().map(({ id, anchor }) => [id, anchor]))
@@ -166,18 +178,33 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
     else if (side !== undefined && changes.some(({ id }) => id === active)) onSide('changes')
   }, [active, pointed])
 
+  const [reverts] = useState(() => new Reverts())
   const change = async (change: MarginChange): Promise<boolean> => {
     try {
       // A comment needs a file to be beside, and one that says what it is on.
       if (change.kind === 'add') await document.flush()
-      await store.change(change)
+      if (change.kind !== 'resolve' || !change.resolved || !await close(change.id)) await store.change(change)
       return true
     } catch (cause: unknown) {
       fail(cause)
       return false
     }
   }
-  const [reverts] = useState(() => new Reverts())
+  /** Close a comment, along with what agents have changed for it. @returns whether there was any of that. */
+  const close = async (id: string): Promise<boolean> => {
+    const leaves = (): readonly string[] | undefined => margin?.before === undefined ? undefined : leftAfter(id, margin.threads, remarks.getSnapshot())
+    if (leaves() === undefined) return false
+    await document.flush()
+    const [seen, left] = [remarks.getSnapshot(), leaves()]
+    if (left === undefined) return false
+    const isAll = left.length === 0
+    await store.change({
+      kind: 'accept', version: document.version ?? '', resolve: id,
+      ...isAll ? {} : { before: remarks.textWithout(left, document.getSnapshot().text) },
+    })
+    reverts.accept(margin!.threads, seen, isAll ? undefined : id)
+    return true
+  }
   const accept = async (): Promise<void> => {
     try {
       await document.flush()
@@ -196,8 +223,6 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
     const was = remarks.getSnapshot()
     remarks.revert(ids)
     reverts.add(threads ?? [], was, remarks.getSnapshot())
-    // The state already carries the outcome for the user.
-    document.flush().catch(() => {})
   }
   // The text goes first, and with it whatever the user has to decide about that.
   useEffect(() => {
@@ -276,7 +301,10 @@ export function NoteView({ path, document, pictures, margins, side, onSide: show
             all: margin.threads,
             // The user has not asked for this, and can do nothing about it.
             onSession: hasFile ? (session) => { store.change({ kind: 'link', session }).catch(() => {}) } : undefined,
-            onComments: () => { onSide('comments') },
+            onComment: (id) => {
+              onSide('comments')
+              point(id)
+            },
             onPoint: point,
             icons: ICONS,
           }, t),

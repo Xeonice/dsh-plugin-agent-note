@@ -15,6 +15,7 @@ import { SelectionStore, viewFor } from './client/notes-page/list.ts'
 import { en, zh, type NoteKey } from './client/locales.ts'
 import { NotesPage, type NotesPageInjected } from './client/notes-page/NotesPage.tsx'
 import { PANEL } from './client/notes-page/panel.ts'
+import { shownChanges } from './client/open-note/shown-changes.ts'
 import { NoteTab, NoteTabTitle, type NoteTabInjected, type NoteTabTitleInjected } from './client/sidebar-tab/NoteTab.tsx'
 import { registerTalk } from './client/talk-slots.ts'
 
@@ -33,7 +34,7 @@ export const inject = ['mdEditor', 'quickChat', 'slots', 'locale', 'resources', 
 export function apply(ctx: Context): void {
   const { quickChat } = ctx
   const library = new Library(noteApi)
-  const documents = new OpenDocuments(path => openNoteIo(path, library.refresh))
+  const documents = new OpenDocuments(path => openNoteIo(path, library.refresh, shownChanges))
   const noteAt = (address: string): NoteAddress | undefined => parseNoteAddress(address, library.getSnapshot().list)
   /** Set while the notes page is part of this dsh. */
   let openPage: ((path: string) => void) | undefined

@@ -1,5 +1,6 @@
 /** Copy of everything that has to do with conversations: what the box says of a note, what goes to an agent with it, and what notes show of that. */
 import { enMessage, zhMessage } from '../../../md-comments/src/shared-with-plugins/client/words.ts'
+import { CLOSING_LINE, TITLE_LINE } from '../both/message.ts'
 
 export const zhTalk = {
   ...zhMessage,
@@ -10,21 +11,22 @@ export const zhTalk = {
   'send.ignored': '有 {count} 条 Agent 没有答复',
   'send.again': '重新带上',
   'send.unsaved': '笔记没有存上，所以没有发送：{error}',
-  'send.noTools': '这个会话是 PTC 模式，Antigravity 的模型在里面用不了笔记工具：批注不会有答复，改动也标不出来。',
+  'send.noTools': '这个会话是 PTC 模式，Antigravity 的模型在里面用不了笔记工具：批注不会有答复。',
   'send.toNew': '发到新会话',
   'send.anyway': '仍发到左边',
   'send.unnoted': '消息已经发出去了，只是没能记下发过哪些批注，它们还会显示成没发送。',
-  // What an agent reads around the comments. The page takes it off again when it shows the message.
+  // What an agent reads around the comments.
   'send.whole': '整篇笔记',
-  'send.title': '（这篇笔记的标题是《{title}》。回答里提到它时请写标题，链接的文字也一样，不要写文件名。）',
-  'send.closing': '（共 {count} 条批注。请逐条处理，每条都用 note_comment 按编号答复：改好了用 changed，不改用 declined 并说明理由，需要我来定用 question。）',
+  'send.title': TITLE_LINE.zh,
+  'send.closing': CLOSING_LINE.zh,
 
   'chat.comments': '{count} 条批注',
   'chat.commentsOn': '《{title}》的 {count} 条批注',
   'chat.untitled': '未命名的笔记',
 
   'box.ask': '问这篇笔记，或让 Agent 改',
-  'box.without': '这次不带批注',
+  'box.without': '这次不带这条',
+  'box.pieces': '选中 {count} 处',
   'box.leftOut': '下一条消息不带其中 {count} 条',
   'box.include': '带上',
   'box.name': '关于《{title}》',
@@ -120,20 +122,21 @@ export const enTalk: Record<TalkKey, string> = {
   'send.ignored': 'Left without an answer: {count}',
   'send.again': 'Include again',
   'send.unsaved': 'Nothing was sent, as the note could not be saved: {error}',
-  'send.noTools': 'This conversation runs in PTC mode, where Antigravity models have no tools for notes: comments stay without an answer, and changes are not marked.',
+  'send.noTools': 'This conversation runs in PTC mode, where Antigravity models have no tools for notes: comments stay without an answer.',
   'send.toNew': 'Send to a new conversation',
   'send.anyway': 'Send to the left anyway',
   'send.unnoted': 'The message was sent. Which comments went with it could not be noted, so they still show as not sent.',
   'send.whole': 'Whole note',
-  'send.title': '(This note is titled "{title}". Call it by its title in your answer, in the text of links too, and not by the name of its file.)',
-  'send.closing': '(Comments: {count}. Work through them one by one, and answer each by its id with note_comment: changed once you have made the change, declined with your reason if you do not make it, question if I have to decide.)',
+  'send.title': TITLE_LINE.en,
+  'send.closing': CLOSING_LINE.en,
 
   'chat.comments': 'Comments: {count}',
   'chat.commentsOn': 'Comments on "{title}": {count}',
   'chat.untitled': 'Untitled note',
 
   'box.ask': 'Ask about this note, or have it changed',
-  'box.without': 'Leave the comments out this time',
+  'box.without': 'Leave it out this time',
+  'box.pieces': 'Selected: {count}',
   'box.leftOut': 'Not in the next message: {count}',
   'box.include': 'Include',
   'box.name': 'About "{title}"',

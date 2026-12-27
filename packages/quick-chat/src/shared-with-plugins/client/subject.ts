@@ -33,25 +33,43 @@ export interface Subject {
   readonly pack: (text: string, where: () => string) => Promise<Parcel>
   /** Another conversation is the one about it now. Undefined while there is no place to keep that, and asked again as soon as there is. */
   readonly onSession: ((session: string) => void) | undefined
+  /** Put what would go with the next message into dsh's own field of the conversation on its page, where the user goes on. Undefined where dsh shows none beside this. */
+  readonly onHandOver?: (session: string) => void
+}
+
+/** What several things of one sort are called together, where a name for each would be too much. */
+export interface Kind {
+  readonly id: string
+  readonly icon: ReactNode
+  /** @param count - as it is to be read. */
+  readonly all: (count: string) => string
+  /** Whether they have a colour where they are, which their icon gets too. */
+  readonly isMarked?: boolean
 }
 
 /** Something that goes with the message, as the user sees it above the field. */
 export interface Enclosure {
   /** Tells it from the others. */
   readonly id: string
+  /** Undefined for a file, and for what is like one: they are named as long as there is room. */
+  readonly kind?: Kind
   readonly icon: ReactNode
   readonly label: string
   /** Comes behind the label and tells it from others that have the same. A long label is cut, and this is not. */
   readonly spot?: string
   /** All of it, where the label is only the beginning. */
   readonly title?: string
+  /** What else there is to say of it where several are listed, as the folder of a file. */
+  readonly detail?: string
   /** What the button says that takes it out, if that is not just taking it out. */
   readonly dropLabel?: string
   /** Whether it can go without a word from the user. */
   readonly isEnough: boolean
+  /** The user has not put it there. */
+  readonly isByItself?: boolean
   /** Show it where it is. The box leaves the focus to whoever does that. */
   readonly onPress?: () => void
-  /** Leave it out. The box takes back what it says about the last try then, and has the focus. */
+  /** Leave it out. Several of them can go one right after the other. The box takes back what it says about the last try then, and has the focus. */
   readonly onDrop: () => void
 }
 

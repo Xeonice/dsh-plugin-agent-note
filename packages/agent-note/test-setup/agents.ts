@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path'
 import { setup } from './host.ts'
 
 /** A Host with an agent, and the user's library. */
-export async function startAgent() {
-  const host = await setup()
+export async function startAgent(last?: string) {
+  const host = await setup(last)
   const agent = host.session('a')
   const library = join(host.base, 'home/data/dsh-plugin-agent-note/notes')
   return {

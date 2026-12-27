@@ -17,7 +17,7 @@ test('a passage goes where there is more room, or where the text can go that far
 test('the text has that only while it is scrolled, and is scrolled without a box as well', () => {
   const at = (top: number, bottom: number) => ({ getBoundingClientRect: () => edges(top, bottom) })
   const scroller = { ...text, ...at(100, 700), style: { scrollPadding: '' } } as unknown as HTMLElement
-  const field = { closest: (name: string) => name === '.quick-chat-box' ? at(600, 680) : null } as unknown as Element
+  const field = { box: at(600, 680) as unknown as HTMLElement }
   const seen: string[] = []
   const scroll = (): void => { seen.push(scroller.style.scrollPadding) }
   clearOf(field, scroller, undefined, scroll)

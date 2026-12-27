@@ -14,6 +14,8 @@ export interface Guest {
    * like a place in a file, and is not to be taken for one.
    */
   readonly saysHeadings?: (path: string) => boolean
+  /** Whether what shows this file has a way of its own to write to an agent. The box does not come up by itself beside it. */
+  readonly writesItself?: (path: string) => boolean
 }
 
 /** As it is written, and without a word about what an agent does. */
@@ -29,6 +31,8 @@ export class Guests extends Store<readonly Guest[]> {
   }
 
   readonly saysHeadings = (path: string): boolean => this.getSnapshot().some(guest => guest.saysHeadings?.(path) === true)
+
+  readonly writesItself = (path: string): boolean => this.getSnapshot().some(guest => guest.writesItself?.(path) === true)
 
   readonly reading: Source<Reading> = {
     getSnapshot: () => this.#reader()?.getSnapshot() ?? PLAIN,

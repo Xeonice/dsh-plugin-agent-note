@@ -53,7 +53,8 @@ const reader = new Marked(CODE)
 
 export class MarkdownDoc {
   readonly doc: Node
-  readonly #text: string
+  /** What it was read from. */
+  readonly text: string
   readonly #lead: string
   readonly #blocks: readonly Block[]
   /** Link definitions of the whole document; a block that uses one cannot be read without it. */
@@ -61,7 +62,7 @@ export class MarkdownDoc {
   #saved: { readonly doc: Node; readonly text: string } | undefined
 
   constructor(text: string, schema: Schema = defaultSchema) {
-    this.#text = text
+    this.text = text
     const { lead, blocks, definitions } = read(text, schema)
     this.#lead = lead
     this.#blocks = blocks
@@ -85,10 +86,10 @@ export class MarkdownDoc {
 
   #write(doc: Node): string {
     const pieces = this.#pieces(doc)
-    if (pieces.length === this.#blocks.length && pieces.every((piece, at) => piece.exact && piece.block === at)) return this.#text
+    if (pieces.length === this.#blocks.length && pieces.every((piece, at) => piece.exact && piece.block === at)) return this.text
     if (pieces.length === 0) return ''
 
-    const newline = this.#text.includes('\r\n') ? '\r\n' : '\n'
+    const newline = this.text.includes('\r\n') ? '\r\n' : '\n'
     let out = pieces[0]!.block === 0 ? this.#lead : /^\uFEFF?/.exec(this.#lead)![0]
     pieces.forEach((piece, at) => {
       out += piece.exact ? piece.text : piece.text.replaceAll('\n', newline)

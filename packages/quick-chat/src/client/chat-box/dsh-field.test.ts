@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement, type ReactElement, type ReactNode } from 'react'
-import { canBeWithout, withField } from './dsh-field.ts'
+import { withField } from './dsh-field.ts'
 
 const views = createElement('main', { key: 'views' })
 const seat = createElement('div', { 'data-composer-seat': '' } as object, 'field')
@@ -28,12 +28,4 @@ test('what other plugins have put around it stays', () => {
 
 test('a dsh that has it elsewhere is not taken for one that has none', () => {
   for (const unknown of [undefined, 'text', views, frame(), frame(views), createElement('div', null, views, seat), createElement(() => frame(views, seat))]) assert.equal(withField(unknown, () => null), undefined)
-})
-
-test('the box can be without the field from when dsh asks for what is around a conversation, until it is known not to work', () => {
-  assert.equal(canBeWithout.getSnapshot(), false)
-  const end = canBeWithout.begin()
-  assert.equal(canBeWithout.getSnapshot(), true)
-  end()
-  assert.equal(canBeWithout.getSnapshot(), false)
 })

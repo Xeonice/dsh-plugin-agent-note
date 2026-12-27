@@ -1,7 +1,7 @@
 /** What an agent is sent, and that the page finds its own part of it again, and nothing else. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findMention, isNotePath, lastOf, mentionOf, messageFor, questionAbout, readMessage } from './message.ts'
+import { findMention, isNotePath, lastOf, mentionOf, messageFor, questionAbout } from './message.ts'
 import { enTalk, zhTalk, type TalkTranslate } from '../talk-locales.ts'
 import { messageFor as fileMessage, readMessage as readFileMessage } from '../../../../md-comments/src/client/sending/file-message.ts'
 import { speak as files } from '../../../../md-comments/test-setup/speak.ts'
@@ -9,6 +9,7 @@ import { path as file, threads as fileThreads } from '../../../../md-comments/te
 import { sentPieces } from '../../../../quick-chat/src/client/window-box/sent-pieces.ts'
 import type { Anchor } from '../../../../md-editor/src/shared-with-plugins/both/passages.ts'
 import type { Message, Thread } from '../../both/contract.ts'
+import { readMessage } from '../../both/message.ts'
 
 const speak = (copy: typeof zhTalk): TalkTranslate => (key, params = {}) => copy[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 const zh = speak(zhTalk)

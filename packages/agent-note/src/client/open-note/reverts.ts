@@ -59,10 +59,15 @@ export class Reverts {
     })]
   }
 
-  /** The user has accepted what agents had changed. @param was - what there was to see in the note before that. */
-  accept(threads: readonly Thread[], was: Shown): void {
-    this.#open = this.#open.filter(reason => !isBack(reason, threads, was))
-    for (const thread of threads) for (const nth of answersIn(thread).keys()) this.#accepted.add(keyOf(thread.id, nth))
+  /**
+   * The user has accepted what agents had changed.
+   * @param was - what there was to see in the note before that.
+   * @param only - the comment it was for, when that is not all of it.
+   */
+  accept(threads: readonly Thread[], was: Shown, only?: string): void {
+    const isMeant = (id: string): boolean => only === undefined || id === only
+    this.#open = this.#open.filter(reason => !isMeant(reason.thread) || !isBack(reason, threads, was))
+    for (const thread of threads) if (isMeant(thread.id)) for (const nth of answersIn(thread).keys()) this.#accepted.add(keyOf(thread.id, nth))
   }
 
   /** Which answers are to be marked, or not to be any more, now that the note is saved. Each is told once. */

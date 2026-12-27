@@ -15,15 +15,16 @@ import { FsError, FsVersion, type FsEditRequest, type FsTarget } from '@deepseek
 import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-workspace'
-import { answerThread, askInThreads, passageIn, type Answer } from '../../../../md-comments/src/shared-with-plugins/host/thread-changes.ts'
+import { answerThread, askInThreads, passageIn, textOf, type Answer } from '../../../../md-comments/src/shared-with-plugins/host/thread-changes.ts'
 import { Refusal, readMarkdown } from '../../../../md-editor/src/shared-with-plugins/host/http.ts'
-import { ignoreMissing, replaceFile, textIn } from './files.ts'
+import { ignoreMissing, normalized, replaceFile, textIn } from './files.ts'
 import { imagesIn, mapImages, unescaped } from '../../both/images.ts'
-import { Margins, changeMargin, noteOfMargin, type KeptMargin, type Update } from './margin.ts'
+import { Margins, acceptedUpTo, changeMargin, noteOfMargin, withAccepted, type KeptMargin, type Update } from './margin.ts'
 import { merge } from './merge.ts'
+import { Rounds } from './rounds.ts'
 import {
   IMAGES_DIR, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_NOTE_BYTES, MINE, NOTES_DIR, TRASH_DIR, decoded, imageAddress, imageNameOf, isFolderName, isNoteName,
-  isUnanswered, isWaiting, newNotePath, notePath, type Margin, type MarginChange, type MarginNow, type Message, type Moved, type NoteChange, type NoteList, type NoteRow,
+  isUnanswered, isWaiting, newNotePath, notePath, type Margin, type MarginChange, type MarginNow, type Message, type Moved, type NoteChange, type NoteList, type NoteRow, type SavedBeside,
 } from '../../both/contract.ts'
 import { excerptOf, summaryOf, type Summary } from '../../both/summary.ts'
 
@@ -67,8 +68,6 @@ interface State {
   readonly pinned: readonly string[]
   /** Workspaces an agent wrote notes in. dsh does not list all of them, such as worktrees and those it was told to forget. */
   readonly roots: readonly string[]
-  /** Notes of agents that the user has opened. What agents change in the others is nothing the user could miss. */
-  readonly opened: readonly string[]
   /**
    * Where what was at a path has gone, those that went last at the end. A conversation names a note by the path it had
    * then. What is said of a folder goes for all that was in it, unless something is said of that itself.
@@ -106,6 +105,8 @@ export class NoteLibrary {
   /** Moves that are not put down in the state yet. */
   readonly #moving = new Set<Promise<unknown>>()
   readonly #margins = new Margins()
+  /** Who works on the comments of a note, which tells what counts as a change of theirs. */
+  readonly #rounds = new Rounds()
   readonly #mine: Shelf
   /** As they were looked up last. */
   #shelves: readonly Shelf[]
@@ -289,22 +290,15 @@ export class NoteLibrary {
     const note = await readMarkdown(this.#ctx.fs, await this.#ctx.fs.resolve(place.path))
     // One had gone from here before, so this is another, written with a tool this plugin does not hear of.
     const isAnother = moved.some(({ from }) => isAt(place.path, from))
-    const isOpened = place.shelf.id !== MINE && !place.trashed
-    if (isAnother || isOpened) await this.#update(async state => ({
-      ...state,
-      opened: isOpened && !state.opened.includes(place.path) ? [...state.opened, place.path] : state.opened,
-      moved: isAnother ? await withoutMovesFrom(state.moved, [place.path]) : state.moved,
-    }))
+    if (isAnother) await this.#update(async state => ({ ...state, moved: await withoutMovesFrom(state.moved, [place.path]) }))
     return note
   }
 
   /** What is beside a note, and the version of the note that goes with. */
   async margin(path: string): Promise<MarginNow> {
     const note = (await this.#place(path)).path
-    return this.#margins.during(note, async () => {
-      const margin = await this.#margins.read(note)
-      const text = margin.before === undefined ? undefined : await textIn(note)
-      return { ...shown(text === undefined ? margin : caughtUp(margin, text)), ...await this.#versionOf(note) }
+    return this.#margins.during(note, async (update) => {
+      return { ...await this.#shown(note, await this.#margins.read(note), update), ...await this.#versionOf(note) }
     })
   }
 
@@ -331,18 +325,54 @@ export class NoteLibrary {
       // What an agent has changed since is still to be seen.
       if (change.kind === 'accept' && now.version !== change.version) throw new Refusal(409, 'NOT_LATEST', 'the note has changed since')
       let id: string | undefined
-      const margin = await update((margin) => {
-        if (change.kind === 'accept') {
-          this.#settled.delete(note)
-          return withoutBefore(margin)
-        }
+      const margin = await (change.kind === 'accept' ? this.#accept(note, change, update) : update((margin) => {
         const changed = changeMargin(margin, change)
         id = changed.id
         return changed.margin
-      })
-      const text = margin.before === undefined ? undefined : await textIn(note)
-      return { ...shown(text === undefined ? margin : caughtUp(margin, text)), ...now, ...id === undefined ? {} : { id } }
+      }))
+      return { ...await this.#shown(note, margin, update), ...now, ...id === undefined ? {} : { id } }
     })
+  }
+
+  /** The user has seen what agents changed, or a part of it. */
+  async #accept(note: string, { before: rest, resolve }: Extract<MarginChange, { kind: 'accept' }>, update: Update): Promise<KeptMargin> {
+    const text = await textIn(note)
+    const before = rest === undefined ? undefined : normalized(textOf(rest))
+    const margin = await update((margin) => {
+      const kept = text === undefined ? margin : this.#caughtUp(note, margin, text)
+      const isPart = text !== undefined && before !== undefined && kept.before !== undefined
+      const next = isPart ? withBefore(kept, before, text) : withoutBefore(kept)
+      // Unless it was only that of one comment.
+      const isAll = before === undefined && resolve === undefined
+      // After an undo, what they have seen is the user's as well.
+      if (isPart) this.#settled.set(note, (this.#settled.get(note) ?? []).map(said => ({ ...said, before: merge(kept.before!, before, said.before) })))
+      else this.#settled.delete(note)
+      if (isAll) return { ...next, threads: next.threads.map(withAccepted) }
+      return resolve === undefined ? next : changeMargin(next, { kind: 'resolve', id: resolve, resolved: true }).margin
+    })
+    // An agent that is still at it goes on from here.
+    if (text !== undefined) this.#rounds.saw(note, text)
+    return margin
+  }
+
+  /** What the page gets to see of a margin, which has the note itself. */
+  async #shown(note: string, margin: KeptMargin, update: Update): Promise<Margin> {
+    const isAtWork = this.#rounds.textOf(note) !== undefined
+    const text = margin.before === undefined && !isAtWork ? undefined : await textIn(note)
+    const { after: _, isOfComments: __, ...shown } = text === undefined ? margin : this.#caughtUp(note, margin, text)
+    // What the user has seen as a change can still be taken back when dsh stops before the agent is done.
+    if (text !== undefined && isAtWork) await this.#catchUp(note, text, update)
+    return shown
+  }
+
+  /** Put down what has been written with something that tells nobody. */
+  async #catchUp(note: string, text: string, update: Update): Promise<void> {
+    try {
+      await update(margin => this.#caughtUp(note, margin, text))
+      this.#rounds.saw(note, text)
+    } catch (error: unknown) {
+      this.#ctx.logger.warn('agent-note: %s', error)
+    }
   }
 
   async #versionOf(note: string): Promise<{ version?: string }> {
@@ -356,7 +386,7 @@ export class NoteLibrary {
    * @returns how many are left to answer.
    */
   async answer(path: string, thread: string, answer: Omit<Answer, 'session'>, seen: readonly Message[], by: NoteAgent): Promise<number> {
-    const { threads } = await this.#margins.update(await this.#noted(path, by), margin => ({ ...margin, threads: answerThread(margin.threads, thread, { ...answer, session: by.session }, seen) }))
+    const { threads } = await this.#margins.update(await this.#noted(path, by), margin => ({ ...margin, threads: answerThread(margin.threads, thread, { ...answer, session: this.#rounds.seenIn(by.session) }, seen) }))
     return threads.filter(isUnanswered).length
   }
 
@@ -375,7 +405,7 @@ export class NoteLibrary {
     await this.#margins.update(place.path, async (margin) => {
       // It may have been moved in the meantime.
       await stat(place.path)
-      const asked = askInThreads(margin.threads, { ...question, session: by.session }, anchor)
+      const asked = askInThreads(margin.threads, { ...question, session: this.#rounds.seenIn(by.session) }, anchor)
       id = asked.id
       return { ...margin, threads: asked.threads }
     })
@@ -389,30 +419,143 @@ export class NoteLibrary {
     return place.path
   }
 
+  /** A session goes on for another one, which it was started by or takes the place of. */
+  follow(session: string, other: string, origin: 'subagent' | 'rewind'): void {
+    this.#rounds.follow(session, other, origin)
+  }
+
+  /** The conversation a session belongs to. */
+  leadOf(session: string): string {
+    return this.#rounds.leadOf(session)
+  }
+
   /**
-   * An agent has changed a note, or written a new one. Until the user has seen it, the note's text without that
-   * is kept in its margin.
-   * @param before - what the note said, or undefined for a new one.
+   * A conversation gets to work. Until it is done, what it changes is for the comments on these notes, and for those it has
+   * got or answered before and the user has not closed.
    */
-  async changedByAgent(path: string, before: string | undefined, after: string, update: Update = next => this.#margins.update(path, next)): Promise<void> {
-    if (before === undefined) {
-      // What is left there is of another note, which had the same name.
-      this.#settled.delete(path)
-      await update(() => ({ threads: [] }))
-      return this.#update(async state => ({ ...state, opened: state.opened.filter(item => item !== path), moved: await withoutMovesFrom(state.moved, [path]) }))
+  async begin(session: string, commented: readonly string[]): Promise<void> {
+    const notes = new Set(await this.#withCommentsOf(this.#rounds.leadOf(session)))
+    for (const path of commented) {
+      const note = await this.whereIs(path, this.root)
+      if (this.known(note)?.trashed === false) notes.add(note)
     }
-    if (this.contains(path) || (await this.#state()).opened.includes(path)) await update((margin) => {
-      const kept = caughtUp(margin, before)
-      return withBefore(kept, kept.before ?? before, after)
+    await Promise.all([...notes].map(note => this.takeUp(note, session)))
+  }
+
+  /** A session works on the comments of a note from now on. */
+  async takeUp(note: string, session: string): Promise<void> {
+    await this.#margins.during(note, async (update) => {
+      const text = await textIn(note)
+      if (text === undefined) return
+      // What it says else by now is from before.
+      await update(margin => this.#handedOn(this.#caughtUp(note, margin, text), session))
+      this.#rounds.join(note, session, text)
     })
   }
 
-  /** Replace a note's text, or a passage of it, against the version the change started from; without one, only create. */
-  async write(path: string, change: string | FsEditRequest, version: string | undefined, by?: NoteAgent): Promise<Saved> {
+  /** Comments go on with the conversation that takes the place of theirs. Once dsh was closed, nobody would know what the two have to do with each other. */
+  #handedOn(margin: KeptMargin, session: string): KeptMargin {
+    const [lead, now] = [this.#rounds.leadOf(session), this.#rounds.seenIn(session)]
+    return {
+      ...margin,
+      threads: margin.threads.map(thread => thread.sent === undefined || this.#rounds.leadOf(thread.sent.session) !== lead ? thread : { ...thread, sent: { ...thread.sent, session: now } }),
+    }
+  }
+
+  /** A conversation has nothing left to do. @returns whether it was at work on any comments. */
+  async end(session: string): Promise<boolean> {
+    let notes = this.#rounds.notesOf(session)
+    const isAny = notes.length > 0
+    // One of them may move while this waits for its turn.
+    for (; notes.length > 0; notes = this.#rounds.notesOf(session)) for (const note of notes) await this.#margins.during(note, async (update) => {
+      const text = await textIn(note).catch((error: unknown) => { this.#ctx.logger.warn('agent-note: %s', error) })
+      if (text !== undefined) await this.#catchUp(note, text, update)
+      this.#rounds.leave(note, session)
+    })
+    return isAny
+  }
+
+  /** From now on nobody notices what is changed, so all that conversations have done so far is put down. */
+  async close(): Promise<void> {
+    await Promise.all(this.#rounds.conversations().map(session => this.end(session)))
+  }
+
+  /** The notes with open comments that a conversation has got, or has answered, unless the user has accepted all changes since. */
+  async #withCommentsOf(session: string): Promise<string[]> {
+    const isIts = (other: string | undefined): boolean => other !== undefined && this.#rounds.leadOf(other) === session
+    const found = await Promise.all((await this.shelves()).map(async (shelf) => {
+      const entries = await entriesBelow(shelf.dir).catch(() => [])
+      const notes = new Set(entries.flatMap(({ name, parentPath }) => noteOfMargin(join(parentPath, name)) ?? []))
+      return Promise.all([...notes].map(async (note) => {
+        if (placeIn(shelf, note)?.trashed !== false) return []
+        const { threads } = await this.#margins.read(note).catch(() => ({ threads: [] }))
+        return threads.some((thread) => {
+          const { resolved, sent, messages } = thread
+          const got = isIts(sent?.session) ? sent!.messages : messages.findLastIndex(({ session }) => isIts(session)) + 1
+          // What an agent asks by itself is no comment.
+          return resolved !== true && messages.slice(acceptedUpTo(thread), got).some(({ by }) => by === 'user')
+        }) ? [note] : []
+      }))
+    }))
+    return found.flat(2)
+  }
+
+  /**
+   * An agent has changed a note, or written a new one, with a tool that does not go through here.
+   * @param before - what the note said, or undefined for a new one.
+   * @param session - the one of the agent, if there is any.
+   * @returns whether it says something else now.
+   */
+  async changedByAgent(path: string, before: string | undefined, session: string | undefined): Promise<boolean> {
+    // The round it is in can only end after this.
+    return this.#margins.during(path, async (update) => {
+      const after = await textIn(path)
+      if (after === undefined || after === before) return false
+      await this.#changedByAgent(path, before, after, session, update)
+      return true
+    })
+  }
+
+  /** Until the user has seen what an agent has changed for comments, the note's text without that is kept in its margin. */
+  async #changedByAgent(path: string, before: string | undefined, after: string, session: string | undefined, update: Update): Promise<void> {
+    if (before === undefined) {
+      // What is left there is of another note, which had the same name.
+      this.#settled.delete(path)
+      this.#rounds.drop(path)
+      await update(() => ({ threads: [] }))
+      return this.#update(async state => ({ ...state, moved: await withoutMovesFrom(state.moved, [path]) }))
+    }
+    await update((margin) => {
+      // It was noticed before it was told.
+      if ((margin.after ?? this.#rounds.textOf(path)) === after) return margin
+      const kept = this.#caughtUp(path, margin, before)
+      if (this.#rounds.isIn(path, session)) return withBefore(kept, kept.before ?? before, after)
+      // What the user has asked for without a comment is theirs. But they have not seen yet what was changed for comments.
+      return kept.before === undefined ? kept : withBefore(kept, merge(before, after, kept.before, true), after)
+    })
+    this.#rounds.saw(path, after)
+  }
+
+  /** The margin of a note that says `text` now, whatever has been written with something that tells nobody. */
+  #caughtUp(path: string, margin: KeptMargin, text: string): KeptMargin {
+    const { before, after } = margin
+    const last = after ?? this.#rounds.textOf(path)
+    if (last === undefined || last === text) return margin
+    // Agents write with commands as well, and models with tools of their own. While one works on comments, it was that one.
+    if (this.#rounds.textOf(path) !== undefined) return withBefore(margin, before ?? last, text)
+    // Otherwise it can have been the user, with another editor.
+    return before === undefined ? margin : withBefore(margin, merge(last, text, before, true), text)
+  }
+
+  /**
+   * Replace a note's text, or a passage of it, against the version the change started from; without one, only create.
+   * @param beside - what the page says of the changes of agents, when the user has written it there.
+   */
+  async write(path: string, change: string | FsEditRequest, version: string | undefined, by?: NoteAgent, beside?: SavedBeside): Promise<Saved> {
     const place = await this.#place(path, by)
     if (place.trashed) throw new Refusal(403, 'IN_TRASH', `"${path}" is in the trash`)
     // A Session's sandbox covers its own workspace only, but this is a note the user has here: it stays in its shelf.
-    return this.#save(await this.#ctx.fs.resolve(place.path), change, version, { mode: 'workspace-write', workspaceRoot: place.shelf.dir }, by)
+    return this.#save(await this.#ctx.fs.resolve(place.path), change, version, { mode: 'workspace-write', workspaceRoot: place.shelf.dir }, by, beside)
   }
 
   /** Start a note in a folder of the user's library. */
@@ -429,7 +572,7 @@ export class NoteLibrary {
   }
 
   /** Every edit of a note comes through here, the user's and the agents'. */
-  async #save(target: FsTarget, change: string | FsEditRequest, version: string | undefined, policy: SandboxExecutionPolicy, by: NoteAgent | undefined): Promise<Saved> {
+  async #save(target: FsTarget, change: string | FsEditRequest, version: string | undefined, policy: SandboxExecutionPolicy, by: NoteAgent | undefined, beside?: SavedBeside): Promise<Saved> {
     const { fs } = this.#ctx
     if (await this.#sizeAfter(target, change) > MAX_NOTE_BYTES) throw new FsError(`a note can have at most ${MAX_NOTE_BYTES} bytes`, 'FS_TOO_LARGE')
     const path = fs.processPath(target)
@@ -440,16 +583,18 @@ export class NoteLibrary {
         : { ...await fs.editText(target, change, { version: FsVersion(version!) }, undefined, policy), operation: 'update' as const }
       try {
         if (by === undefined && operation === 'create') await this.#update(async state => ({ ...state, moved: await withoutMovesFrom(state.moved, [path]) }))
-        if (by !== undefined && (before !== null || operation === 'create')) await this.changedByAgent(path, before ?? undefined, after, update)
+        if (by !== undefined && (before !== null || operation === 'create')) await this.#changedByAgent(path, before ?? undefined, after, by.session, update)
         // The text without the agents' changes gets what the user has changed as well.
         else if (by === undefined && before !== null) await update((margin) => {
-          const kept = caughtUp(margin, before)
-          const next = this.#settled.get(path)?.find(({ text }) => text === after)?.before ?? (kept.before === undefined ? undefined : merge(before, after, kept.before))
+          const kept = this.#caughtUp(path, margin, before)
+          // The page has followed every letter, as long as it shows the same changes.
+          const seen = beside !== undefined && kept.before === normalized(beside.was) ? normalized(beside.before) : undefined
+          const next = this.#settled.get(path)?.find(({ text }) => text === after)?.before ?? seen ?? (kept.before === undefined ? undefined : merge(before, after, kept.before))
           if (next === undefined) return kept
           // An undo would find what the agent wrote, and take it for the user's own.
           if (kept.before !== undefined && merge(after, before, next) !== kept.before) this.#settle(path, { text: before, before: kept.before })
           return withBefore(kept, next, after)
-        })
+        }).finally(() => { this.#rounds.saw(path, after) })
       } catch (error: unknown) {
         // The note is saved, and a margin that cannot be is no reason to report otherwise.
         this.#ctx.logger.warn('agent-note: %s', error)
@@ -525,6 +670,7 @@ export class NoteLibrary {
           images.set(shelf.dir, new Set([...images.get(shelf.dir) ?? [], ...names]))
           await unlink(path).catch(ignoreMissing)
           await this.#margins.drop(path)
+          this.#rounds.drop(path)
         })))
         for (const [dir, names] of images) await dropImages(dir, names)
         return {}
@@ -551,6 +697,7 @@ export class NoteLibrary {
     // The same directory means that only the case of its name changes.
     if (existing !== undefined && existing.ino !== source.ino) throw folderExists()
     await rename(from, to)
+    this.#rounds.move(from, to)
     const notes = await notesBelow(to)
     await this.#update(async (state) => {
       const moved = state.moved.map(move => ({ ...move, to: movedTo(move.to, from, to) }))
@@ -603,12 +750,14 @@ export class NoteLibrary {
       await bringImages(text)
       const depth = partsBelow(this.root, path)!.length - 1
       const settled = (text: string): string => mapImages(text, (name, written) => names.has(name) ? imageAddress(names.get(name)!, depth) : written)
-      await update(async (margin) => {
+      await update(async (kept) => {
+        const margin = this.#caughtUp(path, kept, normalized(text))
         if (margin.before === undefined) return margin
         // An agent may have taken some out, and the user may want them back.
         await bringImages(margin.before)
         return { ...margin, before: settled(margin.before), ...margin.after === undefined ? {} : { after: settled(margin.after) } }
       })
+      this.#rounds.saw(path, normalized(settled(text)))
       if (settled(text) === text) return
       const { atime, mtime } = await stat(path)
       await replaceFile(path, settled(text))
@@ -632,11 +781,11 @@ export class NoteLibrary {
    */
   #move(from: string, to: string, settle?: (path: string, update: Update) => Promise<void>): Promise<string> {
     return this.#during(this.#margins.move(from, to, () => moveFile(from, to), async (path, update) => {
+      this.#rounds.move(from, path)
       const follow = (paths: readonly string[]): string[] => paths.flatMap(item => item !== from ? [item] : path.includes(`${sep}${TRASH_DIR}${sep}`) ? [] : [path])
       await this.#update(async state => ({
         ...state,
         pinned: follow(state.pinned),
-        opened: follow(state.opened),
         // There was no note at this path until now, so one that is said to be there is gone for good.
         moved: await withoutMovesFrom(withMove(state.moved.filter(({ to }) => to !== path), from, path), [path]),
       }))
@@ -696,10 +845,10 @@ export class NoteLibrary {
   async #state(): Promise<State> {
     const text = await readFile(this.#stateFile, 'utf8').catch(ignoreMissing)
     try {
-      const { pinned, roots, opened, moved, form } = JSON.parse(text ?? '{}') as Partial<Record<keyof State | 'form', unknown>>
-      return { pinned: strings(pinned), roots: strings(roots), opened: strings(opened), moved: moves(moved, form) }
+      const { pinned, roots, moved, form } = JSON.parse(text ?? '{}') as Partial<Record<keyof State | 'form', unknown>>
+      return { pinned: strings(pinned), roots: strings(roots), moved: moves(moved, form) }
     } catch {
-      return { pinned: [], roots: [], opened: [], moved: [] }
+      return { pinned: [], roots: [], moved: [] }
     }
   }
 
@@ -762,21 +911,10 @@ function withMove(moved: readonly Moved[], from: string, to: string): readonly M
 
 /** Keep what a note would say without the agents' changes, unless that is what it says. */
 function withBefore(margin: KeptMargin, before: string, after: string): KeptMargin {
-  return before === after ? withoutBefore(margin) : { ...margin, before, after }
+  return before === after ? withoutBefore(margin) : { ...margin, before, after, isOfComments: true }
 }
 
-function withoutBefore({ before: _, after: __, ...margin }: KeptMargin): KeptMargin {
-  return margin
-}
-
-/** Add to a margin what the user has written with another editor, now that the note says `text`. */
-function caughtUp(margin: KeptMargin, text: string): KeptMargin {
-  const { before, after } = margin
-  return before === undefined || after === undefined || after === text ? margin : withBefore(margin, merge(after, text, before), text)
-}
-
-/** A margin for the page, which has the note itself. */
-function shown({ after: _, ...margin }: KeptMargin): Margin {
+function withoutBefore({ before: _, after: __, isOfComments: ___, ...margin }: KeptMargin): KeptMargin {
   return margin
 }
 

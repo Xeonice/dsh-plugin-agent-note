@@ -4,7 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Refusal, readBody, readBytes, readSave, serveApi, type Call } from '../../../md-editor/src/shared-with-plugins/host/http.ts'
 import type { NoteChanges } from './changes.ts'
 import type { NoteLibrary } from './disk/library.ts'
-import { API, MAX_IMAGE_BYTES, type MarginChange, type NoteChange } from '../both/contract.ts'
+import { API, MAX_IMAGE_BYTES, type MarginChange, type NoteChange, type SavedBeside } from '../both/contract.ts'
 
 export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: NoteChanges): void {
   serveApi(ctx, 'agent-note', API, async (call) => {
@@ -20,8 +20,8 @@ export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: 
       case 'GET /notes': return library.list(query.get('q') ?? '')
       case 'GET /note': return library.read(path)
       case 'PUT /note': {
-        const { text, version } = await readSave(request)
-        return { version: (await library.write(path, text, version)).version }
+        const { text, version, more } = await readSave(request)
+        return { version: (await library.write(path, text, version, undefined, besideIn(more))).version }
       }
       case 'GET /margin': return library.margin(path)
       case 'POST /margin': return library.changeMargin(path, await readBody(request) as MarginChange)
@@ -49,3 +49,7 @@ export function registerNoteRoutes(ctx: Context, library: NoteLibrary, changes: 
     }
   }
 }
+
+/** Only from a page that shows changes of agents, and can tell what they are now. */
+const besideIn = ({ was, before }: Readonly<Record<string, unknown>>): SavedBeside | undefined =>
+  typeof was === 'string' && typeof before === 'string' ? { was, before } : undefined

@@ -1,7 +1,7 @@
 /** Comments in a message the user has sent: how many, and which when the user wants to know. */
 import { useId, useState } from 'react'
 import { COMMENT } from './icons.tsx'
-import type { Told } from './message.ts'
+import type { Told } from '../both/message.ts'
 
 export function SentChip({ label, comments, interactive, isAlone = false }: {
   /** How many there are, and on what. */

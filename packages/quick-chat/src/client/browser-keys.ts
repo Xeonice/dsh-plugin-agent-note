@@ -15,4 +15,6 @@ export const KEYS = {
   gathered: 'agent-notes.gathered',
   /** and where they have put it. */
   place: 'agent-notes.window.box',
+  /** The empty conversations that wait for a first message, by workspace. */
+  blanks: 'quick-chat.blanks',
 } as const

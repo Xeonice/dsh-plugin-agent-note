@@ -1,5 +1,6 @@
 /** The message that takes the comments on a file to an agent, and how the page knows it again to show it as what it is. */
-import { closingLine, commentText, mentionOf, readCommented, type Commented } from '../../shared-with-plugins/client/message.ts'
+import { closingLine, readCommented, type Commented } from '../../shared-with-plugins/both/message.ts'
+import { commentText, mentionOf } from '../../shared-with-plugins/client/message.ts'
 import type { Thread } from '../../shared-with-plugins/both/threads.ts'
 import { en, zh, type Translate } from '../locales.ts'
 

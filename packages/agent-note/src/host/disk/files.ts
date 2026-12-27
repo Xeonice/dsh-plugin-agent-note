@@ -21,8 +21,11 @@ export async function replaceFile(path: string, data: string | Buffer): Promise<
 /** Text as `ctx.fs` reports it for its own changes, or undefined without any. */
 export async function textIn(path: string): Promise<string | undefined> {
   const data = await readFile(path).catch(ignoreMissing)
-  return data === undefined || !isUtf8(data) ? undefined : data.toString('utf8').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
+  return data === undefined || !isUtf8(data) ? undefined : normalized(data.toString('utf8'))
 }
+
+/** A text without what only its file needs. */
+export const normalized = (text: string): string => text.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
 
 export function ignoreMissing(error: NodeJS.ErrnoException): undefined {
   if (error.code !== 'ENOENT') throw error

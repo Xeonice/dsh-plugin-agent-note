@@ -44,6 +44,8 @@ export interface FileState extends Beside {
   readonly sending: SendState | undefined
   /** Somebody else sends them, so that this is not offered beside the text. */
   readonly isTaken: boolean
+  /** Id of the comment that is to come into view, once the text is on the page. */
+  readonly wanted: string | undefined
 }
 
 /** The text of a file on the page, for whoever sends the comments on it. */
@@ -105,7 +107,7 @@ export class CommentedFile extends Store<FileState> {
   readonly #takers = new Set<object>()
 
   constructor(address: string, around: Surroundings, kept: Map<string, Beside>) {
-    super({ now: undefined, failure: undefined, sending: undefined, isTaken: false, isOpen: false, draft: undefined, ...kept.get(address) })
+    super({ now: undefined, failure: undefined, sending: undefined, isTaken: false, wanted: undefined, isOpen: false, draft: undefined, ...kept.get(address) })
     const file = parseFileAddress(address)
     this.#address = address
     this.#name = { session: file?.scope === 'session' ? file.sessionId : '', path: file?.path ?? '' }
@@ -177,6 +179,12 @@ export class CommentedFile extends Store<FileState> {
     if (!this.getSnapshot().isOpen) this.#keep({ isOpen: true, draft: this.getSnapshot().draft })
   }
 
+  /** Show a comment where it is in the text. @param id - undefined when that is done. */
+  want(id: string | undefined): void {
+    if (id !== undefined) this.open()
+    this.#put({ wanted: id })
+  }
+
   /** Open the column with its button, and go on there with the comment that was begun. */
   resume(): void {
     const { draft } = this.getSnapshot()
@@ -242,12 +250,13 @@ export class CommentedFile extends Store<FileState> {
   /**
    * What `send` sends, for somebody else to do that.
    * @param rest - what else is in their message.
+   * @param without - the ids of those that stay here.
    */
-  async pack(rest: string, t: Translate): Promise<{ readonly text: string; readonly onSent: (session: string) => Promise<void> }> {
+  async pack(rest: string, t: Translate, without: readonly string[] = []): Promise<{ readonly text: string; readonly onSent: (session: string) => Promise<void> }> {
     // It may have been sent from here a moment ago, and that is not to be said twice.
     await until(this, ({ sending }) => sending?.isGoing !== true)
     this.#put({ sending: undefined })
-    const threads = await this.#toSend()
+    const threads = (await this.#toSend()).filter(({ id }) => !without.includes(id))
     if (threads.length === 0 && rest.trim() === '') throw new SendError('nothing')
     return {
       text: messageFor(this.onPage.path, threads, t, rest),

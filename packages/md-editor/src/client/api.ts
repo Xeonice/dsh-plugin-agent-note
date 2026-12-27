@@ -38,9 +38,12 @@ export class HostApi {
     throw new ApiError(response.status, body?.code ?? '', body?.message ?? `HTTP ${response.status}`)
   }
 
-  /** Disk access for a document that this endpoint reads and saves. */
-  documentIo(endpoint: string, query: Record<string, string>): DocumentIo {
-    const bodyOf = (text: string, version: string | undefined): string => JSON.stringify({ text, version })
+  /**
+   * Disk access for a document that this endpoint reads and saves.
+   * @param more - what else the Host is told with a text that takes the place of a version.
+   */
+  documentIo(endpoint: string, query: Record<string, string>, more?: (text: string, version: string | undefined) => object | undefined): DocumentIo {
+    const bodyOf = (text: string, version: string | undefined): string => JSON.stringify({ ...more?.(text, version), text, version })
     // Keepalive lets the last save finish when the page is closing.
     const canKeepAlive = (body: string): boolean => new Blob([body]).size <= KEEPALIVE_BYTES
     return {

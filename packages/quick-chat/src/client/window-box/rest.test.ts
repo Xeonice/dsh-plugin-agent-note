@@ -1,7 +1,7 @@
 /** Where the box over the window rests: in the corner, and out of the way of what the user needs there. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { openHeight, restOver } from './rest.ts'
+import { besideOf, openHeight, restOver } from './rest.ts'
 
 const window = { width: 1280, height: 800 }
 const box = { width: 420, height: 120 }
@@ -59,6 +59,16 @@ test('it covers no button that is above the field, or below the comments on a te
   // With one line below the comments, that is lower than the box. With two, it is above both.
   const [send, again] = [field(705, 1280, 753), field(705, 1280, 706, 753)]
   for (const size of [round, box, open]) assert.deepEqual([below([send], size), below([send, again], size)], [64, 108])
+})
+
+test('beside a file it is nearly as wide as that, in the middle of it', () => {
+  assert.deepEqual(besideOf({ left: 792, right: 1440 }, 1440), { width: 616, right: 16 })
+  // No line in it is to be longer than one can read,
+  assert.deepEqual(besideOf({ left: 440, right: 1440 }, 1440), { width: 760, right: 120 })
+  // and in the narrowest one, it is still of use, and not outside of the window.
+  assert.deepEqual(besideOf({ left: 1200, right: 1440 }, 1440), { width: 240, right: 16 })
+  // Something else is to the right of that.
+  assert.deepEqual(besideOf({ left: 400, right: 1000 }, 1440), { width: 568, right: 456 })
 })
 
 test('it stays below what dsh has over all of its page', () => {

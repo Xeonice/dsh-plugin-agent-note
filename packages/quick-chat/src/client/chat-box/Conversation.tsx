@@ -1,5 +1,5 @@
-/** The conversation in the box: one line of it, or all that dsh shows of it. */
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+/** The conversation in the box: dsh's field to write in, and above that one line of what was said last, or all of it. */
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -8,7 +8,7 @@ import { isFromUser } from '../../../../md-comments/src/shared-with-plugins/clie
 import { waitingIn, type Source, type Talk, type Waiting } from '../sending/conversations.ts'
 import { talkFailure } from '../sending/failure.ts'
 import { lastWords, type LastWords, type Reading } from './last-words.ts'
-import { Without } from './dsh-field.ts'
+import { InField, IsWhole, type Desk } from './desk.ts'
 import { OPENS_ITSELF } from '../../shared-with-plugins/client/opens-itself.ts'
 import { Over } from './over.ts'
 import type { Setting } from '../../shared-with-plugins/client/setting.ts'
@@ -19,9 +19,13 @@ interface Shown {
   readonly over: string
   /** All of it, and not only what was said last. */
   readonly isOpen: boolean
+  /** What was said last shows. */
+  readonly isFollowed: boolean
+  /** What the box puts into dsh's field. */
+  readonly desk: Desk
   /** Another one for each message the user sends there. What comes of it is what they want to see. */
   readonly latest: object | undefined
-  readonly setting: Pick<Setting, 'opensBeside' | 'shownByDsh' | 'takesAllDrops'>
+  readonly setting: Pick<Setting, 'opensBeside'>
   /** Undefined when only what was said last can show here. */
   readonly onOpen: (() => void) | undefined
   /** Show it where dsh shows conversations. */
@@ -37,8 +41,6 @@ export interface ConversationOver extends Shown {
 interface ConversationOwner extends Shown {
   /** What the agent waits for, if it waits for the user. */
   readonly waiting: Waiting | undefined
-  /** Whether dsh has something for the user to answer or to look at where its message field is. */
-  readonly hasCard: boolean
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -75,9 +77,9 @@ export function HeldConversation(props: HeldProps) {
   return <Held key={props.session} {...props} />
 }
 
-function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, latest, setting, onOpen, onPage, onDismiss }: HeldProps) {
+function Held({ session, talk, renderSlot, SessionProvider, t, ...shown }: HeldProps) {
+  const { over, isOpen, isFollowed, desk, latest, setting, onOpen, onPage, onDismiss } = shown
   const waiting = useWaiting(talk, session)
-  const hasCard = useSyncExternalStore(talk.pending.subscribe, () => talk.pending.getSnapshot().has(session))
   const [held, setHeld] = useState<SessionReference>()
   const [failure, setFailure] = useState<unknown>()
   useEffect(() => {
@@ -98,16 +100,22 @@ function Held({ session, talk, renderSlot, SessionProvider, t, over, isOpen, lat
   if (held === undefined) return undefined
   return (
     <SessionProvider session={held}>
-      {renderSlot('quick-chat.conversation', { over, isOpen, latest, setting, onOpen, onPage, onDismiss, waiting, hasCard })}
+      {renderSlot('quick-chat.conversation', { over, isOpen, isFollowed, desk, latest, setting, onOpen, onPage, onDismiss, waiting })}
     </SessionProvider>
   )
 }
 
 const subscribeNothing = (): (() => void) => () => {}
 
-/** Only the chat of what a conversation can show, as dsh's own page has the rest. */
+/**
+ * dsh would keep what is in the field as begun in this conversation. As long as the field is in the box, that is what the user
+ * has begun there, and is kept with the box. What they have begun on the page of the conversation stays as dsh has it.
+ */
+const NOT_KEPT = { bindDraftPersistence: () => () => {} }
+
+/** Only the chat of what a conversation can show, as dsh's own page has the rest. The field below it stays as it is, whether this shows or not. */
 function ChatView(props: ConversationViewsProps) {
-  return <>{props.renderSlot('conversation.session', { view: 'chat' })}</>
+  return useContext(IsWhole) ? <>{props.renderSlot('conversation.session', { view: 'chat', ...NOT_KEPT })}</> : null
 }
 
 export interface ConversationInjected {
@@ -119,7 +127,12 @@ export interface ConversationInjected {
 type ConversationProps = PropsRuntime<'quick-chat.conversation'> & PropsRenderFactories & InjectFace<ConversationInjected> & { readonly t: ChatTranslate }
 
 export function Conversation(props: ConversationProps) {
-  return props.isOpen ? <Whole {...props} /> : <Line {...props} />
+  return (
+    <>
+      {props.isFollowed && !props.isOpen && <Line {...props} />}
+      <Whole {...props} />
+    </>
+  )
 }
 
 /** What dsh opens beside its own page of a conversation: files in messages, in answers and in what the agent did, what it changed, and its plans. */
@@ -128,20 +141,19 @@ const BESIDE = [
   '[data-plan-card]', `[data-ref-chip="file"]:not([${OPENS_ITSELF}] > *)`,
 ].join()
 
-/** What dsh shows of a conversation, which it leaves to its host to find out how far that has come. The box has the message field. */
-function Whole({ sessionId, useSession, renderFactorySlot, over, latest, setting: { opensBeside, shownByDsh, takesAllDrops }, waiting, hasCard, onPage, t }: ConversationProps) {
-  const isBeside = sessionId === shownByDsh
+/** What dsh shows of a conversation, which it leaves to its host to find out how far that has come. */
+function Whole({ useSession, renderFactorySlot, over, isOpen, desk, latest, setting: { opensBeside }, waiting, onPage, t }: ConversationProps) {
   const isSettling = useSession(({ openState, running, promptAttempted }) => openState === 'loading' && !running && !promptAttempted)
   const isThere = useSession(({ openState }) => openState === 'open')
   const talk = useRef<HTMLDivElement>(null)
   // dsh goes back to where the user was reading before.
   useEffect(() => {
     const scroller = talk.current?.querySelector('[data-conversation-scroll]')
-    if (latest === undefined || !isThere || !scroller) return
+    if (latest === undefined || !isThere || !isOpen || !scroller) return
     scroller.scrollTop = scroller.scrollHeight
     // dsh goes on from there with what comes, once it knows. By the time the browser says so, there may be more already.
     scroller.dispatchEvent(new Event('scroll'))
-  }, [isThere, latest])
+  }, [isThere, isOpen, latest])
   const divert = (event: MouseEvent): void => {
     const { target } = event
     if (!(target instanceof Element)) return
@@ -156,20 +168,21 @@ function Whole({ sessionId, useSession, renderFactorySlot, over, latest, setting
   }
   return (
     <Over value={over}>
-      {isBeside && waiting !== undefined ? <p role="status" className="quick-chat-beside">{t(waiting === 'there' ? 'box.planBeside' : 'box.askingBeside')}</p>
-        : waiting === 'there' && <button type="button" className="quick-chat-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
+      {isOpen && waiting === 'there' && <button type="button" className="quick-chat-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
       <div ref={talk} className="quick-chat-talk" onClickCapture={opensBeside ? undefined : divert}>
-        <Without value={isBeside ? 'must' : takesAllDrops || hasCard ? 'keeps' : 'better'}>
-          {renderFactorySlot('conversation.content', {
-            variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
-          }, { slots: { views: ChatView } })}
-        </Without>
+        <InField value={desk}>
+          <IsWhole value={isOpen}>
+            {renderFactorySlot('conversation.content', {
+              variant: 'embedded', phase: isSettling ? 'settling' : 'active', hero: false, onWorkspaceSelected: async () => {},
+            }, { slots: { views: ChatView } })}
+          </IsWhole>
+        </InField>
       </div>
     </Over>
   )
 }
 
-function Line({ sessionId, useSession, useChat, useProjection, setting: { shownByDsh }, waiting, onOpen, onPage, onDismiss, useReading, reasonOf, t }: ConversationProps) {
+function Line({ useSession, useChat, useProjection, waiting, onOpen, onPage, onDismiss, useReading, reasonOf, t }: ConversationProps) {
   const { running, openState, openError } = useSession(value => value)
   const chat = useChat(value => value)
   const reading = useReading(value => value)
@@ -177,9 +190,8 @@ function Line({ sessionId, useSession, useChat, useProjection, setting: { shownB
   const isUnread = useProjection('inbox')?.['next-step'].some(isFromUser) === true && !running
   const isAsking = waiting !== undefined
   const isRunning = running && !isAsking
-  const isBeside = sessionId === shownByDsh
-  const text = waiting === 'there' ? t(isBeside ? 'box.planBeside' : 'box.plan')
-    : isAsking ? t(isBeside ? 'box.askingBeside' : 'box.asking')
+  const text = waiting === 'there' ? t('box.plan')
+    : isAsking ? t('box.asking')
     : openState === 'error' ? talkFailure(openError, t)
     : openState === 'loading' ? t(running ? 'box.working' : 'chat.loading')
     : textOf(lastWords(chat, running, reading), running, isUnread, reasonOf, t)

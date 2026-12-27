@@ -2,6 +2,7 @@
 import { sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
+import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import { textIn } from '../disk/files.ts'
 import type { NoteLibrary } from '../disk/library.ts'
 import { noteNameOf } from '../../both/contract.ts'
@@ -27,10 +28,8 @@ export function recordEdits(ctx: Context, library: NoteLibrary, changed: () => v
     if (texts?.has(path) !== true || observation.kind !== 'present') return
     const text = texts.get(path)
     texts.delete(path)
-    void textIn(path).then(async (after) => {
-      if (after === undefined || after === text) return
-      await library.changedByAgent(path, text, after)
-      changed()
+    void library.changedByAgent(path, text, (actor as Partial<ToolExecution>).agent?.session?.id).then((isChanged) => {
+      if (isChanged) changed()
     }).catch((error: unknown) => { ctx.logger.warn('agent-note: %s', error) })
   })
 }

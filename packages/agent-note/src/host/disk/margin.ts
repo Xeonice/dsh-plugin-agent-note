@@ -1,18 +1,27 @@
 /**
- * The margins of the notes: comments, the answers to them, and what a note said before agents changed it. A margin is
- * a hidden file beside its note, so the note stays plain Markdown, and both move together with a folder.
+ * The margins of the notes: comments, the answers to them, and what a note said before agents changed it for those. A margin
+ * is a hidden file beside its note, so the note stays plain Markdown, and both move together with a folder.
  */
 import { readFile, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { joinThreads, ownData, parsed, recordIn, type Read } from '../../../../md-comments/src/shared-with-plugins/host/record-text.ts'
 import { changeThreads, readThreads, textOf } from '../../../../md-comments/src/shared-with-plugins/host/thread-changes.ts'
 import { ignoreMissing, replaceFile } from './files.ts'
-import { isUnanswered, type Margin, type MarginChange } from '../../both/contract.ts'
+import { isUnanswered, type Margin, type MarginChange, type Thread } from '../../both/contract.ts'
+
+/** A thread as it is in its file. */
+interface KeptThread extends Thread {
+  /** How many of its messages there were up to the last answer when the user accepted all changes. */
+  readonly accepted?: number
+}
 
 /** A margin as it is in its file. */
 export interface KeptMargin extends Margin {
+  readonly threads: readonly KeptThread[]
   /** What the note said when `before` was made. The user has written the rest of what it says now with another editor. */
   readonly after?: string
+  /** Set when `before` is about nothing but what was changed for comments. Until 0.5.0 whatever an agent changed was in it. */
+  readonly isOfComments?: true
 }
 
 const EMPTY: KeptMargin = { threads: [] }
@@ -137,6 +146,18 @@ export class Margins {
   }
 }
 
+/**
+ * Remembers of a thread that the user has seen all that was changed for it so far. It can stay open, like one an agent has
+ * said no to, and what the user has said there since the last answer is still to be done.
+ */
+export function withAccepted(thread: KeptThread): KeptThread {
+  const count = thread.messages.findLastIndex(({ by }) => by === 'agent') + 1
+  return count === 0 ? thread : { ...thread, accepted: count }
+}
+
+/** How many messages of a thread come before what is still to be done or seen. */
+export const acceptedUpTo = ({ accepted = 0 }: KeptThread): number => accepted
+
 /** What the user does to a margin; seeing the changes of agents is up to the library, which knows the note. */
 export function changeMargin(margin: KeptMargin, change: Exclude<MarginChange, { kind: 'accept' }>, now = Date.now()): { margin: KeptMargin; id?: string } {
   if (change.kind === 'link') {
@@ -161,11 +182,14 @@ async function remove(path: string): Promise<void> {
 function marginOf(text: string): KeptMargin | undefined {
   const value = parsed(text)
   if (value === undefined) return undefined
-  const { threads, before, after, session, source } = (value ?? {}) as Partial<Record<keyof KeptMargin, unknown>>
+  const { threads: said, before, after, isOfComments, session, source } = (value ?? {}) as Partial<Record<keyof KeptMargin, unknown>>
   const from = (source ?? {}) as Partial<Record<'session' | 'title', unknown>>
+  const threads = readThreads(said)
+  // From an earlier version, with nobody having said a word about the note, it is not about comments. Otherwise nobody can tell.
+  const isShown = isOfComments === true || threads.length > 0
   return {
-    threads: readThreads(threads),
-    ...typeof before === 'string' ? { before, ...typeof after === 'string' ? { after } : {} } : {},
+    threads,
+    ...typeof before === 'string' && isShown ? { before, ...typeof after === 'string' ? { after } : {}, ...isOfComments === true ? { isOfComments } : {} } : {},
     ...typeof session === 'string' ? { session } : {},
     ...typeof from.session === 'string' && typeof from.title === 'string' ? { source: { session: from.session, title: from.title } } : {},
   }

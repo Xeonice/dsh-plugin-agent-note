@@ -16,7 +16,7 @@ export const idOf = (thing: Thing): string =>
 export const sourceOf = (thing: Thing): InFront | Origin => thing.kind === 'piece' ? thing.piece.origin : thing
 
 /** What the agent has with it as a whole. */
-function wholeOf(thing: Thing): string {
+export function wholeOf(thing: Thing): string {
   const source = sourceOf(thing)
   return idOf(source.kind === 'file' ? source : thing)
 }
@@ -46,6 +46,9 @@ export interface Opening {
 }
 
 export class GatheredStore extends Store<Gathered> {
+  /** The user has taken something out. What they have in front of them does not take its place, until they begin anew. */
+  #isSettled = false
+
   constructor() { super(gatheredFrom(recall(KEYS.gathered, value => value, true))) }
 
   protected override set(value: Gathered): void {
@@ -57,9 +60,11 @@ export class GatheredStore extends Store<Gathered> {
   add(thing: Thing): string {
     // More than that no message says, and a selection can be a whole file.
     const taken = thing.kind === 'piece' ? { ...thing, piece: { ...thing.piece, text: short(thing.piece.text.replace(/^\s*\n|\s+$/g, ''), MAX_PASSAGE) } } : thing
-    const { things } = this.getSnapshot()
+    const { things, own } = this.getSnapshot()
     const id = idOf(taken)
-    if (!things.some(one => idOf(one) === id)) this.#put({ things: [...things, taken], own: undefined })
+    // A piece says itself what it is from. All of that is only there as the user had it in front of them.
+    const left = thing.kind === 'piece' && wholeOf(thing) === own ? things.filter(one => idOf(one) !== own) : things
+    if (!things.some(one => idOf(one) === id)) this.#put({ things: [...left, taken], own: undefined })
     return id
   }
 
@@ -73,14 +78,25 @@ export class GatheredStore extends Store<Gathered> {
     if (!wholes.includes(own)) this.#put({ things: [inFront], own, had: { session, wholes: [...wholes, own] } })
   }
 
+  /** The user has something else in front of them while the box is there. As long as they have not begun anything, it is about that. */
+  follow(inFront: InFront, opening: Opening): void {
+    const { things, own } = this.getSnapshot()
+    const isOwn = things.length === 1 && idOf(things[0]!) === own
+    if (this.#isSettled || opening.hasMore || opening.hasText || things.length > 0 && !isOwn || isOwn && idOf(inFront) === own) return
+    this.close(opening)
+    this.open(inFront, opening)
+  }
+
   /** The user puts the box away. Without a word about what has come by itself, that goes again: something else may be in front of them by the next time. */
   close({ hasMore, hasText }: Omit<Opening, 'session'>): void {
     const { things, own, had } = this.getSnapshot()
+    this.#isSettled = false
     if (hasMore || hasText || things.length !== 1 || idOf(things[0]!) !== own) return
     this.#put({ things: [], own: undefined, had: { ...had, wholes: had.wholes.filter(id => id !== own) } })
   }
 
   drop(id: string): void {
+    this.#isSettled = true
     this.#put({ things: this.getSnapshot().things.filter(thing => idOf(thing) !== id) })
   }
 
@@ -88,6 +104,7 @@ export class GatheredStore extends Store<Gathered> {
   sent(gone: readonly Thing[], session: string): void {
     const { things, had } = this.getSnapshot()
     const ids = new Set(gone.map(idOf))
+    this.#isSettled = false
     this.#put({
       things: things.filter(thing => !ids.has(idOf(thing))),
       had: { session, wholes: [...new Set([...had.session === undefined || had.session === session ? had.wholes : [], ...gone.map(wholeOf)])] },

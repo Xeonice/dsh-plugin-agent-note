@@ -46,7 +46,7 @@ export interface NoteRow {
   readonly waiting?: number
   /** How many wait for an agent. */
   readonly unanswered?: number
-  /** Set when agents have changed it, and the user has not said yet that they have seen that. */
+  /** Set when agents have changed it for a comment, and the user has not said yet that they have seen that. */
   readonly changed?: true
   /** Set for a note in the trash. */
   readonly deletedAt?: number
@@ -92,7 +92,10 @@ export type NoteChange =
 /** What is kept beside a note, and is no part of its text. */
 export interface Margin {
   readonly threads: readonly Thread[]
-  /** The text without what agents changed since the user last said they had seen it. Not set when they changed nothing. */
+  /**
+   * The text without what agents changed for comments since the user last said they had seen it. Not set when that is
+   * nothing. What the user asks for in a conversation without a comment is not in it.
+   */
   readonly before?: string
   /** The conversation that was about this note last. */
   readonly session?: string
@@ -103,6 +106,14 @@ export interface Margin {
 /** A margin as the page gets it, with the version of the note it goes with. A note without a file has none. */
 export interface MarginNow extends Margin {
   readonly version?: string
+}
+
+/** What a page that shows the changes of agents says of them when it saves a note. Both are the text of the whole note. */
+export interface SavedBeside {
+  /** The `before` of the margin that it knows. By this the Host can tell that it is about the same changes. */
+  readonly was: string
+  /** What that is now, with all the user has done to the note since. */
+  readonly before: string
 }
 
 /** What is kept beside the result of a tool, for conversations to show. */
@@ -125,8 +136,11 @@ export type Deed = typeof DEEDS[number]
 
 /** What the user can do to the margin of a note. */
 export type MarginChange = ThreadChange
-  /** The user has seen what agents changed, up to this version of the note. */
-  | { readonly kind: 'accept'; readonly version: string }
+  /**
+   * The user has seen what agents changed, up to this version of the note. `before`: they have seen only a part of it, and this
+   * is what the note would say without the rest. `resolve`: the comment that part was for, which is closed with this.
+   */
+  | { readonly kind: 'accept'; readonly version: string; readonly resolve?: string; readonly before?: string }
   /** The conversation that is about the note now, or the answer it was made of. */
   | { readonly kind: 'link'; readonly session?: string; readonly source?: { readonly session: string; readonly title: string } }
 

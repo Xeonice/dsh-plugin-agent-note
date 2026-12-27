@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [`dsh-plugin-md-editor`](packages/md-editor/README.md) | 编辑器：工作区里的 `.md` 文件点开就能改，自动保存 | `packages/md-editor` |
 | [`dsh-plugin-md-comments`](packages/md-comments/README.md) | 批注：给任意 `.md` 写批注，发给 agent，每一条都有答复 | `packages/md-comments` |
-| [`dsh-plugin-quick-chat`](packages/quick-chat/README.md) | 快速对话：窗口右下角的圆钮，看着文件、选段、终端或回答时随手问 agent | `packages/quick-chat` |
+| [`dsh-plugin-quick-chat`](packages/quick-chat/README.md) | 快速对话：打开的文件底下、窗口右下角的小对话框，看着文件、选段、终端或回答时随手问 agent | `packages/quick-chat` |
 | [`dsh-plugin-agent-note`](packages/agent-note/README.md) | 笔记：把上面三个一起装上的集成插件，再加上笔记页和给 agent 的笔记工具 | `packages/agent-note` |
 
 ```
@@ -78,9 +78,9 @@ packages/<插件>/
 
 | 文件夹 | 内容 |
 | --- | --- |
-| `client/chat-box/` | 对话框：位置和拖动，输入框，里面的对话。它不知道自己开在什么上面，只认共享的 `subject.ts` 和 `setting.ts` 里说的那几样 |
+| `client/chat-box/` | 对话框：位置和拖动，重新排版的 dsh 输入框，带上的东西，里面的对话。它不知道自己开在什么上面，只认共享的 `subject.ts` 和 `setting.ts` 里说的那几样 |
 | `client/sending/` | 把一条消息发到会话：有哪些会话、发到哪个、怎么发。不管消息里写的是什么，所有发送都走这里 |
-| `client/window-box/` | 整个窗口右下角的圆钮和对话框：“问这段”、攒下的附件和批注、写成什么样的消息 |
+| `client/window-box/` | 整个窗口的圆钮和对话框：什么时候自己出来、“问这段”、攒下的附件和批注、写成什么样的消息 |
 | `client/looking-at/` | 正开着什么文件，选中了哪一段、在第几行第几页，把它标出来、滚到看得见的地方。每种查看器一个文件，在 `viewers/` |
 | `shared-with-plugins/` | 开在什么上面、放在哪、一条消息里有什么；笔记给对话框的就是这些 |
 
@@ -90,7 +90,7 @@ packages/<插件>/
 
 | 文件夹 | 内容 |
 | --- | --- |
-| `host/disk/` | 笔记库和图片；笔记旁边的隐藏文件，记着批注和 agent 改动之前的正文（代码里叫 `margin`） |
+| `host/disk/` | 笔记库和图片；笔记旁边的隐藏文件，记着批注和照批注改动之前的正文（代码里叫 `margin`） |
 | `host/agent-tools/` | 给 agent 的五个工具，管住 dsh 自带的文件工具 |
 | `client/notes-page/` | 笔记页：文件夹和列表 |
 | `client/sidebar-tab/` | 会话右侧的笔记标签页 |
@@ -116,10 +116,14 @@ packages/<插件>/
 | 笔记的批注和话发给 agent 时怎么写 | 笔记 | [`client/note-to-agent/message.ts`](packages/agent-note/src/client/note-to-agent/message.ts) |
 | 默认发到哪个会话 | 快速对话 | [`client/sending/conversations.ts`](packages/quick-chat/src/client/sending/conversations.ts) 的 `targetFor`；和一篇笔记有关的是哪几个，在笔记的 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
 | agent 的工具，为什么被拒绝 | 批注、笔记 | [`批注 tools.ts`](packages/md-comments/src/host/agent-tools/tools.ts)、[`批注 guard.ts`](packages/md-comments/src/host/agent-tools/guard.ts)；[`笔记 tools.ts`](packages/agent-note/src/host/agent-tools/tools.ts)、[`笔记 guard.ts`](packages/agent-note/src/host/agent-tools/guard.ts) |
+| 哪些改动算批注带来的 | 笔记 | [`host/agent-tools/follow-turns.ts`](packages/agent-note/src/host/agent-tools/follow-turns.ts)、[`host/disk/rounds.ts`](packages/agent-note/src/host/disk/rounds.ts) |
 | 笔记的移动、删除、图片 | 笔记 | [`host/disk/library.ts`](packages/agent-note/src/host/disk/library.ts) |
 | 页面和 dsh 之间的接口 | 各插件 | 编辑器 [`host.ts`](packages/md-editor/src/host.ts)，批注 [`host/route.ts`](packages/md-comments/src/host/route.ts)，笔记 [`host/route.ts`](packages/agent-note/src/host/route.ts) |
 | 笔记列表的数据和搜索 | 笔记 | [`client/library.ts`](packages/agent-note/src/client/library.ts) |
 | agent 挪走笔记时，页面怎么跟过去 | 笔记 | [`client/moves.ts`](packages/agent-note/src/client/moves.ts) |
+| 对话框里 dsh 的输入框怎么排 | 快速对话 | [`client/chat-box/chat.css`](packages/quick-chat/src/client/chat-box/chat.css)、[`FieldFrame.tsx`](packages/quick-chat/src/client/chat-box/FieldFrame.tsx) |
+| 带上的东西怎么收成一排 | 快速对话 | [`client/chat-box/tags/`](packages/quick-chat/src/client/chat-box/tags) |
+| 对话框什么时候自己出来 | 快速对话 | [`client/window-box/by-itself.ts`](packages/quick-chat/src/client/window-box/by-itself.ts) |
 | 对话框的位置和拖动 | 快速对话 | [`shared-with-plugins/client/place.ts`](packages/quick-chat/src/shared-with-plugins/client/place.ts)、[`client/chat-box/Movable.tsx`](packages/quick-chat/src/client/chat-box/Movable.tsx) |
 | 让对话框开在别的东西上，要给它什么 | 快速对话 | 问的是什么 [`shared-with-plugins/client/subject.ts`](packages/quick-chat/src/shared-with-plugins/client/subject.ts)，开在哪、怎么收 [`setting.ts`](packages/quick-chat/src/shared-with-plugins/client/setting.ts)；整个窗口的是怎么给的，见 [`client/window-box/subject.ts`](packages/quick-chat/src/client/window-box/subject.ts)，笔记的见 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
 | 别的插件能让对话框做什么 | 快速对话 | [`client/face.tsx`](packages/quick-chat/src/client/face.tsx) |

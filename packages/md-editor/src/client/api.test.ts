@@ -23,3 +23,18 @@ test('a last save is trusted to get there only where the Host is still there aft
   Object.assign(globalThis, { document: { baseURI: 'dsh-app://app/' } })
   assert.equal(io.outlasts?.('short', 'v1'), false)
 })
+
+test('a plugin can say more to its Host with each text that is saved, and that counts for how long it is', async (t) => {
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  Object.assign(globalThis, { document: { baseURI: 'http://localhost/' } })
+  const sent: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: URL, { body, keepalive }: RequestInit) => {
+    sent.push([JSON.parse(body as string), keepalive])
+    return Response.json({ version: 'v2' })
+  })
+  const io = new HostApi('/x/api').documentIo('file', {}, (text, version) => version === 'v1' && text === 'short' ? undefined : { was: text })
+  assert.equal(await io.write('short', 'v1'), 'v2')
+  assert.equal(await io.write('text', undefined), 'v2')
+  assert.deepEqual(sent, [[{ text: 'short', version: 'v1' }, true], [{ text: 'text', was: 'text' }, true]])
+  assert.equal(io.outlasts?.('x'.repeat(40_000), 'v1'), false)
+})

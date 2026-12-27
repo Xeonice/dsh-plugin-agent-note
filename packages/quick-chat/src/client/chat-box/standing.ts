@@ -10,16 +10,16 @@ const ORDER: readonly Standing[] = ['asking', 'running', 'unseen']
 
 type Known = Pick<Talk, 'followed' | 'sends' | 'sessions' | 'workspaces' | 'pending'>
 
-/** The conversations the user would open the box for, those that they have written to last at the end. */
+/** The conversations the user would open the box for, those that they have written to last at the end. The one on dsh's own page is there already. */
 function callsOf({ followed, sessions, workspaces, pending }: Known, id: string, shownByDsh: string | undefined): ReadonlyMap<string, Standing> {
   const [now, places] = [sessions.getSnapshot(), workspaces.getSnapshot()]
-  return new Map((followed.of(id) ?? []).filter(session => stateOf(session, now, places) === 'there').flatMap((session): [string, Standing][] =>
+  return new Map((followed.of(id) ?? []).filter(session => session !== shownByDsh && stateOf(session, now, places) === 'there').flatMap((session): [string, Standing][] =>
     waitingIn(pending.getSnapshot().get(session)) !== undefined ? [[session, 'asking']]
       : isRunning(now, session) ? [[session, 'running']]
-      : session === shownByDsh ? [] : [[session, 'unseen']]))
+      : [[session, 'unseen']]))
 }
 
-/** @param shownByDsh - the conversation the user sees elsewhere on the page. What comes to rest there is no news. */
+/** @param shownByDsh - the conversation the user sees elsewhere on the page. What goes on there is no news. */
 export function standingOf(known: Known, id: string, shownByDsh: string | undefined): Standing | undefined {
   const [send, calls] = [known.sends.of(id), [...callsOf(known, id, shownByDsh).values()]]
   // What could not be sent is news as well.

@@ -7,7 +7,7 @@ import { Extension, type AnyExtension, type Editor } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import { keydownHandler } from '@tiptap/pm/keymap'
 import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { activateChange, changeAt, changes, changesIn, revertChanges, setBefore, standingAfter, withoutChanges, type TextChange } from './changes.ts'
+import { activateChange, changeAt, changes, changesIn, documentWithout, isBeside, revertChanges, setBefore, standingAfter, withoutChanges, type TextChange } from './changes.ts'
 import {
   anchorOf, comments, commentsAt, commentsIn, inPlaceOf, outdatedComments, placeComments, selectedIn, setActiveComment, setComments, type Comment, type PlacedComment,
 } from './comments.ts'
@@ -51,6 +51,8 @@ export class Remarks {
   #original: MarkdownDoc | undefined
   /** The document that was compared with it last. */
   #compared: Node | undefined
+  /** Whether the user has left the changes of others alone since, or taken some back, and nobody else has written anything. */
+  #isKnown = false
   /** Comments on text that others have removed, with the change that did it. */
   #removed: ReadonlyMap<string, string> = new Map()
   #state = NONE
@@ -89,10 +91,12 @@ export class Remarks {
   /** Show how the text differs from what it was before others changed it; without that, show nothing of the kind. */
   compare(before: string | undefined): void {
     // An undo may have brought back what others wrote, or the user has made a list of it, and `before` is the same.
-    if (before === this.#before && (before === undefined || this.#editor?.state.doc === this.#compared)) return
-    if (before !== this.#before) this.#original = undefined
-    this.#before = before
-    this.recompare()
+    if (before !== this.#before || before !== undefined && this.#editor?.state.doc !== this.#compared) {
+      if (before !== this.#before) this.#original = undefined
+      this.#before = before
+      this.recompare()
+    }
+    this.#isKnown = true
   }
 
   /** What the document was before others changed it, when it is shown how it differs from that. */
@@ -100,6 +104,8 @@ export class Remarks {
 
   /** The text has changed from outside. */
   recompare(): void {
+    // What it was before that is another text now, which is still to be heard.
+    this.#isKnown = false
     if (this.#editor === undefined) return
     if (this.#before !== undefined) this.#original ??= new MarkdownDoc(this.#before, this.#editor.schema)
     this.#compared = this.#editor.state.doc
@@ -181,6 +187,25 @@ export class Remarks {
     if (this.#editor !== undefined) revertChanges(this.#editor, ids)
   }
 
+  /**
+   * What the text would say without these changes of others. They stay as they are.
+   * @param text - what it says now. All else stays as it is written there.
+   */
+  textWithout(ids: readonly string[], text: string): string {
+    return this.#editor === undefined ? text : new MarkdownDoc(text, this.#editor.schema).save(documentWithout(this.#editor.state, ids))
+  }
+
+  /**
+   * What the text would say had others not changed it, with all that the user has written since it was compared. It is the
+   * text itself when they have not.
+   * @param text - what it says now.
+   * @returns undefined when nobody can tell, as with what the user has written into a change of others, or when it is not compared.
+   */
+  beforeNow(text: string): string | undefined {
+    if (this.#editor === undefined || !this.#isKnown || this.textWithout([], text) !== text) return undefined
+    return this.#before === undefined ? text : this.#original?.save(documentWithout(this.#editor.state, this.#state.changes.map(({ id }) => id)))
+  }
+
   /** Comments that are easier to find by what the text says now. */
   outdated(): Comment[] {
     return this.#editor === undefined ? [] : outdatedComments(this.#editor.state)
@@ -191,7 +216,10 @@ export class Remarks {
     this.#editor = editor
     // Another editor has a schema of its own.
     this.#original = undefined
-    const look = ({ transaction }: { transaction: Transaction }): void => { this.#look(editor, transaction) }
+    const look = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: readonly Transaction[] }): void => {
+      this.#isKnown &&= isBeside([transaction, ...appendedTransactions], this.#state.changes)
+      this.#look(editor, transaction)
+    }
     editor.on('transaction', look)
     setComments(editor, this.#comments)
     this.recompare()

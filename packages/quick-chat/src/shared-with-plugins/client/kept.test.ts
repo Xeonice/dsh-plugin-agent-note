@@ -2,19 +2,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dsh } from '../../../test-setup/dsh.ts'
-import type { Picture } from './outgoing.ts'
+import type { AddedFile, Picture } from './outgoing.ts'
 import { deliver } from '../../client/sending/deliver.ts'
-import { PictureStore, withKept, type Kept } from './kept.ts'
+import { FileStore, PictureStore, withKept, type Kept } from './kept.ts'
 import type { Subject } from './subject.ts'
 
 const t = (key: string): string => key
 const picture = (id: string): Picture => ({ id, name: `${id}.png`, mediaType: 'image/png', data: '' })
+const fileOf = (id: string): AddedFile => ({ id, name: `${id}.csv`, file: new Blob([id]) })
 
 function keptWith(id: string, text: string, ...pictures: readonly Picture[]): Kept {
   const typed = new Map([[id, text]])
   const store = new PictureStore()
   store.add(id, pictures)
-  return { typed: { get: id => typed.get(id), keep: (id, text) => { typed.set(id, text) }, delete: id => typed.delete(id) }, pictures: store }
+  return { typed: { get: id => typed.get(id), keep: (id, text) => { typed.set(id, text) }, delete: id => typed.delete(id) }, pictures: store, files: new FileStore() }
 }
 
 test('the box can be over things that are no files of ours', async () => {
@@ -39,14 +40,16 @@ test('the box can be over things that are no files of ours', async () => {
 test('all of it goes in one step, and what was added since stays', async () => {
   let where = '/a'
   const kept = keptWith('/a', 'x', picture('p'))
+  kept.files.add('/a', [fileOf('t')])
   const seen: unknown[] = []
-  const see = (who: string): void => { seen.push([who, kept.typed.get(where), kept.pictures.of(where).map(({ id }) => id)]) }
-  const { onSent } = withKept({ text: '', name: '', onSent: async (session) => { see(session) } }, kept, () => where, (session) => { see(`box ${session}`) })
+  const see = (who: string): void => { seen.push([who, kept.typed.get(where), [...kept.pictures.of(where), ...kept.files.of(where)].map(({ id }) => id)]) }
+  const { onSent, files } = withKept({ text: '', name: '', onSent: async (session) => { see(session) } }, kept, () => where, (session) => { see(`box ${session}`) })
   // It has gone elsewhere on the way, with what is kept for it, and the user has added another one.
   where = '/b'
   kept.typed.keep('/b', 'x')
-  kept.pictures.move(() => '/b')
+  for (const store of [kept.pictures, kept.files]) store.move(() => '/b')
   kept.pictures.add('/b', [picture('q')])
+  kept.files.add('/b', [fileOf('u')])
   void onSent!('s')
-  assert.deepEqual(seen, [['box s', undefined, ['q']], ['s', undefined, ['q']]])
+  assert.deepEqual([files?.map(({ id }) => id), seen], [['t'], [['box s', undefined, ['q', 'u']], ['s', undefined, ['q', 'u']]]])
 })

@@ -31,7 +31,7 @@ export interface Outgoing {
 
 export function messageFor({ things, commented, text }: Outgoing, t: Translate): string {
   const said = linesOf(text).join('\n').trim()
-  const parts = sourcesOf(things, commented).flatMap(({ name, pieces }) => [...name === undefined ? [] : [name], ...pieces.map(piece => quoteOf(piece, t))])
+  const parts = sourcesOf(things, commented).flatMap(({ name, pieces }) => [...name === undefined ? [] : [name], ...pieces.map(piece => linesOf(quoteOf(piece, t)).map(quoted).join('\n'))])
   const [only] = things.length === 1 && things[0]!.kind !== 'piece' ? parts : []
   return only === undefined ? [...parts, ...said === '' ? [] : [said]].join('\n\n') : `${only} ${said}`.trimEnd()
 }
@@ -58,9 +58,10 @@ function nameOf(source: ReturnType<typeof sourceOf>): string | undefined {
   return source.kind === 'file' ? mentionOf(source.path) : source.kind === 'site' ? source.url : undefined
 }
 
-function quoteOf(piece: Piece, t: Translate): string {
+/** What it says, and where that is. */
+export function quoteOf(piece: Piece, t: Translate): string {
   const place = placeOf(piece, t)
-  return [...linesOf(inert(piece.text)), ...place === undefined ? [] : ['', `— ${inert(place)}`]].map(quoted).join('\n')
+  return [...linesOf(inert(piece.text)), ...place === undefined ? [] : ['', `— ${inert(place)}`]].join('\n')
 }
 
 /** Where a piece is, in words. Undefined when what shows it does not say. */

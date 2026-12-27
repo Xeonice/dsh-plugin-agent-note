@@ -2,6 +2,7 @@
 import { ApiError, HostApi, type DocumentIo, type Pictures } from 'dsh-plugin-md-editor/client'
 import { broughtAlong } from '../both/images.ts'
 import { API, IMAGE_TYPES, MAX_IMAGE_BYTES, imageNameOf, type MarginChange, type MarginNow, type NoteChange, type NoteList } from '../both/contract.ts'
+import type { SaysMore, ShownChanges } from './open-note/shown-changes.ts'
 
 const RETRY_MS = 5000
 
@@ -88,11 +89,14 @@ function connect(changed: (pictures: boolean) => void): () => void {
   }
 }
 
-export const noteIo = (path: string): DocumentIo => ({ ...api.documentIo('note', { path }), rebase: broughtAlong })
+export const noteIo = (path: string, more?: SaysMore): DocumentIo => ({ ...api.documentIo('note', { path }, more), rebase: broughtAlong })
 
-/** @param seek - find out where notes are. One that is not where it was may only have moved, and its document hears of that before it is said to be gone. */
-export function openNoteIo(path: string, seek: () => Promise<void>): DocumentIo {
-  const io = noteIo(path)
+/**
+ * @param seek - find out where notes are. One that is not where it was may only have moved, and its document hears of that before it is said to be gone.
+ * @param shown - the changes of agents in the notes that are open.
+ */
+export function openNoteIo(path: string, seek: () => Promise<void>, shown: ShownChanges): DocumentIo {
+  const io = shown.ioFor(path, more => noteIo(path, more))
   return {
     ...io,
     read: async () => {

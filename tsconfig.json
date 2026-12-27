@@ -20,5 +20,5 @@
       "dsh-plugin-quick-chat/client": ["./packages/quick-chat/src/client.ts"]
     }
   },
-  "include": ["css.d.ts", "scripts", "packages/*/src", "packages/*/test-setup"]
+  "include": ["css.d.ts", "react-dom.d.ts", "scripts", "packages/*/src", "packages/*/test-setup"]
 }

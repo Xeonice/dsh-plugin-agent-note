@@ -66,7 +66,7 @@ export const zh = {
   'comment.whole': '批注整篇笔记',
   'comment.onWhole': '整篇笔记',
 
-  'change.none': 'Agent 没有改动这篇笔记。',
+  'change.none': '没有照批注做的改动要看。',
   'change.count': '改了 {count} 处',
   'change.revertAll': '全部退回',
   'change.accept': '知道了',
@@ -174,7 +174,7 @@ export const en: Record<keyof typeof zh, string> = {
   'comment.whole': 'Comment on the whole note',
   'comment.onWhole': 'The whole note',
 
-  'change.none': 'Agents have not changed this note.',
+  'change.none': 'No changes made for comments are left to look at.',
   'change.count': 'Changes: {count}',
   'change.revertAll': 'Revert all',
   'change.accept': 'Got it',

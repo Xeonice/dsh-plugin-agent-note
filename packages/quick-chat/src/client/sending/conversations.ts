@@ -3,14 +3,18 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ISession, ISessions, SessionListState, SessionReference, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { DEFAULT_WORKSPACE_DIRECTORY } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ArbitrateKey, ArbitrateOutcome, ConversationController, PickOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
 import { isText, partsOf, textFrom } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
 import { BySubject, type PlaceOf } from '../../shared-with-plugins/client/by-subject.ts'
-import type { Outbound, Picture, Target } from '../../shared-with-plugins/client/outgoing.ts'
+import type { AddedFile, Outbound, Picture, Target } from '../../shared-with-plugins/client/outgoing.ts'
 import { KEYS } from '../browser-keys.ts'
+import { Blanks } from './blanks.ts'
+import { DshInput } from './dsh-input.ts'
+import { Seats } from './seats.ts'
+import { hasBegunIn } from './dsh-drafts.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -21,6 +25,7 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 
 type SessionId = SessionReference['sessionId']
 type RequestId = NonNullable<Parameters<ISession['prompt']>[3]>
+type ReceiptId = Extract<Parameters<ISession['prompt']>[0][number], { readonly type: 'file' }>['receiptId']
 /** The Host half of dsh has something else by the name of `sessions`, and its type is the one that `Context` has here. */
 export type Services = Pick<Context, 'workspaces' | 'uiWorkspace' | 'uiSession' | 'conversation'> & { readonly sessions: ISessions }
 
@@ -38,7 +43,7 @@ export interface Conversation {
 }
 
 /** Why a conversation cannot be used, in a way the user can do something about. */
-export type TalkReason = 'missing' | 'archived' | 'closed' | 'noWorkspace' | 'blind' | 'pictures'
+export type TalkReason = 'missing' | 'archived' | 'closed' | 'noWorkspace' | 'blind' | 'pictures' | 'files'
 
 export class TalkError extends Error {
   readonly reason: TalkReason
@@ -121,6 +126,18 @@ export interface Provided { readonly provider: string }
 /** What dsh has for the user to choose models with. It says which one a conversation goes on with, chosen or not. */
 export interface Models {
   directoryFor(session: string): { readonly store: Source<{ readonly current: Provided | null }> }
+}
+
+/** What brings `@` and `/` to the message fields of dsh. There is one of these for each conversation on the page. */
+export interface InputTriggers {
+  arbitrate(key: ArbitrateKey, isComposing: boolean): ArbitrateOutcome
+  serializeReference(source: string, ref: string, signal: AbortSignal): Promise<string>
+  adjudicate(line: string, signal: AbortSignal, envelope: { readonly attachments: number }): Promise<PickOutcome>
+}
+
+/** What takes files of the user's for a message. A conversation has them from then on, and is told which by a receipt. */
+export interface Uploads {
+  upload(session: string, file: Blob, name: string): Promise<{ readonly ok: true; readonly value: { readonly receiptId: ReceiptId } } | { readonly ok: false; readonly error: { readonly message: string } }>
 }
 
 /** What dsh has as unread in its list of conversations. It goes by what the user has seen on its own page. */
@@ -212,6 +229,9 @@ export function waitingIn(pending: Pending | undefined): Waiting | undefined {
   return pending.kind === 'plan-review' ? 'there' : 'here'
 }
 
+/** What dsh has for the files in its message fields. It is there, and only its class says so. */
+type Drafts = Pick<ConversationController, 'createDrafts' | 'resolveDraftAttachments'>
+
 /** What React subscribes to. */
 export type Source<T> = Pick<Store<T>, 'getSnapshot' | 'subscribe'>
 
@@ -243,6 +263,9 @@ interface Attempt {
   readonly request: RequestId
 }
 
+/** A conversation that was started here. */
+export type Made = Pick<Attempt, 'session' | 'preset'>
+
 /** `crypto.randomUUID` is not there on a page that comes over plain HTTP. */
 const requestId = (): RequestId => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('') as RequestId
 
@@ -260,6 +283,14 @@ export class Talk {
   models: Models | undefined
   /** As well. */
   unread: Unread | undefined
+  /** As well. */
+  triggers: { sessionOf(ctx: Context): InputTriggers } | undefined
+  /** As well. */
+  uploads: Uploads | undefined
+  /** The empty conversations that new ones start in. */
+  readonly blanks: Blanks
+  /** Whose text is in the message field of a conversation. */
+  readonly seats = new Seats()
   readonly #ctx: Services
   readonly #underway = new Set<{ id: string }>()
   /** The last message that has failed. */
@@ -270,6 +301,7 @@ export class Talk {
     this.sessions = sourceOf(ctx.sessions.list)
     this.workspaces = sourceOf(ctx.workspaces.list)
     this.pending = sourceOf(ctx.uiSession.pendingInteractions)
+    this.blanks = new Blanks(this, workspace => this.#create(workspace as WorkspaceId))
   }
 
   follow(id: string, session: string): void {
@@ -334,21 +366,23 @@ export class Talk {
    * Send a message without showing the conversation.
    * @returns the conversation that has got it.
    */
-  async send(target: Target, { text, same = text, pictures = [], name }: Outbound): Promise<string> {
+  async send({ blank, ...target }: Target & { readonly blank?: string | undefined }, { text, same = text, pictures = [], files = [], name }: Outbound): Promise<string> {
     await this.#ready()
-    const [to, message] = [JSON.stringify(target), JSON.stringify([target, same, pictures.map(({ id }) => id)])]
+    const [to, message] = [JSON.stringify(target), JSON.stringify([target, same, pictures.map(({ id }) => id), ...files.length === 0 ? [] : [files.map(({ id }) => id)]])]
     const again = this.#failed?.message === message && this.#isThere(this.#failed.session) && this.#isAsMade(this.#failed) ? this.#failed : undefined
-    // A new one for sure. dsh would take one that is empty, in which the user may have begun to write.
-    const { session, preset } = again ?? ('session' in target ? { session: target.session as SessionId, preset: undefined } : await this.#create(await this.#workspace(target.workspace)))
+    // A new one for sure, or one that is empty and kept for that. dsh would take any that is, in which the user may have begun to write.
+    const { session, preset } = again ?? ('session' in target ? { session: target.session as SessionId, preset: undefined } : this.blanks.known(blank) ?? await this.#create(await this.#workspace(target.workspace)))
     const request = again?.request ?? requestId()
     try {
       await this.#using(session, async (face) => {
         const { openState, running } = face.getSnapshot()
         if (openState !== 'open') throw new TalkError('closed')
+        const receipts = await Promise.all(files.map(file => this.#upload(session, file)))
         // In the queue it would wait until the agent is done, and could be edited without whoever has sent it knowing.
         const say = async (pictures: readonly Picture[]): Promise<Error | undefined> => {
           const answer = await face.prompt([
             ...pictures.map(({ name, mediaType, data }) => ({ type: 'image' as const, name, mediaType, data })),
+            ...receipts.map(receiptId => ({ type: 'file' as const, receiptId })),
             { type: 'text', text },
           ], running ? 'steer' : 'queue', undefined, request)
           return answer.ok ? undefined : refusal(answer.error)
@@ -363,13 +397,20 @@ export class Talk {
       this.#failed = { message, to, session, preset, request }
       throw cause
     }
+    this.blanks.spend(session)
     // The user has gone on. If they say later what did not get there, they want to say it once more.
     if (this.#failed?.to === to || this.#failed?.session === session) this.#failed = undefined
     return session
   }
 
+  async #upload(session: SessionId, { file, name }: AddedFile): Promise<ReceiptId> {
+    const answer = await this.uploads?.upload(session, file, name)
+    if (answer?.ok !== true) throw answer === undefined ? new TalkError('files') : new Error(answer.error.message)
+    return answer.value.receiptId
+  }
+
   /** Whatever the user works in otherwise, what is said about something here may need the tools of plugins. */
-  async #create(workspaceId: WorkspaceId): Promise<Pick<Attempt, 'session' | 'preset'>> {
+  async #create(workspaceId: WorkspaceId): Promise<Made> {
     try {
       return { session: await this.#ctx.sessions.create({ workspaceId, agentPreset: WITH_TOOLS }), preset: WITH_TOOLS }
     } catch (cause: unknown) {
@@ -380,7 +421,7 @@ export class Talk {
   }
 
   /** Whether a conversation still has the way of working it was started in. dsh takes one that is empty for the next one the user starts, in theirs. */
-  #isAsMade({ session, preset }: Attempt): boolean {
+  #isAsMade({ session, preset }: Made): boolean {
     // The list may not say it yet.
     const now = projected(this.sessions.getSnapshot().byId[session]).agentPreset ?? preset
     return preset === undefined || now === preset
@@ -395,6 +436,33 @@ export class Talk {
 
   #isThere(session: SessionId): boolean {
     return stateOf(session, this.sessions.getSnapshot(), this.workspaces.getSnapshot()) === 'there'
+  }
+
+  /** Whether nothing was said yet in a conversation that was started here, and it is still what it was started as. */
+  isBlank(made: Made): boolean {
+    return this.#isThere(made.session) && this.sessions.getSnapshot().byId[made.session]?.blank === true && this.#isAsMade(made)
+  }
+
+  /**
+   * dsh shows this conversation on its page by now. One that was kept empty here is the user's then. dsh takes the first empty
+   * one it finds when they want a new one, though. If they have begun to write in another one before, that is what they come
+   * back to without this, so it is shown in place of this one.
+   */
+  shown(session: string): void {
+    if (this.blanks.known(session) === undefined) return
+    // The page may have found what is in the box in the field, and have kept that.
+    const before = this.seats.beforeIn(session)
+    const isBegun = before === undefined ? hasBegunIn(session) : before.text.trim() !== ''
+    const begun = isBegun ? undefined : this.#begunBeside(session)
+    if (begun === undefined) this.blanks.spend(session)
+    else this.#ctx.uiWorkspace.openSession(begun)
+  }
+
+  /** Another empty conversation in the same workspace, in which the user has begun to write. */
+  #begunBeside(session: string): SessionId | undefined {
+    const [{ byId }, { items, archivedSessionIds }] = [this.sessions.getSnapshot(), this.workspaces.getSnapshot()]
+    const near = items.find(({ sessionIds }) => (sessionIds as readonly string[]).includes(session))?.sessionIds ?? []
+    return near.find(id => id !== session && byId[id]?.blank === true && !archivedSessionIds.includes(id) && hasBegunIn(id))
   }
 
   /** Have the agent stop what it is doing. What it has done stays. */
@@ -450,10 +518,36 @@ export class Talk {
     this.#input(session).focus()
   }
 
+  /** The message field of a conversation that is on the page. */
+  inputOf(session: string): DshInput {
+    const { ctx } = this.#binding(session)
+    return new DshInput(this.#ctx.conversation.input.for(ctx), this.triggers?.sessionOf(ctx))
+  }
+
+  /** Have files go with the next message the user sends from there. */
+  attach(session: string, files: readonly File[]): void {
+    if (files.length === 0) return
+    const { conversation } = this.#ctx as { readonly conversation: Partial<Drafts> }
+    const drafts = conversation.createDrafts?.(session as SessionId, files, this.uploads !== undefined) ?? []
+    this.#input(session).addAttachments(drafts.map(({ id }) => id))
+  }
+
+  /** Take the files out again that have got into the field past the box, which has a place of its own for them. */
+  detach(session: string, isOwn: (id: string) => boolean): readonly File[] {
+    const [input, { conversation }] = [this.#input(session), this.#ctx as { readonly conversation: Partial<Drafts> }]
+    const drafts = conversation.resolveDraftAttachments?.(input.state.getSnapshot().attachmentIds.filter(id => !isOwn(id))) ?? []
+    for (const { id } of drafts) input.removeAttachment(id)
+    return drafts.map(({ file }) => file)
+  }
+
   #input(session: string): ReturnType<Services['conversation']['input']['for']> {
+    return this.#ctx.conversation.input.for(this.#binding(session).ctx)
+  }
+
+  #binding(session: string): NonNullable<ReturnType<ISessions['binding']>> {
     const binding = this.#ctx.sessions.binding(session as SessionId)
     if (binding === undefined) throw new TalkError('closed')
-    return this.#ctx.conversation.input.for(binding.ctx)
+    return binding
   }
 
   /** The workspace if it is still there, or the one a new conversation would start in without it. */

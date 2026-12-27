@@ -2,8 +2,9 @@
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { Talk, type Services } from '../src/client/sending/conversations.ts'
+import type { Reference } from '../src/shared-with-plugins/client/written.ts'
 
-export interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; blind?: boolean; refuses?: { code: string; message: string; details?: unknown } }
+export interface Row { id: string; blank?: boolean; running?: boolean; origin?: string; updatedAt?: number; workspace?: string; archived?: boolean; draft?: string; references?: readonly Reference[]; phase?: string; removed?: boolean; openState?: string; silent?: number; children?: string[]; parked?: string; projectionValues?: object; preset?: string; blind?: boolean; refuses?: { code: string; message: string; details?: unknown } }
 
 /** With the rules it has for them. */
 export function dsh(rows: Row[], workspaces: { id: string; path: string; title?: string }[] = [{ id: 'w', path: '/w' }]) {
@@ -12,6 +13,8 @@ export function dsh(rows: Row[], workspaces: { id: string; path: string; title?:
   const done: string[] = []
   const held = new Map<string, number>()
   const requests = new Set<string>()
+  /** Who follows what is written in the message field of a conversation. */
+  const writers = new Map<string, Set<() => void>>()
   /** Ways of working the user can choose from. */
   const presets = new Set(['standard', 'ptc'])
   /** Why no conversation can be started. */
@@ -37,7 +40,7 @@ export function dsh(rows: Row[], workspaces: { id: string; path: string; title?:
       const row = rows.find(row => row.id === id)!
       const session = {
         getSnapshot: () => ({ removed: row.removed ?? false, openState: row.openState ?? 'open', running: row.running ?? false }),
-        prompt: async (parts: ({ type: 'text'; text: string } | { type: 'image'; name: string })[], mode: string, _signal: undefined, request: string) => {
+        prompt: async (parts: ({ type: 'text'; text: string } | { type: 'image'; name: string } | { type: 'file'; receiptId: string })[], mode: string, _signal: undefined, request: string) => {
           if (row.refuses !== undefined) return { ok: false, error: row.refuses }
           if (row.blind === true && parts.some(({ type }) => type === 'image')) return { ok: false, error: { code: 'session/attachment-invalid', message: 'x', details: { reason: 'MODEL_DOES_NOT_SUPPORT_IMAGES' } } }
           // Its answer to a message can get lost, and it takes the same one only once.
@@ -46,7 +49,7 @@ export function dsh(rows: Row[], workspaces: { id: string; path: string; title?:
           if (requests.has(request)) return { ok: true, value: { accepted: true } }
           requests.add(request)
           row.blank = false
-          done.push(`${mode} ${id}: ${parts.map(part => part.type === 'text' ? part.text : `[${part.name}]`).join(' ')}`)
+          done.push(`${mode} ${id}: ${parts.map(part => part.type === 'text' ? part.text : part.type === 'file' ? `<${part.receiptId}>` : `[${part.name}]`).join(' ')}`)
           return isLost ? { ok: false, error: { code: 'transport', message: 'no answer', details: {} } } : { ok: true, value: { accepted: true } }
         },
         cancel: async () => {
@@ -77,8 +80,23 @@ export function dsh(rows: Row[], workspaces: { id: string; path: string; title?:
       input: {
         for: (id: string) => {
           const row = rows.find(row => row.id === id)!
+          const told = writers.get(id) ?? new Set<() => void>()
+          writers.set(id, told)
+          const change = (now: Pick<Row, 'draft' | 'references' | 'phase'>): void => {
+            Object.assign(row, now)
+            for (const listener of [...told]) listener()
+          }
           return {
-            state: { getSnapshot: () => ({ draft: row.draft ?? '' }) },
+            state: {
+              getSnapshot: () => ({ draft: row.draft ?? '', occurrences: row.references?.map((reference, occurrenceId) => ({ ...reference, occurrenceId })) ?? [], attachmentIds: [], phase: row.phase ?? 'plain' }),
+              subscribe: (listener: () => void) => { told.add(listener); return () => { told.delete(listener) } },
+            },
+            setDraft: (draft: string | { text: string; references: readonly Reference[] }) => { change(typeof draft === 'string' ? { draft, references: [] } : { draft: draft.text, references: draft.references }) },
+            submit: () => {
+              done.push(`submit ${id}: ${row.draft}`)
+              change({ phase: 'submitting' })
+              queueMicrotask(() => { change(row.refuses === undefined ? { draft: '', phase: 'plain' } : { phase: 'plain' }) })
+            },
             addReferences: ([{ clipboardText }]: [{ clipboardText: string }]) => { row.draft = `${row.draft ?? ''}${clipboardText} `; return true },
             insertQuote: (text: string) => { row.draft = `${row.draft ?? ''}[${text}]`; return true },
             focus: () => { done.push(`focus ${id}`) },

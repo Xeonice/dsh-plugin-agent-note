@@ -27,6 +27,36 @@ test('a correction inside a passage of an agent\'s stays part of it, and a wider
   assert.equal(merge('a\nb\nNEW\nc\n', 'a\nc\n', 'a\nb\nc\n'), 'a\nc\n')
 })
 
+test('a change that is still to be seen can be kept from a wider one', () => {
+  // The first says nothing of the week any more, so without that there would be nothing to see.
+  assert.equal(merge('for THREE days', 'for ten days, or so', 'for two days'), 'for ten days, or so')
+  assert.equal(merge('for THREE days', 'for ten days, or so', 'for two days', true), 'for two days, or so')
+  assert.equal(merge('a\nNEW\nb\n', 'x\na\nNEW\nb\ny\n', 'a\nb\n', true), 'x\na\nb\ny\n')
+})
+
+test('what the user writes at the start of a line of an agent\'s is a part of it, and nothing the next line starts with', () => {
+  const plan = '# 计划\n\n先放一部分。\n\n## 通知客服\n\n发邮件。\n'
+  for (const isKept of [false, true]) {
+    const added = plan.replace('## 通知', '每天翻一倍。\n\n## 通知')
+    assert.equal(merge(added, added.replace('每天', '注意：每天'), plan, isKept), plan)
+    const moved = '# 计划\n\n先放一部分。\n\n发邮件，抄送值班的人。\n\n## 通知客服\n'
+    assert.equal(merge(moved, moved.replace('发邮件', '注意：发邮件'), plan, isKept), plan)
+    // There is another line instead, which could not have anything before it either.
+    for (const line of ['## 通知客服', '- 通知客服', '1. 通知客服', '> 通知客服', '| 通知 | 客服 |', '```']) {
+      const was = plan.replace('## 通知客服', line)
+      const now = plan.replace('## 通知客服', '先告诉大家。')
+      assert.equal(merge(now, now.replace('先告诉', '注意：先告诉'), was, isKept), was, line)
+    }
+  }
+  // A paragraph above that line is the user's own, along with the start of the line or not.
+  const added = plan.replace('## 通知', '每天翻一倍。\n\n## 通知')
+  const mine = plan.replace('## 通知', '我写的。\n\n## 通知')
+  assert.equal(merge(added, added.replace('每天', '我写的。\n\n每天'), plan), mine)
+  assert.equal(merge(added, added.replace('每天', '我写的。\n\n注意：每天'), plan), mine)
+  // Before words that an agent has only put in the place of others, it goes before those.
+  assert.equal(merge('三天够了。\n', '也许三天够了。\n', '一周够了。\n'), '也许一周够了。\n')
+})
+
 test('lines of the user\'s stay, wherever among those of an agent they are', () => {
   assert.equal(merge('# 清单\n\n- 买菜\n- 订酒店\n- 订机票\n', '# 清单\n\n- 买菜\n- 订酒店\n- 给妈妈打电话\n- 订机票\n', '# 清单\n\n- 买菜\n'), '# 清单\n\n- 买菜\n- 给妈妈打电话\n')
   // Lines that would become one paragraph get apart.

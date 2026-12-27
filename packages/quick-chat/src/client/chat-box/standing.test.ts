@@ -48,12 +48,12 @@ test('a message is on its way, and it is news when it did not get there', () => 
   assert.equal(now(), 'unseen')
 })
 
-test('an answer the user sees elsewhere on the page is no news, and a question is one all the same', () => {
+test('what the user sees elsewhere on the page is no news, be it an answer or a question', () => {
   const { talk, now, pending } = away([{ id: 'a' }, { id: 'b' }])
   talk.follow('here', 'a')
   assert.deepEqual([now('a'), now('b')], [undefined, 'unseen'])
   pending.set(new Map([['a', { kind: 'approval' }]]))
-  assert.equal(now('a'), 'asking')
+  assert.deepEqual([now('a'), now('b')], [undefined, 'asking'])
 })
 
 test('a conversation that is gone or archived has nothing more to say', () => {

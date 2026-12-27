@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { Origin, Piece } from '../looking-at/piece.ts'
 import { en as enCopy, zh as zhCopy, type Translate } from '../locales.ts'
 import type { Thing } from './gathered.ts'
-import { labelOf, messageFor, type Outgoing } from './message.ts'
+import { labelOf, messageFor, quoteOf, type Outgoing } from './message.ts'
 
 const speak = (copy: typeof zhCopy): Translate => (key, params = {}) => copy[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 const zh = speak(zhCopy)
@@ -89,4 +89,10 @@ test('things are called by what they are and where, or by what they say', () => 
     labelOf(pieceOf('/work/对账规则.md', '有一页\n没取到', { kind: 'heading', heading: '重试' }), zh),
     labelOf(pieceOf({ kind: 'conversation', session: 's', title: 'Talk' }, '还挂着'), zh),
   ], ['差异趋势.png', 'example.com/docs', 'fetch-statement.ts 第 77–79 行', '差异明细.xlsx Sheet1!A2:C5', '有一页 没取到', '还挂着'])
+})
+
+test('a piece can stand by itself, with where it is below it', () => {
+  const of = (thing: Thing): string => thing.kind === 'piece' ? quoteOf(thing.piece, en) : ''
+  assert.equal(of(pieceOf('/a.pdf', 'one\ntwo', { kind: 'pages', from: 2, to: 3 })), 'one\ntwo\n\n— pages 2–3')
+  assert.equal(of(pieceOf('/a.bin', 'one')), 'one')
 })

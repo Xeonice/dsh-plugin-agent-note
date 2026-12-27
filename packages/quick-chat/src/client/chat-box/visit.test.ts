@@ -1,7 +1,7 @@
 /** When the box is open, and what it says about the last try. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ARRIVED, answered, calmed, closed, early, failed, got, opened, pressed, turned, type Step, type Visit } from './visit.ts'
+import { ARRIVED, answered, calmed, closed, early, failed, got, hinted, opened, pressed, turned, type Step, type Visit } from './visit.ts'
 
 const after = (...steps: readonly Step[]): Visit => steps.reduce((visit, step) => step(visit), ARRIVED)
 
@@ -28,5 +28,6 @@ test('a hint is there until the question is another one, and nothing is drawn fo
   assert.equal(after(opened, early(false)).isWanted, true)
   assert.equal(after(early(false), answered).isEarly, false)
   for (const step of [answered, calmed]) assert.equal(step(ARRIVED), ARRIVED)
+  assert.deepEqual([after(hinted('x')).hint, after(hinted('x'), calmed).hint, after(hinted('x'), pressed(true)).hint], ['x', undefined, undefined])
   assert.deepEqual([after(failed('x')).problem, after(failed('x'), calmed).problem, after(failed('x'), pressed(true)).problem], ['x', undefined, undefined])
 })

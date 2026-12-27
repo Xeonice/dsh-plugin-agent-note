@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { addStyles } from '../../md-editor/src/shared-with-plugins/client/styles.ts'
 import css from './client/style.css'
-import { registerConversation, registerFrame } from './client/chat-box/register.ts'
+import { registerConversation, registerField } from './client/chat-box/register.ts'
 import { faceOf } from './client/face.tsx'
 import { Guests } from './client/guests.ts'
 import { en, zh, type QuickChatKey } from './client/locales.ts'
@@ -38,7 +38,7 @@ export function apply(ctx: Context): void {
   unlessBuiltIn(ctx, (ctx) => {
     const guests = new Guests()
     registerSentPieces(ctx, guests)
-    registerFrame(ctx)
+    registerField(ctx)
     ctx.inject(CONVERSATIONS, (ctx) => {
       const talk = startTalk(ctx)
       registerConversation(ctx, talk, guests.reading)

@@ -4,7 +4,7 @@ import { Lasting, isText, partsOf } from '../../../md-comments/src/shared-with-p
 import type { NoteList, NoteRow } from '../both/contract.ts'
 import type { LibraryState } from './library.ts'
 import { enclosed } from './note-to-agent/enclosed.ts'
-import { PictureStore } from '../../../quick-chat/src/shared-with-plugins/client/kept.ts'
+import { FileStore, PictureStore } from '../../../quick-chat/src/shared-with-plugins/client/kept.ts'
 import { BySubject, idIn, moveKeys, type PlaceOf } from '../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
 
 export { DRAFT, fieldOf, type Draft } from '../../../md-comments/src/shared-with-plugins/client/fields.ts'
@@ -26,6 +26,8 @@ export const keep = (name: string, text: string, unchanged?: string): void => { 
 
 /** Pictures that go with the next message about a note. */
 export const pictures = new PictureStore()
+/** Other files from the user's computer that do. */
+export const files = new FileStore()
 
 class NewNotes extends BySubject<NoteRow> {
   override move(placeOf: PlaceOf): void {
@@ -62,12 +64,12 @@ export function movedTo(path: string, from: string, to: string): string {
 
 /** Whether there is something beside a note that the user would miss. */
 export function isBegun(path: string): boolean {
-  return enclosed.of(path).quotes.length + pictures.of(path).length > 0 || [...begun.keys()].some(name => idIn(name) === path)
+  return enclosed.of(path).quotes.length + pictures.of(path).length + files.of(path).length > 0 || [...begun.keys()].some(name => idIn(name) === path)
 }
 
 /** Take along all that is begun beside notes that are elsewhere now. */
 export function moveBegun(placeOf: PlaceOf): void {
-  for (const path of new Set([...begun.keys(), ...drafts.keys(), ...enclosed.getSnapshot().keys(), ...pictures.getSnapshot().keys()].map(idIn))) {
+  for (const path of new Set([...begun.keys(), ...drafts.keys(), ...enclosed.getSnapshot().keys(), ...pictures.getSnapshot().keys(), ...files.getSnapshot().keys()].map(idIn))) {
     const to = placeOf(path)
     // What is begun there is not written over. This follows once the user is done with that.
     if (to === path || isBegun(to) || drafts.has(to)) continue
@@ -76,6 +78,7 @@ export function moveBegun(placeOf: PlaceOf): void {
     moveKeys(drafts, go)
     enclosed.move(go)
     pictures.move(go)
+    files.move(go)
   }
   unwritten.move(placeOf)
 }
@@ -85,6 +88,7 @@ export function dropBegun(path: string): void {
   for (const kept of [begun, drafts]) for (const name of [...kept.keys()]) if (idIn(name) === path) kept.delete(name)
   enclosed.put(path, undefined)
   pictures.put(path, undefined)
+  files.put(path, undefined)
   unwritten.put(path, undefined)
 }
 

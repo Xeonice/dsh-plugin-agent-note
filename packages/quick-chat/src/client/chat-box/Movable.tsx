@@ -18,7 +18,10 @@ const DIRECTIONS: Partial<Record<string, readonly [left: number, below: number]>
 }
 
 /** The box can be held by all that is not there for something else. */
-const NO_HANDLE = '.quick-chat-box :is(button:not(.quick-chat-grip), textarea, a, p, ul, .quick-chat-talk)'
+const NO_HANDLE = 'button:not(.quick-chat-grip), textarea, a, p, [data-input-scroll], [data-composer-overlay], .quick-chat-listing'
+/** A conversation is to be read, and selected in. Around the field, there is only the box. */
+const TALK = '.quick-chat-talk'
+const FIELD = '[data-composer-card]'
 
 /** What the user holds the box by. */
 interface Hold {
@@ -100,7 +103,7 @@ export function Movable({ box, place, findUnderneath, hasFade, children }: Where
 
   const isHandle = (target: EventTarget): target is Element =>
     // A menu of the box is somewhere else on the page, and what happens there gets here all the same.
-    target instanceof Element && box.current?.contains(target) === true && target.closest(NO_HANDLE) === null
+    target instanceof Element && box.current?.contains(target) === true && (target === box.current || target.closest(NO_HANDLE) === null) && (target.closest(TALK) === null || target.closest(FIELD) !== null)
   const placeFor = (left: number, below: number): Place => placeAt(left, below, room.current!.getBoundingClientRect(), box.current!.getBoundingClientRect(), kept)
   const letGo = (): void => {
     const at = hold.current?.at

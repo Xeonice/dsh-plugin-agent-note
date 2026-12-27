@@ -116,7 +116,7 @@ dsh plugin --profile web add "$PWD/packages/md-comments"
 | `client/sending/` | 发到旁边的会话；写成一条什么样的消息，再从消息里认出来 |
 | `client/in-conversations/` | 会话里的标签和工具记录 |
 | `client/face.ts` | 别的插件用的 `ctx.mdComments`：有几条没发，接手发送，写成一条消息。用 `ctx.inject(['mdComments'], …)` 等它；能做什么写在 `shared-with-plugins/client/file-comments.ts` |
-| `shared-with-plugins/` | 笔记和快速对话插件也用、打包时各带一份的：一条批注是什么、轮到谁（`both/`），能怎么改，批注文件里写着什么，包括 git 冲突和坏掉的（`host/`），批注列表、卡片和消息里的写法（`client/`） |
+| `shared-with-plugins/` | 笔记和快速对话插件也用、打包时各带一份的：一条批注是什么、轮到谁，怎么从消息里认出批注（`both/`），能怎么改，批注文件里写着什么，包括 git 冲突和坏掉的（`host/`），批注列表、卡片和消息里的写法（`client/`） |
 
 ## 许可
 

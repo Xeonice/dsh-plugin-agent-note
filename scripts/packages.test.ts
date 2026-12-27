@@ -183,6 +183,8 @@ test('there is one way for a message to get to a conversation', () => {
   const callers = (call: RegExp): string[] => files.filter(path => /^packages\/(?:quick-chat|agent-note)\/src\/client\//.test(path) && !isForTests(path) && call.test(read(path)))
   assert.deepEqual(callers(/\.prompt\(/), [`${SENDING}conversations.ts`])
   assert.deepEqual(callers(/\btalk\??\.send\(/), [`${SENDING}deliver.ts`])
+  // Only a command goes the way dsh has for it, from its own field.
+  assert.deepEqual(callers(/\.submit\(/), [`${SENDING}dsh-input.ts`])
 })
 
 test('the box does not say what it is over', () => {
@@ -197,7 +199,8 @@ test('the box has looks for all of itself, and for nothing else', () => {
   const classesIn = (text: string, pattern: RegExp): string[] => [...new Set([...text.matchAll(pattern)].flatMap(([, names]) => names!.split(' ')))].toSorted()
   const drawn = files.filter(path => path.startsWith(BOX) && path.endsWith('.tsx')).map(read).join('\n')
   const selected = /\.([a-z][\w-]*)(?![^{]*;)/g
-  const own = classesIn(read(`${BOX}chat.css`), selected)
+  // Names of dsh's slots have a dot in them as well.
+  const own = classesIn(read(`${BOX}chat.css`).replaceAll(/'[^'\n]*'/g, ''), selected)
   assert.deepEqual(own, classesIn(drawn, /[cC]lassName="([^"]+)"/g))
   // What is around it does not reach into it, except for what a conversation shows of comments, which has to go with the colour of the bubbles there.
   const shown = '.quick-chat-talk [data-message-bubble] '

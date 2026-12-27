@@ -5,10 +5,10 @@
  * What was removed is only drawn. The document, what is saved, what can be undone and what is copied know nothing of it.
  */
 import { Extension, type AnyExtension, type Editor } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
+import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { Fragment, type Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { ReplaceStep, Step, StepMap, StepResult, Transform, type Mappable, type Mapping } from '@tiptap/pm/transform'
+import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, Step, StepMap, StepResult, Transform, type Mappable, type Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isBlank } from '../markdown/markdown.ts'
 
@@ -172,6 +172,11 @@ export function comparedWith(before: Node, doc: Node): Original {
   return originalOf(doc, differencesOf(before, doc).map(({ kind, was, from, to }) => ({ kind, was, change: { from, to } })))
 }
 
+/** The document without some of the changes, which stay as they are. */
+export function documentWithout(state: EditorState, ids: readonly string[]): Node {
+  return putBack(new Transform(state.doc), key.getState(state)!.hunks.filter(({ change }) => ids.includes(change.id))).doc
+}
+
 function originalOf(changed: Node, changes: readonly Replaced[]): Original {
   const { doc, mapping } = putBack(new Transform(changed), changes)
   const forward = mapping.invert()
@@ -185,6 +190,36 @@ export function isRevert(tr: Transaction): boolean {
   const news = tr.getMeta(key) as News | undefined
   return news !== undefined && 'reverted' in news
 }
+
+/**
+ * Whether the user has only written beside these changes, or taken some of them back. The document without those that are left is then
+ * what it was before others changed it, with what the user has written.
+ * @param done - what was done to the document, one after the other.
+ * @param changes - where they were before that.
+ */
+export function isBeside(done: readonly Transaction[], changes: readonly Range[]): boolean {
+  done = done.filter(tr => tr.docChanged && !isLineAtEnd(tr))
+  const [first, ...others] = done
+  if (first === undefined || others.length === 0 && isRevert(first)) return true
+  // An undo can bring back what others wrote, which nobody would take for theirs then.
+  if (done.some(tr => tr.getMeta('addToHistory') === false || isHistoryTransaction(tr))) return false
+  return changes.every(({ from, to }) => done.every((tr) => {
+    // What was removed at the end of a paragraph could be on either side of a new one that begins there.
+    const away = isInText(tr) ? 0 : 1
+    return tr.steps.every((step) => {
+      // Nobody can say of any other what it was done to.
+      if (!(step instanceof ReplaceStep || step instanceof ReplaceAroundStep || step instanceof AddMarkStep || step instanceof RemoveMarkStep)) return false
+      if (step.from < to + away && step.to > from - away) return false
+      const map = step.getMap()
+      ;[from, to] = [map.map(from, 1), from === to ? map.map(to, 1) : map.map(to, -1)]
+      return true
+    })
+  }))
+}
+
+/** Whether nothing was done but to add an empty line at the end. Tiptap keeps one there, and no file has it. */
+const isLineAtEnd = ({ before, steps }: Transaction): boolean => steps.length === 1 && steps.every(step =>
+  step instanceof ReplaceStep && step.from === before.content.size && step.to === step.from && step.slice.content.content.every(isBlank))
 
 function revert({ state, view }: Editor, hunks: readonly Hunk[]): boolean {
   if (hunks.length === 0) return false

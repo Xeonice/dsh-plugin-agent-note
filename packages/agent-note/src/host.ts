@@ -9,6 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { NoteChanges } from './host/changes.ts'
+import { followTurns } from './host/agent-tools/follow-turns.ts'
 import { registerNoteGuard } from './host/agent-tools/guard.ts'
 import { NoteLibrary } from './host/disk/library.ts'
 import { recordEdits } from './host/agent-tools/record-edits.ts'
@@ -26,9 +27,12 @@ export function apply(ctx: Context): void {
   const changes = new NoteChanges(library)
   registerNoteTools(ctx, registerNoteGuard(ctx, library), library, () => { changes.announce() })
   recordEdits(ctx, library, () => { changes.announce() })
+  followTurns(ctx, library, () => { changes.announce() })
   registerNoteRoutes(ctx, library, changes)
   ctx.on('fs/observed', (target) => {
     if (noteNameOf(ctx.fs.processPath(target).replaceAll(sep, '/')) !== undefined) changes.announce()
   })
   ctx.effect(() => () => { changes.close() }, 'agent-note: page connections')
+  // The plugin can be updated, or dsh left, while an agent is at work.
+  ctx.effect(() => () => library.close(), 'agent-note: conversations at work')
 }

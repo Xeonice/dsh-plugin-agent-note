@@ -8,6 +8,7 @@ import { Passages } from '../../../../md-editor/src/shared-with-plugins/both/pas
 import { startComments } from '../../../test-setup/comments.ts'
 import { code } from '../../../test-setup/host.ts'
 import { isUnsent, isWaiting, type Margin, type MarginNow, type Message, type Thread } from '../../both/contract.ts'
+import { marginFile } from './margin.ts'
 
 /** A margin without the version of its note. */
 const plain = ({ version: _, ...margin }: MarginNow): Margin => margin
@@ -242,9 +243,11 @@ test('comments go where their note goes', async () => {
   assert.deepEqual(plain(await margin((await agent.write('plan', 'two')).path)), { threads: [] })
 })
 
-test('what agents change in the user\'s notes can be seen and taken back until the user has seen it', async () => {
-  const { agent, change, margin, mine, open, row, type } = await startComments()
+test('what agents change in the user\'s notes for a comment can be seen and taken back until the user has seen it', async () => {
+  const { agent, change, margin, mine, open, row, send, type } = await startComments()
   const path = await mine('plan.md', '# Plan\n\nWatch it for a week.\n\nThen go.\n')
+  const { id } = await change(path, { kind: 'add', text: 'sooner' })
+  await send(path)
   await agent.read(path)
   assert.equal((await row(path))?.changed, undefined)
   await agent.edit(path, 'a week', 'three days')
@@ -264,19 +267,25 @@ test('what agents change in the user\'s notes can be seen and taken back until t
   await assert.rejects(change(path, { kind: 'accept', version: 'older' }), code('NOT_LATEST'))
   assert.equal((await change(path, { kind: 'accept', version: (await open(path)).version })).before, undefined)
   assert.equal((await row(path))?.changed, undefined)
-  await assert.rejects(access(join(dirname(path), '.plan.md.json')))
+  await change(path, { kind: 'delete', id })
+  assert.deepEqual(plain(await margin(path)), { threads: [], session: 'a' })
   // The rest is taken back as a whole.
   await agent.read(path)
   await agent.call('note_write', { path, content: 'all new' })
+  assert.equal((await row(path))?.changed, true)
   await type(path, '# The plan\n\nWatch it for a week.\n\nThen go slowly.\n\nDone.\n')
-  assert.deepEqual(plain(await margin(path)), { threads: [] })
+  assert.deepEqual(plain(await margin(path)), { threads: [], session: 'a' })
 })
 
 test('what the user writes with another editor is the user\'s', async () => {
-  const { agent, margin, mine, type } = await startComments()
+  const { agent, change, margin, mine, send, type } = await startComments()
   const path = await mine('plan.md', '# Plan\r\n\r\nWatch it for a week.\r\n')
+  await change(path, { kind: 'add', text: 'sooner' })
+  const done = await send(path)
   await agent.read(path)
   await agent.edit(path, 'a week', 'three days')
+  // While an agent is at it, nobody could tell.
+  done()
   const before = async (): Promise<string | undefined> => {
     const now = await margin(path)
     assert.equal('after' in now, false)
@@ -289,8 +298,10 @@ test('what the user writes with another editor is the user\'s', async () => {
   await type(path, '# Plan\n\nWatch it for three days.\n\nWritten elsewhere.\n\nAnd here.\n')
   assert.equal(await before(), '# Plan\n\nWatch it for a week.\n\nWritten elsewhere.\n\nAnd here.\n')
   await writeFile(path, '# The plan\n\nWatch it for three days.\n\nWritten elsewhere.\n\nAnd here.\n')
+  const doneAgain = await agent.hears('or four?')
   await agent.read(path)
   await agent.edit(path, 'three days', 'four days')
+  doneAgain()
   assert.equal(await before(), '# The plan\n\nWatch it for a week.\n\nWritten elsewhere.\n\nAnd here.\n')
   // Taken back elsewhere, there is nothing left to see.
   await writeFile(path, '# The plan\n\nWatch it for a week.\n\nWritten elsewhere.\n\nAnd here.\n')
@@ -584,10 +595,12 @@ test('an answer that is quicker than the word that something was sent comes behi
 })
 
 test('an undo brings back that agents wrote it, along with what they wrote', async () => {
-  const { agent, change, margin, mine, open, type } = await startComments()
+  const { agent, change, margin, mine, open, send, type } = await startComments()
   const [was, now] = ['Watch it for a week.\n\nThen go.\n', 'Watch it for three days.\n\nThen go slowly.\n']
   const path = await mine('plan.md', was)
   const before = async (): Promise<string | undefined> => (await margin(path)).before
+  await change(path, { kind: 'add', text: 'sooner, and slowly' })
+  await send(path)
   await agent.read(path)
   await agent.call('note_write', { path, content: now })
   // One of them, and then the other.
@@ -617,4 +630,87 @@ test('an undo brings back that agents wrote it, along with what they wrote', asy
   await type(path, was)
   await type(path, now)
   assert.equal(await before(), undefined)
+})
+
+test('closing a comment is seeing what was changed for it, and leaves the rest to be seen', async () => {
+  const { agent, change, margin, mine, open, row, send, type } = await startComments()
+  const [was, now] = ['# Plan\n\nWatch it for a week.\n\nThen go.\n', '# Plan\n\nWatch it for three days.\n\nThen go slowly.\n']
+  const path = await mine('plan.md', was)
+  const { id: week } = await change(path, { kind: 'add', text: 'sooner' })
+  const { id: slowly } = await change(path, { kind: 'add', text: 'slowly' })
+  const done = await send(path)
+  await agent.read(path)
+  await agent.call('note_write', { path, content: now })
+  done()
+  const state = async (): Promise<unknown[]> => {
+    const { before, threads } = await margin(path)
+    return [before, ...threads.map(({ resolved }) => resolved === true)]
+  }
+  // What the page says is about the note it shows.
+  const half = was.replace('a week', 'three days')
+  await assert.rejects(change(path, { kind: 'accept', version: 'older', resolve: week, before: half }), code('NOT_LATEST'))
+  assert.deepEqual(await state(), [was, false, false])
+  await change(path, { kind: 'accept', version: (await open(path)).version, resolve: week, before: half })
+  assert.deepEqual(await state(), [half, true, false])
+  assert.equal((await row(path))?.changed, true)
+  // Taking back the rest and undoing that does not bring back what they have seen.
+  await type(path, half)
+  assert.deepEqual(await state(), [undefined, true, false])
+  await type(path, now)
+  assert.deepEqual(await state(), [half, true, false])
+  await change(path, { kind: 'accept', version: (await open(path)).version, resolve: slowly })
+  assert.deepEqual(await state(), [undefined, true, true])
+  assert.equal((await row(path))?.changed, undefined)
+})
+
+test('the lines of a note end as they did when only some of its changes have been seen', async () => {
+  const { agent, change, margin, mine, open, send } = await startComments()
+  const path = await mine('plan.md', '\ufeffWatch it for a week.\r\n\r\nThen go.\r\n')
+  const { id } = await change(path, { kind: 'add', text: 'sooner' })
+  await send(path)
+  await agent.read(path)
+  await agent.edit(path, 'a week', 'three days')
+  await agent.edit(path, 'Then go.', 'Then go slowly.')
+  await change(path, { kind: 'accept', version: (await open(path)).version, resolve: id, before: '\ufeffWatch it for three days.\r\n\r\nThen go.\r\n' })
+  assert.equal((await margin(path)).before, 'Watch it for three days.\n\nThen go.\n')
+  await change(path, { kind: 'accept', version: (await open(path)).version, resolve: id, before: '\ufeffWatch it for three days.\r\n\r\nThen go slowly.\r\n' })
+  assert.equal((await margin(path)).before, undefined)
+})
+
+test('closing a comment that nothing was changed for leaves all there is to be seen', async () => {
+  const { agent, change, margin, mine, send } = await startComments()
+  const path = await mine('plan.md', 'Watch it for a week.\n')
+  await change(path, { kind: 'add', text: 'sooner' })
+  const { id } = await change(path, { kind: 'add', text: 'and in French' })
+  await send(path)
+  await agent.read(path)
+  await agent.edit(path, 'a week', 'three days')
+  await agent.comment('reply', path, { id, outcome: 'declined', text: 'nobody reads that here' })
+  await change(path, { kind: 'resolve', id, resolved: true })
+  assert.equal((await margin(path)).before, 'Watch it for a week.\n')
+})
+
+test('what an earlier version has kept is about comments only if there are any', async () => {
+  const { change, margin, mine, open, row } = await startComments()
+  const kept = { before: 'Watch it for a week.\n', after: 'Watch it for three days.\n', session: 's' }
+  const old = async (name: string, threads: readonly object[]): Promise<{ path: string; file: string }> => {
+    const path = await mine(name, kept.after)
+    const file = JSON.stringify({ threads, ...kept })
+    await writeFile(marginFile(path), file)
+    return { path, file }
+  }
+  const { path, file } = await old('asked.md', [])
+  assert.deepEqual(plain(await margin(path)), { threads: [], session: 's' })
+  assert.equal((await row(path))?.changed, undefined)
+  // Looking at a note writes nothing.
+  assert.equal(await readFile(marginFile(path), 'utf8'), file)
+  await change(path, { kind: 'add', text: 'why?' })
+  assert.equal((await margin(path)).before, undefined)
+
+  const { path: other } = await old('commented.md', [{ id: 'k3f1', messages: [{ by: 'user', at: 1, text: 'sooner' }] }])
+  assert.deepEqual([(await margin(other)).before, (await row(other))?.changed], [kept.before, true])
+  await change(other, { kind: 'reply', id: 'k3f1', text: 'or later' })
+  assert.equal((await margin(other)).before, kept.before)
+  await change(other, { kind: 'accept', version: (await open(other)).version })
+  assert.deepEqual([(await margin(other)).before, (await row(other))?.changed], [undefined, undefined])
 })

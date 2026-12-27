@@ -8,7 +8,7 @@ import type { SendingTranslate } from './words.ts'
  * The one way a message goes out. It says with `talk.sends` how far that is, does nothing while another one about the same is
  * on its way, and never throws.
  */
-export async function deliver(talk: Pick<Talk, 'begin' | 'send' | 'finish'>, id: string, to: Target, pack: Pack, t: SendingTranslate): Promise<void> {
+export async function deliver(talk: Pick<Talk, 'begin' | 'send' | 'finish'>, id: string, to: Target & { readonly blank?: string | undefined }, pack: Pack, t: SendingTranslate): Promise<void> {
   const sending = talk.begin(id)
   if (sending === undefined) return
   let failure: string | undefined

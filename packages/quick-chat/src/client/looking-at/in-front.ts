@@ -1,6 +1,7 @@
 /** What dsh's right sidebar shows right now, as a whole. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { parseFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { fileAt, type Files } from './files.ts'
 import type { InFront } from './piece.ts'
 import { isFloating, tabWith } from './tabs.ts'
@@ -10,12 +11,24 @@ export interface Sidebar extends Files {
   readonly sidebarRight: Pick<Context['sidebarRight'], 'active' | 'isExpanded' | 'mounted' | 'openResource'>
 }
 
-/** Undefined when that is something else than a file or a website, or the sidebar is closed. */
-export function inFront(dsh: Sidebar): InFront | undefined {
+/** A tab with a file or a website in it. */
+export interface FrontTab {
+  /** Another one each time something is opened, also when it is the same. */
+  readonly id: string
+  /** Undefined as long as nobody knows where that is. */
+  readonly thing: InFront | undefined
+  /** What the tab shows. */
+  readonly body: HTMLElement
+}
+
+/** Undefined when it is something else than a file or a website, or the sidebar is closed. */
+export function tabInFront(dsh: Sidebar): FrontTab | undefined {
   const [tab, session] = [dsh.sidebarRight.active(), dsh.sidebarRight.mounted.getSnapshot()]
-  const shown = tab && session && tabWith(tab.id, session)
-  if (tab === undefined || !shown || !(dsh.sidebarRight.isExpanded() || isFloating(shown))) return undefined
-  return tab.kind === 'browser' ? siteIn(shown) : fileAt(tab.contentId, dsh)
+  const body = tab && session && tabWith(tab.id, session)
+  if (tab === undefined || !body || !(dsh.sidebarRight.isExpanded() || isFloating(body))) return undefined
+  const isSiteTab = tab.kind === 'browser'
+  if (!isSiteTab && parseFileAddress(tab.contentId) === undefined) return undefined
+  return { id: body.dataset.sidebarRightOccurrence ?? `${session}/${tab.id}/${tab.contentId}`, thing: isSiteTab ? siteIn(body) : fileAt(tab.contentId, dsh), body }
 }
 
 const isSite = (url: string): boolean => /^https?:\/\/\S+$/.test(url)

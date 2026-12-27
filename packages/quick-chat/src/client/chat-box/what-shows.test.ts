@@ -4,21 +4,21 @@ import { test } from 'node:test'
 import { dsh, state, type Row } from '../../../test-setup/dsh.ts'
 import { boxNow, goalOf } from './what-shows.ts'
 
-type Given = Partial<Omit<Parameters<typeof boxNow>[0], 'goal' | 'subject' | 'sessions'>> & Partial<Parameters<typeof boxNow>[0]['subject']> & { readonly chosen?: Parameters<typeof goalOf>[1] }
+type Given = Partial<Omit<Parameters<typeof boxNow>[0], 'goal' | 'subject' | 'sessions'>> & Partial<Parameters<typeof boxNow>[0]['subject']> & { readonly chosen?: Parameters<typeof goalOf>[1]; readonly shownByDsh?: string }
 const [enough, other] = [true, false].map(isEnough => ({ id: `${isEnough}`, icon: '', label: '', isEnough, onDrop: () => {} })) as [never, never]
 
-function now(rows: Row[], { chosen, last, askers = [], enclosures = [], onSession, ...given }: Given = {}, phase = 'ready') {
+function now(rows: Row[], { chosen, last, askers = [], enclosures = [], onSession, shownByDsh, ...given }: Given = {}, phase = 'ready') {
   const it = dsh(rows)
   it.become(phase)
   const [sessions, workspaces] = state(it)
-  const goal = goalOf({ root: undefined, last, askers }, chosen, sessions, workspaces)
-  return { ...goal, ...boxNow({ goal, subject: { last, askers, enclosures, onSession }, followed: undefined, state: undefined, isSent: false, waiting: undefined, sessions, isWanted: false, isShownByDsh: false, canBeWithout: false, text: '', pictures: 0, ...given }) }
+  const goal = goalOf({ root: undefined, last, askers }, chosen, shownByDsh, sessions, workspaces)
+  return { ...goal, ...boxNow({ goal, subject: { last, askers, enclosures, onSession }, followed: undefined, state: undefined, isSent: false, waiting: undefined, sessions, isWanted: false, text: '', added: 0, ...given }) }
 }
 
 test('nothing can be sent before there is something to say, while something is on its way, or before dsh knows where to', () => {
   assert.equal(now([]).canSend, false)
   assert.equal(now([], { text: ' \n' }).canSend, false)
-  for (const given of [{ text: 'x' }, { pictures: 1 }, { enclosures: [enough] }]) {
+  for (const given of [{ text: 'x' }, { added: 1 }, { enclosures: [enough] }]) {
     assert.equal(now([], given).canSend, true)
     assert.equal(now([], { ...given, state: { isGoing: true } }).canSend, false)
     assert.equal(now([], given, 'loading').canSend, false)
@@ -33,7 +33,7 @@ test('the button stops the agent that is at work here, unless the user adds some
   assert.equal(now(busy, { last: 's' }).canStop, false, 'it is busy with something else')
   assert.equal(now(busy, { last: 's', isWanted: true }).canStop, true)
   assert.deepEqual([now(busy, { ...here, enclosures: [enough] })].map(({ canStop, canSend }) => [canStop, canSend]), [[true, true]], 'comments go along by themselves')
-  for (const given of [{ text: 'x' }, { pictures: 1 }, { state: { isGoing: true } as const }]) assert.equal(now(busy, { ...here, ...given }).canStop, false)
+  for (const given of [{ text: 'x' }, { added: 1 }, { state: { isGoing: true } as const }]) assert.equal(now(busy, { ...here, ...given }).canStop, false)
 })
 
 test('a message goes where the user has chosen, or to the one they have written to last, before those that ask', () => {
@@ -46,7 +46,7 @@ test('a message goes where the user has chosen, or to the one they have written 
 test('the field says what comes next', () => {
   const says = (given: Given, running = false): string | undefined => now([{ id: 's', running }], given).placeholder
   assert.deepEqual([
-    says({}), says({ last: 's' }), says({ last: 's', followed: ['s'] }, true), says({ last: 's', followed: ['s'], enclosures: [enough] }, true), says({ last: 's', enclosures: [enough], waiting: 'here' }), says({ enclosures: [other], pictures: 1 }),
+    says({}), says({ last: 's' }), says({ last: 's', followed: ['s'] }, true), says({ last: 's', followed: ['s'], enclosures: [enough] }, true), says({ last: 's', enclosures: [enough], waiting: 'here' }), says({ enclosures: [other], added: 1 }),
   ], [undefined, 'box.goOn', 'box.more', 'box.optional', 'box.answerFirst', undefined])
 })
 
@@ -74,25 +74,24 @@ test('that an agent can do nothing with it is said once there is something', () 
   assert.deepEqual([{}, { text: 'x' }, { enclosures: [other] }, { enclosures: [other], state: { isGoing: true } as const }].map(given => now(rows, { last: 's', ...given }).isInVain), [false, true, true, false])
 })
 
-test('what dsh shows as well is only opened where that goes without its message field, and one line tells of it elsewhere', () => {
-  const here = { last: 's', isWanted: true }
-  const shows = (given: Given): boolean[] => [now([{ id: 's' }], { ...here, ...given })].flatMap(({ isOpen, canOpen, isFollowed }) => [isOpen, canOpen, isFollowed])
-  assert.deepEqual(shows({}), [true, true, false])
-  assert.deepEqual(shows({ isShownByDsh: true, canBeWithout: true }), [true, true, false])
-  assert.deepEqual(shows({ isShownByDsh: true }), [false, false, true])
-  assert.deepEqual(shows({ isShownByDsh: true, isWanted: false }), [false, false, false], 'nobody has asked to see it')
-  assert.equal(now([], { isWanted: true, canBeWithout: true }).canOpen, false, 'there is none')
+test('nothing goes from here to the conversation that dsh shows itself, whose own field is there for that', () => {
+  const rows = [{ id: 's' }, { id: 'asks' }]
+  const sessionOf = (given: Given): string | undefined => now(rows, { last: 's', shownByDsh: 's', ...given }).session
+  assert.equal(sessionOf({}), undefined)
+  assert.equal(sessionOf({ askers: ['asks'] }), 'asks')
+  assert.equal(sessionOf({ chosen: { session: 's' } }), undefined)
+  assert.equal(sessionOf({ shownByDsh: 'other' }), 's')
+  assert.equal(now(rows, { last: 's', shownByDsh: 's', isWanted: true }).isOpen, false)
 })
 
 test('the user has seen what came of it once the agent is at rest with all of it there to see', () => {
   const isSeen = (given: Given, running = false): boolean => now([{ id: 's', running }], { last: 's', ...given }).isSeen
   assert.equal(isSeen({ isWanted: true }), true)
-  assert.equal(isSeen({ isShownByDsh: true }), true, 'dsh has it there')
   assert.equal(isSeen({ followed: ['s'] }), false, 'that is only a line of it')
   assert.equal(isSeen({ isWanted: true }, true), false)
   assert.equal(isSeen({ isWanted: true, waiting: 'here' }), false)
   assert.equal(isSeen({ isWanted: true, state: { isGoing: true } }), false)
   assert.equal(now([], { isWanted: true }).isSeen, false)
   const isDone = (given: Given): boolean => now([{ id: 's' }], { last: 's', isWanted: true, ...given }).isDone
-  assert.deepEqual([{}, { text: ' ' }, { enclosures: [other] }, { text: 'and' }, { pictures: 1 }, { waiting: 'here' as const }].map(isDone), [true, true, true, false, false, false], 'they may have begun to say more')
+  assert.deepEqual([{}, { text: ' ' }, { enclosures: [other] }, { text: 'and' }, { added: 1 }, { waiting: 'here' as const }].map(isDone), [true, true, true, false, false, false], 'they may have begun to say more')
 })

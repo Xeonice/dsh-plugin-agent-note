@@ -38,7 +38,7 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
   const written = useSyncExternalStore(document.subscribe, document.getSnapshot)
   const { phase, text } = written
   const shown = useSyncExternalStore(remarks.subscribe, remarks.getSnapshot)
-  const { now, failure, isOpen, draft, sending, isTaken } = state
+  const { now, failure, isOpen, draft, sending, isTaken, wanted } = state
   const threads = now?.threads
   const ignored = useIgnored(threads, conversations.sessions)
   const [toast, setToast] = useState<{ readonly text: string; readonly id: number }>()
@@ -91,6 +91,15 @@ export function CommentsSide({ address, path = '', document, remarks, sessionId,
     else if (hasDraft && remarks.getSnapshot().active === undefined) remarks.activate(DRAFT)
     if (isOpen) keepInView()
   }, [isOpen, remarks])
+
+  useEffect(() => {
+    if (wanted === undefined || threads === undefined) return
+    const isPlaced = placed.some(({ id }) => id === wanted)
+    // The text is still to be drawn.
+    if (!isPlaced && threads.some(({ id, passage }) => id === wanted && passage !== undefined)) return
+    if (isPlaced) remarks.activate(wanted, true)
+    file.want(undefined)
+  }, [file, placed, remarks, threads, wanted])
 
   /** Tell the comments where they are, now that the text around them has changed. The user does not wait for this, and the next change tries again. */
   const settle = async (moved = remarks.outdated()): Promise<void> => {

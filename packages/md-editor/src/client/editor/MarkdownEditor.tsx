@@ -14,6 +14,7 @@ import { codeColors } from '../code-blocks/coloring.ts'
 import { coveredIn } from './covered.ts'
 import { Grammars, LANGUAGES } from '../code-blocks/Grammars.tsx'
 import { canOpen, openAddress } from './links.ts'
+import { LoadedText } from './loaded.ts'
 import { MarkdownDoc } from '../markdown/markdown.ts'
 import { dropPlace, pastedPictures, placePictures, waitingPictures, type Pictures } from './pictures.ts'
 import { remarksIn, type Remarks } from '../comments-and-changes/remarks.ts'
@@ -41,15 +42,14 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
   onSave: () => void
   t: Translate
 }) {
-  /** The document that what is not edited is written like, others that its user can get back to, and the text it all stands for. */
-  const loaded = useRef<{ readonly editor: Editor; markdown: MarkdownDoc; others: readonly MarkdownDoc[]; text: string }>(undefined)
+  const loaded = useRef<{ readonly editor: Editor; readonly markdown: LoadedText }>(undefined)
   const [remarks] = useState(given)
   const actions = useSyncExternalStore(remarks?.subscribe ?? subscribeNothing, () => remarks?.offered())
   const chooser = useRef<HTMLInputElement>(null)
   const [failure, setFailure] = useState<{ readonly text: string; readonly id: number }>()
   const place = (files: readonly File[], at: number | 'selection'): void => {
     // A document that has been closed meanwhile still gets its pictures.
-    const leave = (doc: Node): void => { onChange(loaded.current!.markdown.save(doc)) }
+    const leave = (doc: Node): void => { onChange(loaded.current!.markdown.edit(doc)) }
     void placePictures(editor, files, at, pictures, leave).then(([cause]) => {
       if (cause !== undefined) setFailure({ text: failureText(cause, t), id: Date.now() })
     })
@@ -153,24 +153,19 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
     },
     onUpdate: ({ editor }) => {
       if (loaded.current?.editor !== editor) return
-      const { doc } = editor.state
-      // Without what others changed, the text is what it was, to the letter. An undo of that brings theirs back in the same way.
-      const { markdown, others } = loaded.current
-      const source = [markdown, ...others, remarks?.original].find(source => source?.isIn(doc)) ?? markdown
-      if (source !== markdown) loaded.current = { ...loaded.current, markdown: source, others: [markdown, ...others.filter(other => other !== source)] }
-      const next = source.save(doc)
-      if (next === loaded.current.text) return
-      loaded.current.text = next
-      onChange(next)
+      const { markdown } = loaded.current
+      const { text } = markdown
+      const next = markdown.edit(editor.state.doc, remarks?.original)
+      if (next !== text) onChange(next)
     },
   })
 
   useLayoutEffect(() => {
-    if (loaded.current?.editor === editor && loaded.current.text === text) return
+    if (loaded.current?.editor === editor && loaded.current.markdown.text === text) return
     const first = loaded.current?.editor !== editor
-    const markdown = new MarkdownDoc(text, editor.schema)
-    loaded.current = { editor, markdown, others: [], text }
-    show(editor, markdown)
+    const markdown = new LoadedText(text, editor.schema)
+    loaded.current = { editor, markdown }
+    show(editor, markdown.doc)
     if (!first) remarks?.recompare()
     // Loading leaves the caret behind the text, and the toolbar shows the style at the caret.
     if (first) editor.commands.setTextSelection(0)
@@ -209,9 +204,9 @@ export function MarkdownEditor({ text, readOnly = false, autoFocus = false, pict
   )
 }
 
-function show(editor: Editor, markdown: MarkdownDoc): void {
+function show(editor: Editor, doc: Node): void {
   const { tr } = editor.state
-  showBlocks(tr, markdown.doc.children)
+  showBlocks(tr, doc.children)
   if (tr.docChanged) dispatchTheirs(editor, tr)
 }
 
