@@ -4,7 +4,7 @@ import { DiffBlock, DisclosureRow, IconSparkleRegular, TextShimmer, diffTotals, 
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { isKeptByAgents } from '../library.ts'
-import { Over } from '../quick-chat/over.ts'
+import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 import { nameIn, noteCall, onRecord } from './note-call.ts'
 import type { TalkKey } from '../talk-locales.ts'
 

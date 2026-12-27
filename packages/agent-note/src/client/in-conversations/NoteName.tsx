@@ -5,7 +5,7 @@ import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { titleIn } from '../begun.ts'
 import type { Library } from '../library.ts'
-import { OPENS_ITSELF, Over } from '../quick-chat/over.ts'
+import { OPENS_ITSELF, Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 
 /** Read the library when a note is not in it: the page may not have done so yet, or not since the note is there. */
 export function useMissing(title: string | undefined, refresh: Library['refresh']): void {

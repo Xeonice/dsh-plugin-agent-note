@@ -17,7 +17,7 @@ import type { NoteApi } from '../api.ts'
 import { ListPane, type Crossing } from './ListPane.tsx'
 import { useMoves } from '../moves.ts'
 import { NoteView } from '../open-note/NoteView.tsx'
-import type { TalkSource } from '../sending/conversations.ts'
+import type { TalkSource } from '../../../../quick-chat/src/client/sending/conversations.ts'
 import { talkingOnPage } from '../open-note/talking.tsx'
 
 /** A list, a note and what is beside it need this much together. Without it, the list makes room. */

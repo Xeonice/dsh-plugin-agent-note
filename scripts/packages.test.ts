@@ -8,6 +8,8 @@ import ts from 'typescript'
 
 /** The folders of the plugins, each built on the ones before it. */
 const LAYERS = ['packages/md-editor', 'packages/md-comments', 'packages/agent-note']
+/** The box is in a folder beside them, and built into the notes. */
+const BUILT_IN = 'packages/quick-chat'
 
 const at = (path: string): string => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const read = (path: string): string => readFileSync(at(path), 'utf8')
@@ -22,7 +24,7 @@ const files = filesIn('.')
 
 /** Tests, and what they stand on. */
 const isForTests = (path: string): boolean => path.endsWith('.test.ts') || path.includes('/test-setup/')
-const layerOf = (path: string): number => LAYERS.findIndex(layer => path.startsWith(`${layer}/`))
+const layerOf = (path: string): number => path.startsWith(`${BUILT_IN}/`) ? 2 : LAYERS.findIndex(layer => path.startsWith(`${layer}/`))
 /** Where a file runs: in dsh, in the page, or in both. */
 const sideOf = (path: string): string | undefined => /\/src\/(?:shared-with-plugins\/)?(host|client|both)[/.]/.exec(path)?.[1]
 
@@ -54,7 +56,7 @@ const imports = files.filter(path => layerOf(path) !== -1 && /\.(tsx?|css)$/.tes
 const built = imports.filter(({ path }) => !isForTests(path))
 
 test('these are all the plugins there are', () => {
-  assert.deepEqual(readdirSync(at('packages')).filter(name => existsSync(at(`packages/${name}/package.json`))).map(name => `packages/${name}`).toSorted(), LAYERS.toSorted())
+  assert.deepEqual(readdirSync(at('packages')).filter(name => existsSync(at(`packages/${name}/package.json`))).map(name => `packages/${name}`).toSorted(), [...LAYERS, BUILT_IN].toSorted())
 })
 
 test('the notes and the comments depend on the editor of this repository', () => {
@@ -85,7 +87,8 @@ test('a plugin takes from another one only what that shares', () => {
   const isShared = (path: string): boolean => path.includes('/src/shared-with-plugins/')
   assert.deepEqual(built.filter(({ path, name, target }) => layerOf(path) !== layerOf(target) && !isShared(target) && name !== EDITOR).map(({ says }) => says), [])
   // Whatever a shared file takes is bundled by others too, so it has to be seen from its place that it is.
-  assert.deepEqual(built.filter(({ path, name, target }) => isShared(path) && !isShared(target) && name !== EDITOR).map(({ says }) => says), [])
+  // The box has only the notes that bundle it, and its shared files still take types from the rest of it.
+  assert.deepEqual(built.filter(({ path, name, target }) => isShared(path) && !isShared(target) && name !== EDITOR && !path.startsWith(`${BUILT_IN}/`)).map(({ says }) => says), [])
 })
 
 test('what runs in dsh and what runs in the page do not take from each other', () => {
@@ -110,22 +113,26 @@ test('a test is where it is run, beside what it is about', () => {
 })
 
 /** The box to write to an agent in, and what brings its messages there. They are over a note today, and can be over anything. */
-const BOX = 'packages/agent-note/src/client/quick-chat/'
-const SENDING = 'packages/agent-note/src/client/sending/'
-const SHARED = 'packages/md-comments/src/shared-with-plugins/'
+const BOX = `${BUILT_IN}/src/client/chat-box/`
+const SENDING = `${BUILT_IN}/src/client/sending/`
+const SHARED = `${BUILT_IN}/src/shared-with-plugins/client/`
+const COMMENTS = 'packages/md-comments/src/shared-with-plugins/'
 /** What they take from elsewhere here. There is nothing about files, comments or passages in it. */
-const NEUTRAL = [`${SHARED}client/store.ts`, `${SHARED}client/stored.ts`, `${SHARED}client/inbox.ts`, `${SHARED}both/lines.ts`]
+const NEUTRAL = [
+  ...files.filter(path => path.startsWith(SHARED) && !isForTests(path)),
+  `${COMMENTS}client/store.ts`, `${COMMENTS}client/stored.ts`, `${COMMENTS}client/inbox.ts`, `${COMMENTS}both/lines.ts`,
+]
 const isBox = (path: string): boolean => path.startsWith(BOX) || path.startsWith(SENDING)
 
 test('the box takes nothing from what it is over, and sending nothing from the box', () => {
   assert.ok(built.some(({ path, target }) => path.startsWith(BOX) && target.startsWith(SENDING)))
   assert.deepEqual(built.filter(({ path, target }) => isBox(path) && !NEUTRAL.includes(target) && !target.startsWith(SENDING) && !(path.startsWith(BOX) && target.startsWith(BOX))).map(({ says }) => says), [])
-  // Those are neutral only as long as they take nothing else.
-  assert.deepEqual(built.filter(({ path, target }) => NEUTRAL.includes(path) && !NEUTRAL.includes(target)).map(({ says }) => says), [])
+  // Those are neutral only as long as they take nothing else, but for what a message is.
+  assert.deepEqual(built.filter(({ path, target }) => NEUTRAL.includes(path) && !NEUTRAL.includes(target) && !(path.startsWith(SHARED) && target.startsWith(SENDING))).map(({ says }) => says), [])
 })
 
 test('there is one way for a message to get to a conversation', () => {
-  const callers = (call: RegExp): string[] => files.filter(path => path.startsWith('packages/agent-note/src/client/') && !isForTests(path) && call.test(read(path)))
+  const callers = (call: RegExp): string[] => files.filter(path => layerOf(path) === 2 && sideOf(path) === 'client' && !isForTests(path) && call.test(read(path)))
   assert.deepEqual(callers(/\.prompt\(/), [`${SENDING}conversations.ts`])
   assert.deepEqual(callers(/\btalk\??\.send\(/), [`${SENDING}deliver.ts`])
 })
@@ -147,6 +154,6 @@ test('the box has looks for all of itself, and for nothing else', () => {
   assert.deepEqual(own, classesIn(drawn, /[cC]lassName="([^"]+)"/g))
   // What is around it does not reach into it, except for what a conversation shows of notes, which has to go with the colour of the bubbles there.
   const shown = '.agent-note-talk [data-message-bubble] '
-  const others = files.filter(path => path.startsWith('packages/agent-note/') && path.endsWith('.css') && !path.startsWith(BOX))
+  const others = files.filter(path => layerOf(path) === 2 && path.endsWith('.css') && !path.startsWith(BOX))
   assert.deepEqual(others.flatMap(path => classesIn(read(path).split('\n').filter(line => !line.startsWith(shown)).join('\n'), selected).filter(name => own.includes(name)).map(name => `${path} has looks for ${name}`)), [])
 })

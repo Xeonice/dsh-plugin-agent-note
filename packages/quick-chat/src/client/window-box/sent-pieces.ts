@@ -1,7 +1,7 @@
 /** Pieces in a message the user has sent. dsh shows the beginning of a quote, which for these says less than where they are from. */
 import type { UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { oneLine, written } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
-import { findMention } from '../note-to-agent/message.ts'
+import { findMention } from '../../../../agent-note/src/client/note-to-agent/message.ts'
 import { enWindow, zhWindow, type WindowKey } from './words.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {

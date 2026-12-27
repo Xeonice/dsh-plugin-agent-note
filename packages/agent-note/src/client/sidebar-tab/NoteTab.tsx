@@ -15,7 +15,7 @@ import { takeAlong, useMoves } from '../moves.ts'
 import { useMissing } from '../in-conversations/NoteName.tsx'
 import { NoteView } from '../open-note/NoteView.tsx'
 import type { Side } from '../open-note/SidePane.tsx'
-import type { TalkSource } from '../sending/conversations.ts'
+import type { TalkSource } from '../../../../quick-chat/src/client/sending/conversations.ts'
 import { talkingBeside } from '../open-note/talking.tsx'
 
 export interface NoteTabInjected {

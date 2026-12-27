@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dsh } from '../../../test-setup/dsh.ts'
-import type { Picture } from '../sending/conversations.ts'
-import { deliver } from '../sending/deliver.ts'
+import type { Picture } from '../../client/sending/conversations.ts'
+import { deliver } from '../../client/sending/deliver.ts'
 import { PictureStore, withKept, type Kept } from './kept.ts'
 import type { Subject } from './subject.ts'
 

@@ -1,7 +1,7 @@
 /** Copy of everything that has to do with conversations: what the box says, over a note and over the window, and what notes do. */
 import { enMessage, zhMessage } from '../../../md-comments/src/shared-with-plugins/client/words.ts'
-import { enChat, zhChat } from './quick-chat/words.ts'
-import { enWindow, zhWindow } from './window-box/words.ts'
+import { enChat, zhChat } from '../../../quick-chat/src/client/chat-box/words.ts'
+import { enWindow, zhWindow } from '../../../quick-chat/src/client/window-box/words.ts'
 
 export const zhTalk = {
   ...zhMessage,

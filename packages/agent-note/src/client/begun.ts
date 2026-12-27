@@ -4,8 +4,8 @@ import { Lasting, isText, partsOf } from '../../../md-comments/src/shared-with-p
 import type { NoteList, NoteRow } from '../both/contract.ts'
 import type { LibraryState } from './library.ts'
 import { enclosed } from './note-to-agent/enclosed.ts'
-import { PictureStore } from './quick-chat/kept.ts'
-import { BySubject, idIn, moveKeys, type PlaceOf } from './sending/by-subject.ts'
+import { PictureStore } from '../../../quick-chat/src/shared-with-plugins/client/kept.ts'
+import { BySubject, idIn, moveKeys, type PlaceOf } from '../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
 
 export { DRAFT, fieldOf, type Draft } from '../../../md-comments/src/shared-with-plugins/client/fields.ts'
 

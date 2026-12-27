@@ -6,7 +6,7 @@ import { OpenDocuments } from '../../../md-editor/src/client/open-file/document.
 import type { Moved } from '../both/contract.ts'
 import { begun, drafts, dropBegun, keep, whereIn } from './begun.ts'
 import { takeAlong } from './moves.ts'
-import type { PlaceOf } from './sending/by-subject.ts'
+import type { PlaceOf } from '../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
 
 test('what is typed and begun goes along with a note, but typing not to the trash', async () => {
   const files = new Map([['/lib/a.md', '# A'], ['/lib/b.md', '# B']])

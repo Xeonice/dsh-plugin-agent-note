@@ -10,7 +10,7 @@ import { talkFailure } from '../sending/failure.ts'
 import { lastWords, type LastWords, type Reading } from './last-words.ts'
 import { Without } from './dsh-field.ts'
 import { OPENS_ITSELF, Over } from './over.ts'
-import type { Setting } from './setting.ts'
+import type { Setting } from '../../shared-with-plugins/client/setting.ts'
 import type { ChatTranslate } from './words.ts'
 
 interface Shown {

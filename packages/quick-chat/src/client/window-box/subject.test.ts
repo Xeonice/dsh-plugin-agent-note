@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Picture } from '../sending/conversations.ts'
-import { zhTalk, type TalkTranslate } from '../talk-locales.ts'
+import { zhTalk, type TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
 import type { GoingComments } from './comments.ts'
 import { GatheredStore, type Thing } from './gathered.ts'
 import { subjectOf, type InBox } from './subject.ts'

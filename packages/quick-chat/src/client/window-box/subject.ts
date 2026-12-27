@@ -1,10 +1,10 @@
 /** What the box over the window has to know of what the user has gathered in it, and how that goes to an agent. */
 import type { ReactNode } from 'react'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
-import type { Subject } from '../quick-chat/subject.ts'
+import type { Subject } from '../../shared-with-plugins/client/subject.ts'
 import type { Picture } from '../sending/conversations.ts'
 import { nameFrom, type Parcel } from '../sending/deliver.ts'
-import type { TalkTranslate } from '../talk-locales.ts'
+import type { TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
 import type { CommentsInBox, MarkdownFile } from './comments.ts'
 import { idOf, sourceOf, type GatheredStore, type Thing } from './gathered.ts'
 import { calledOf, labelOf, messageFor } from './message.ts'

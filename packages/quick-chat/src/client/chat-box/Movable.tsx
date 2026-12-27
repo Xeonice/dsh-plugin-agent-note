@@ -1,7 +1,7 @@
 /** The room in which the user can move the box about, and what has to come out from behind it. */
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { LOWEST, ROOM_FOR_LINE, ROOM_FOR_TITLE, placeAt, restOf, type Place, type PlaceStore } from './place.ts'
-import type { FindUnderneath } from './subject.ts'
+import { LOWEST, ROOM_FOR_LINE, ROOM_FOR_TITLE, placeAt, restOf, type Place, type PlaceStore } from '../../shared-with-plugins/client/place.ts'
+import type { FindUnderneath } from '../../shared-with-plugins/client/subject.ts'
 import type { ChatTranslate } from './words.ts'
 
 /** A hand is not that steady. Less is no move. */

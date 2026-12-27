@@ -1,7 +1,7 @@
 /** Pictures that are files of the user's, read for a message: an agent that can see them does then, and has not only their paths. */
 import { classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { fileMediaUrl, pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
-import { pictureOf } from '../quick-chat/picture.ts'
+import { pictureOf } from '../chat-box/picture.ts'
 import type { Picture } from '../sending/conversations.ts'
 
 export const isPicture = (path: string): boolean => classifyFileType(path) === 'image'

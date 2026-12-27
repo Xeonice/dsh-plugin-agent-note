@@ -1,6 +1,6 @@
 /** What of a note goes with the next message about it, besides what the user writes: passages they ask about, and its comments. */
 import type { Anchor } from 'dsh-plugin-md-editor/client'
-import { BySubject } from '../sending/by-subject.ts'
+import { BySubject } from '../../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
 
 /** A passage the user asks about. */
 export interface Quote {

@@ -1,5 +1,5 @@
 /** Has the box cover nothing of what the user asks about. */
-import { freeOf } from '../quick-chat/clear-of.ts'
+import { freeOf } from '../../shared-with-plugins/client/clear-of.ts'
 import type { Selected } from './piece.ts'
 import { openingOf } from './viewers/viewer.ts'
 

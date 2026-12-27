@@ -1,7 +1,7 @@
 /** The pictures the user has added in the box over the window. They are still there after a reload, but not after the user has quit dsh: there is no room for them where that would keep them. */
 import { recall, remember } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
-import { PictureStore } from '../quick-chat/kept.ts'
-import { mediaTypeOf } from '../quick-chat/picture.ts'
+import { PictureStore } from '../../shared-with-plugins/client/kept.ts'
+import { mediaTypeOf } from '../chat-box/picture.ts'
 import type { Picture } from '../sending/conversations.ts'
 import { WINDOW } from './subject.ts'
 

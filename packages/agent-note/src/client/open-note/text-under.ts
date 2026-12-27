@@ -1,5 +1,5 @@
 /** Finds the text of an open note for the box that is over it. */
-import type { FindUnderneath } from '../quick-chat/subject.ts'
+import type { FindUnderneath } from '../../../../quick-chat/src/shared-with-plugins/client/subject.ts'
 
 export const textUnder: FindUnderneath = (frame) => {
   const scroller = frame.querySelector<HTMLElement>('.md-editor-text')

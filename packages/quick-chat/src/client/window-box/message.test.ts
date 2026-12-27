@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Origin, Piece } from '../looking-at/piece.ts'
-import { enTalk, zhTalk, type TalkTranslate } from '../talk-locales.ts'
+import { enTalk, zhTalk, type TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
 import type { Thing } from './gathered.ts'
 import { labelOf, messageFor, type Outgoing } from './message.ts'
 

@@ -8,7 +8,7 @@ import { newNotePath } from '../../both/contract.ts'
 import type { NoteApi } from '../api.ts'
 import { noteIo } from '../api.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import { Over } from '../quick-chat/over.ts'
+import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 
 export type Saved = { readonly state: 'saving' } | { readonly state: 'saved'; readonly path: string } | { readonly state: 'failed'; readonly cause: unknown }
 

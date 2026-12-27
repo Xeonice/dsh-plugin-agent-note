@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
 import { isText, partsOf, textFrom } from '../../../../md-comments/src/shared-with-plugins/client/stored.ts'
-import { BySubject, type PlaceOf } from './by-subject.ts'
+import { BySubject, type PlaceOf } from '../../shared-with-plugins/client/by-subject.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {

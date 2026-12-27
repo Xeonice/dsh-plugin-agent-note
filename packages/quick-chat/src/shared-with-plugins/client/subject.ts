@@ -1,6 +1,6 @@
 /** What the box asks of whatever it is over. It knows of that only what is said here. */
 import type { ReactNode } from 'react'
-import type { Parcel } from '../sending/deliver.ts'
+import type { Parcel } from '../../client/sending/deliver.ts'
 
 /** What the box is over, as it is while it is drawn. */
 export interface Subject {

@@ -8,7 +8,7 @@ import { titleIn } from '../begun.ts'
 import { isKeptByAgents, nameOf, type Library } from '../library.ts'
 import { useMissing } from './NoteName.tsx'
 import type { TalkTranslate } from '../talk-locales.ts'
-import { Over } from '../quick-chat/over.ts'
+import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 import { notesOf, type NoteDeed, type TurnNote } from './turn-notes.ts'
 
 export interface TurnNotesInjected {

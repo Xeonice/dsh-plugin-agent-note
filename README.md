@@ -12,7 +12,7 @@
 
 ## 代码怎么放
 
-`packages/` 下一个文件夹是一个插件。根目录本身不发布，只放三个插件共用的东西：配置、构建脚本 `scripts/build.mjs`、检查下面这些规则的 `scripts/packages.test.ts`。每个插件里面都一样分：
+`packages/` 下一个文件夹是一个插件，只有 `quick-chat` 不是：那是笔记里的对话框，和笔记一起构建。根目录本身不发布，只放三个插件共用的东西：配置、构建脚本 `scripts/build.mjs`、检查下面这些规则的 `scripts/packages.test.ts`。每个插件里面都一样分：
 
 ```
 packages/<插件>/
@@ -72,13 +72,21 @@ packages/<插件>/
 | `client/sidebar-tab/` | 会话右侧的笔记标签页 |
 | `client/open-note/` | 一篇打开的笔记和它的右栏，上面两处共用；标签页里批注下面的发送栏 |
 | `client/note-to-agent/` | 把一篇笔记交给对话框和发送：带上哪些批注和选段、写成什么样、发出去以后记下什么 |
-| `client/window-box/` | 整个窗口右下角的圆钮和对话框：“问这段”、攒下的附件和批注、写成什么样的消息 |
-| `client/looking-at/` | 正开着什么文件，选中了哪一段、在第几行第几页，把它标出来、滚到看得见的地方。每种查看器一个文件，在 `viewers/` |
-| `client/quick-chat/` | 对话框：位置和拖动，输入框，里面的对话。它不知道自己开在什么上面，只认 `subject.ts` 和 `setting.ts` 里说的那几样 |
-| `client/sending/` | 把一条消息发到会话：有哪些会话、发到哪个、怎么发。不管消息里写的是什么，对话框和标签页共用 |
 | `client/in-conversations/` | dsh 的会话里怎么显示笔记 |
 
 其余的见[笔记的“代码”](packages/agent-note/README.md#代码)。
+
+### 对话框 `packages/quick-chat/src`
+
+它在自己的文件夹里，但不是一个插件，构建时打进笔记。
+
+| 文件夹 | 内容 |
+| --- | --- |
+| `client/chat-box/` | 对话框：位置和拖动，输入框，里面的对话。它不知道自己开在什么上面，只认 `shared-with-plugins/` 里 `subject.ts` 和 `setting.ts` 说的那几样 |
+| `client/sending/` | 把一条消息发到会话：有哪些会话、发到哪个、怎么发。不管消息里写的是什么，对话框和标签页共用 |
+| `client/window-box/` | 整个窗口右下角的圆钮和对话框：“问这段”、攒下的附件和批注、写成什么样的消息 |
+| `client/looking-at/` | 正开着什么文件，选中了哪一段、在第几行第几页，把它标出来、滚到看得见的地方。每种查看器一个文件，在 `viewers/` |
+| `shared-with-plugins/` | 开在什么上面、放在哪、记着什么；笔记要把对话框放在自己上面，照这里写的给它 |
 
 ### 想改什么，去哪儿找
 
@@ -94,19 +102,19 @@ packages/<插件>/
 | 文件改名后批注还在 | 批注 | [`host/disk/follow.ts`](packages/md-comments/src/host/disk/follow.ts) |
 | 文件的批注发给 agent 时怎么写 | 批注 | [`client/sending/file-message.ts`](packages/md-comments/src/client/sending/file-message.ts) |
 | 笔记的批注和话发给 agent 时怎么写 | 笔记 | [`client/note-to-agent/message.ts`](packages/agent-note/src/client/note-to-agent/message.ts) |
-| 默认发到哪个会话 | 笔记 | [`client/sending/conversations.ts`](packages/agent-note/src/client/sending/conversations.ts) 的 `targetFor`；和这篇笔记有关的是哪几个，在 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
+| 默认发到哪个会话 | 笔记 | [`client/sending/conversations.ts`](packages/quick-chat/src/client/sending/conversations.ts) 的 `targetFor`；和这篇笔记有关的是哪几个，在 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts) |
 | agent 的工具，为什么被拒绝 | 批注、笔记 | [`批注 tools.ts`](packages/md-comments/src/host/agent-tools/tools.ts)、[`批注 guard.ts`](packages/md-comments/src/host/agent-tools/guard.ts)；[`笔记 tools.ts`](packages/agent-note/src/host/agent-tools/tools.ts)、[`笔记 guard.ts`](packages/agent-note/src/host/agent-tools/guard.ts) |
 | 笔记的移动、删除、图片 | 笔记 | [`host/disk/library.ts`](packages/agent-note/src/host/disk/library.ts) |
 | 页面和 dsh 之间的接口 | 各插件 | 编辑器 [`host.ts`](packages/md-editor/src/host.ts)，批注 [`host/route.ts`](packages/md-comments/src/host/route.ts)，笔记 [`host/route.ts`](packages/agent-note/src/host/route.ts) |
 | 笔记列表的数据和搜索 | 笔记 | [`client/library.ts`](packages/agent-note/src/client/library.ts) |
 | agent 挪走笔记时，页面怎么跟过去 | 笔记 | [`client/moves.ts`](packages/agent-note/src/client/moves.ts) |
-| 对话框的位置和拖动 | 笔记 | [`client/quick-chat/place.ts`](packages/agent-note/src/client/quick-chat/place.ts)、[`Movable.tsx`](packages/agent-note/src/client/quick-chat/Movable.tsx) |
-| 让对话框开在别的东西上，要给它什么 | 笔记 | 问的是什么 [`client/quick-chat/subject.ts`](packages/agent-note/src/client/quick-chat/subject.ts)，开在哪、怎么收 [`setting.ts`](packages/agent-note/src/client/quick-chat/setting.ts)；笔记是怎么给的，见 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts)，整个窗口的见 [`client/window-box/subject.ts`](packages/agent-note/src/client/window-box/subject.ts) |
-| 文件和选中的几段发给 agent 时怎么写 | 笔记 | [`client/window-box/message.ts`](packages/agent-note/src/client/window-box/message.ts)；会话里怎么认出来，见 [`sent-pieces.ts`](packages/agent-note/src/client/window-box/sent-pieces.ts) |
-| 在一种查看器里认出选中的是第几行、第几页 | 笔记 | [`client/looking-at/viewers/`](packages/agent-note/src/client/looking-at/viewers) |
+| 对话框的位置和拖动 | 笔记 | [`shared-with-plugins/client/place.ts`](packages/quick-chat/src/shared-with-plugins/client/place.ts)、[`client/chat-box/Movable.tsx`](packages/quick-chat/src/client/chat-box/Movable.tsx) |
+| 让对话框开在别的东西上，要给它什么 | 笔记 | 问的是什么 [`shared-with-plugins/client/subject.ts`](packages/quick-chat/src/shared-with-plugins/client/subject.ts)，开在哪、怎么收 [`setting.ts`](packages/quick-chat/src/shared-with-plugins/client/setting.ts)；笔记是怎么给的，见 [`client/note-to-agent/subject.ts`](packages/agent-note/src/client/note-to-agent/subject.ts)，整个窗口的见 [`client/window-box/subject.ts`](packages/quick-chat/src/client/window-box/subject.ts) |
+| 文件和选中的几段发给 agent 时怎么写 | 笔记 | [`client/window-box/message.ts`](packages/quick-chat/src/client/window-box/message.ts)；会话里怎么认出来，见 [`sent-pieces.ts`](packages/quick-chat/src/client/window-box/sent-pieces.ts) |
+| 在一种查看器里认出选中的是第几行、第几页 | 笔记 | [`client/looking-at/viewers/`](packages/quick-chat/src/client/looking-at/viewers) |
 | 回答里的文件名换成标题 | 笔记 | [`client/in-conversations/titles.ts`](packages/agent-note/src/client/in-conversations/titles.ts) |
 | 会话里的笔记工具卡片 | 笔记 | [`client/in-conversations/ToolCards.tsx`](packages/agent-note/src/client/in-conversations/ToolCards.tsx) |
-| 页面上的文字 | 各插件 | `client/locales.ts`；对话框自己的在 [`client/quick-chat/words.ts`](packages/agent-note/src/client/quick-chat/words.ts)，发送失败的在 [`client/sending/words.ts`](packages/agent-note/src/client/sending/words.ts)，会话里和笔记有关的在 [`client/talk-locales.ts`](packages/agent-note/src/client/talk-locales.ts)，批注卡片的在 [`shared-with-plugins/client/words.ts`](packages/md-comments/src/shared-with-plugins/client/words.ts) |
+| 页面上的文字 | 各插件 | `client/locales.ts`；对话框自己的在 [`client/chat-box/words.ts`](packages/quick-chat/src/client/chat-box/words.ts)，发送失败的在 [`client/sending/words.ts`](packages/quick-chat/src/client/sending/words.ts)，会话里和笔记有关的在 [`client/talk-locales.ts`](packages/agent-note/src/client/talk-locales.ts)，批注卡片的在 [`shared-with-plugins/client/words.ts`](packages/md-comments/src/shared-with-plugins/client/words.ts) |
 
 ## 开发
 
@@ -119,7 +127,7 @@ pnpm test
 pnpm build            # 改完要重启 dsh
 ```
 
-只构建或只测一个插件，在它的文件夹里运行 `pnpm build`、`pnpm test`。改了 `shared-with-plugins/` 里的，或者准备发布，请在根目录全部构建、全部测一遍。
+只构建或只测一个插件，在它的文件夹里运行 `pnpm build`、`pnpm test`；对话框的测试要在根目录跑。改了 `shared-with-plugins/` 里的，或者准备发布，请在根目录全部构建、全部测一遍。
 
 ## 许可
 

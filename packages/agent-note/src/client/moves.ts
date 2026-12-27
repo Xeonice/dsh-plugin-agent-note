@@ -5,8 +5,8 @@ import type { NoteList } from '../both/contract.ts'
 import { moveBegun, whereIn } from './begun.ts'
 import type { NoteApi } from './api.ts'
 import { isInTrash, type Library } from './library.ts'
-import type { PlaceOf } from './sending/by-subject.ts'
-import type { Talk } from './sending/conversations.ts'
+import type { PlaceOf } from '../../../quick-chat/src/shared-with-plugins/client/by-subject.ts'
+import type { Talk } from '../../../quick-chat/src/client/sending/conversations.ts'
 
 export interface Kept {
   readonly documents: Pick<OpenDocuments, 'at' | 'move' | 'syncAll'>

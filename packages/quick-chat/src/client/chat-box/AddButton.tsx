@@ -1,7 +1,7 @@
 /** Adds something to the message: pictures of the user's at once, or whatever they choose when there is more to add. */
 import { useState } from 'react'
 import { IconPlusOutlineRegular, IconUploadOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { Offer } from './setting.ts'
+import type { Offer } from '../../shared-with-plugins/client/setting.ts'
 import type { ChatTranslate } from './words.ts'
 
 const PICTURES = 'pictures'

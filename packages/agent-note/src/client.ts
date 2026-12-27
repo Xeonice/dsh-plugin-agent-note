@@ -16,7 +16,7 @@ import { en, zh, type NoteKey } from './client/locales.ts'
 import { NotesPage, type NotesPageInjected } from './client/notes-page/NotesPage.tsx'
 import { NoteTab, NoteTabTitle, type NoteTabInjected, type NoteTabTitleInjected } from './client/sidebar-tab/NoteTab.tsx'
 import { registerTalk } from './client/talk-slots.ts'
-import { registerWindowBox } from './client/window-box/register.ts'
+import { registerWindowBox } from '../../quick-chat/src/client/window-box/register.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {

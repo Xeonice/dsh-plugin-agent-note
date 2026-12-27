@@ -1,7 +1,7 @@
 /** Whether the box over the window is there, and what brought the user to it. */
 import type { Selected } from '../looking-at/piece.ts'
 import { Store } from '../../../../md-comments/src/shared-with-plugins/client/store.ts'
-import type { Standing } from '../quick-chat/standing.ts'
+import type { Standing } from '../chat-box/standing.ts'
 
 /** Another one each time the user turns to the box, or away from it. */
 export interface Occasion {

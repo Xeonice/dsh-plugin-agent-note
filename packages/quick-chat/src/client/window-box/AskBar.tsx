@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { IconQuoteOutlineRegular, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Selected } from '../looking-at/piece.ts'
-import type { TalkTranslate } from '../talk-locales.ts'
+import type { TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
 import { besideOf } from './beside.ts'
 import { ownNow } from './own.ts'
 

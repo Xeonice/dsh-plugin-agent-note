@@ -18,7 +18,7 @@
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { inert, linesOf, mentionOf, oneLine, quoted } from '../../../../md-comments/src/shared-with-plugins/client/message.ts'
 import type { Piece } from '../looking-at/piece.ts'
-import type { TalkTranslate } from '../talk-locales.ts'
+import type { TalkTranslate } from '../../../../agent-note/src/client/talk-locales.ts'
 import { sourceOf, type Thing } from './gathered.ts'
 
 export interface Outgoing {

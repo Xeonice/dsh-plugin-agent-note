@@ -5,7 +5,7 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/c
 import { SentChip } from '../../../../md-comments/src/shared-with-plugins/client/SentChip.tsx'
 import { titleIn } from '../begun.ts'
 import { useMissing, type NoteNameInjected } from './NoteName.tsx'
-import { Over } from '../quick-chat/over.ts'
+import { Over } from '../../../../quick-chat/src/client/chat-box/over.ts'
 
 export type SentCommentsInjected = Omit<NoteNameInjected, 'openNote'>
 type SentCommentsProps = UserTextNodeProps<'agentNote'> & InjectFace<SentCommentsInjected> & PropsLocale<'agentNote'>

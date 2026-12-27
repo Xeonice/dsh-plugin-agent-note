@@ -3,8 +3,8 @@ import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '../locales.ts'
 import { packNote, type NoteToSend } from '../note-to-agent/subject.ts'
-import { isWithoutTools, type Talk, type Target } from '../sending/conversations.ts'
-import { deliver } from '../sending/deliver.ts'
+import { isWithoutTools, type Talk, type Target } from '../../../../quick-chat/src/client/sending/conversations.ts'
+import { deliver } from '../../../../quick-chat/src/client/sending/deliver.ts'
 
 const subscribeNothing = () => (): void => {}
 
