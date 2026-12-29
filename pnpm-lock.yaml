@@ -21,13 +21,13 @@ importers:
   packages/agent-note:
     dependencies:
       dsh-plugin-md-comments:
-        specifier: 0.6.0
+        specifier: 0.6.1
         version: link:../md-comments
       dsh-plugin-md-editor:
-        specifier: 0.6.0
+        specifier: 0.6.1
         version: link:../md-editor
       dsh-plugin-quick-chat:
-        specifier: 0.6.0
+        specifier: 0.6.1
         version: link:../quick-chat
     devDependencies:
       '@deepseek-ai/cordis':
@@ -133,7 +133,7 @@ importers:
   packages/md-comments:
     dependencies:
       dsh-plugin-md-editor:
-        specifier: 0.6.0
+        specifier: 0.6.1
         version: link:../md-editor
     devDependencies:
       '@deepseek-ai/cordis':

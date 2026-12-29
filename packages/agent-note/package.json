@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-agent-note",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Markdown notes for DeepSeek Harness: a rich-text notes page for people, and tools that let agents write and organize notes too. Comes with the editor and the quick chat it is put together from, and with comments on any Markdown file.",
   "keywords": [
     "deepseek-harness",
@@ -78,9 +78,9 @@
     "prepare": "node ../../scripts/build.mjs packages/agent-note"
   },
   "dependencies": {
-    "dsh-plugin-md-comments": "0.6.0",
-    "dsh-plugin-md-editor": "0.6.0",
-    "dsh-plugin-quick-chat": "0.6.0"
+    "dsh-plugin-md-comments": "0.6.1",
+    "dsh-plugin-md-editor": "0.6.1",
+    "dsh-plugin-quick-chat": "0.6.1"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-fs": ">=0.3.0-0 <0.4.0-0",
