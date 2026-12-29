@@ -1,5 +1,5 @@
 /** The conversation in the box: dsh's field to write in, and above that one line of what was said last, or all of it. */
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from 'react'
 import { IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -141,6 +141,15 @@ const BESIDE = [
   '[data-plan-card]', `[data-ref-chip="file"]:not([${OPENS_ITSELF}] > *)`,
 ].join()
 
+/**
+ * In the box, the button for what the agent may do has only its icon, so pointing at it says the name.
+ * That is put around the button: what dsh has to say about a mode is on the button itself, and goes before it.
+ */
+function nameAllowed({ target }: PointerEvent): void {
+  const button = target instanceof Element ? target.closest("[data-slot='conversation.input.permission'] button") : null
+  if (button?.parentElement) button.parentElement.title = button.getAttribute('aria-label') ?? ''
+}
+
 /** What dsh shows of a conversation, which it leaves to its host to find out how far that has come. */
 function Whole({ useSession, renderFactorySlot, over, isOpen, desk, latest, setting: { opensBeside }, waiting, onPage, t }: ConversationProps) {
   const isSettling = useSession(({ openState, running, promptAttempted }) => openState === 'loading' && !running && !promptAttempted)
@@ -169,7 +178,7 @@ function Whole({ useSession, renderFactorySlot, over, isOpen, desk, latest, sett
   return (
     <Over value={over}>
       {isOpen && waiting === 'there' && <button type="button" className="quick-chat-plan" onClick={onPage}>{t('box.plan')}<IconRightUpOutlineRegular size={14} /></button>}
-      <div ref={talk} className="quick-chat-talk" onClickCapture={opensBeside ? undefined : divert}>
+      <div ref={talk} className="quick-chat-talk" onClickCapture={opensBeside ? undefined : divert} onPointerOver={nameAllowed}>
         <InField value={desk}>
           <IsWhole value={isOpen}>
             {renderFactorySlot('conversation.content', {

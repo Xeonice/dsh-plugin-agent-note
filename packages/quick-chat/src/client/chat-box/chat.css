@@ -95,7 +95,7 @@
 [data-composer-card] .quick-chat-lead .quick-chat-tag { height: 22px; border-radius: 6px; }
 /* As high as a line of the text, whatever size the user has chosen for that. */
 [data-input-scroll] .quick-chat-lead { display: flex; float: left; align-items: center; height: calc(22px + var(--dsh-content-font-delta, 0px)); margin-right: 6px; }
-[data-input-scroll] .quick-chat-lead .quick-chat-tag { max-width: min(210px, calc(100cqi - 130px)); vertical-align: top; }
+[data-input-scroll] .quick-chat-lead .quick-chat-tag { max-width: min(210px, calc(100cqi - 130px - var(--quick-chat-microphone, 0px))); vertical-align: top; }
 [data-input-scroll] .quick-chat-lead .quick-chat-tag > button:first-child { padding-left: 6px; }
 /* All that one of them stands for. */
 .quick-chat-listing { position: absolute; z-index: 20; bottom: calc(100% + 6px); box-sizing: border-box; width: min(400px, calc(100% - 14px)); max-height: 304px; padding: 4px; overflow: hidden auto; border-radius: 14px; background: linear-gradient(var(--dsw-specific-input-major) 0 0), var(--dsw-alias-bg-base); box-shadow: 0 8px 28px rgb(0 0 0 / 0.24), 0 0 0 0.5px var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; cursor: auto; scrollbar-width: thin; }
@@ -157,11 +157,13 @@
 .quick-chat-plain[hidden] { display: none; }
 .quick-chat-plain > .quick-chat-lead > * { order: 2; margin-left: 4px; }
 /* Everything behind this is on the tray. */
-.quick-chat-talk [data-composer-card]::after, .quick-chat-plain::after { position: static; flex: 1 0 100%; order: 4; height: 5px; border: 0; content: ''; }
+.quick-chat-talk [data-composer-card]::after, .quick-chat-plain::after { position: static; flex: 1 0 100%; order: 6; height: 5px; border: 0; content: ''; }
 .quick-chat-talk [data-composer-card] > div:has([data-slot='conversation.input.left']), .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.left']):not([hidden]), .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.model']) { display: contents; }
 /* The menu of files and commands opens over all of the box. */
 .quick-chat-talk [data-composer-overlay] { z-index: 9; }
 .quick-chat-talk [data-composer-dock] { display: none; }
+/* Above the field stays what dsh has to say about the conversation. What other plugins put there is as wide as on the page, and is on that. */
+.quick-chat-talk [data-slot='conversation.input.dock'] > [data-slot-item]:not([data-plugin^='@deepseek-ai/']) { display: none !important; }
 /* The box has its own button for that, as its messages have more in them than dsh knows of. */
 .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.model']) > :not(div) { display: none; }
 .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.left']) > :has(button):not(div), .quick-chat-talk [data-composer-card] > div > :has([data-slot='conversation.input.left']) > button, .quick-chat-plain > .quick-chat-icon { order: 1; align-self: flex-end; width: 30px; height: 30px; background: none; }
@@ -177,26 +179,42 @@
 .quick-chat-talk [data-composer-placeholder] { inset: 0 0 auto; display: block; padding: 0 0 0 calc(var(--quick-chat-lead, -6px) + 6px); color: var(--dsw-alias-label-tertiary); font-size: 0; line-height: 0; }
 .quick-chat-talk [data-composer-placeholder]::before { display: block; overflow: hidden; font-size: var(--dsh-content-font-size, 14px); line-height: calc(22px + var(--dsh-content-font-delta, 0px)); text-overflow: ellipsis; white-space: nowrap; content: var(--quick-chat-says); }
 .quick-chat-talk [data-composer-placeholder] > * { display: none; }
-:is(.quick-chat-talk [data-composer-card], .quick-chat-plain) .quick-chat-go { order: 3; align-self: flex-end; width: 30px; height: 30px; }
+:is(.quick-chat-talk [data-composer-card], .quick-chat-plain) .quick-chat-go { order: 5; align-self: flex-end; width: 30px; height: 30px; }
+/* The microphone, if dsh has that. */
+.quick-chat-talk [data-composer-card]:has([data-slot='conversation.input.activity'] > *) { --quick-chat-microphone: 30px; }
+.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.activity']) { order: 4; align-self: flex-end; height: 30px; }
+.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.activity']:empty) { display: none; }
+/* While dsh listens, it takes its own controls away, and has the tray for that. */
+.quick-chat-talk [data-composer-card] > div > [hidden] + div > div:has(> [data-slot='conversation.input.activity']) { flex: 1 0 100%; order: 7; box-sizing: border-box; height: 31px; padding: 0 3px; }
+.quick-chat-talk [data-composer-card] > div > [hidden] + div [data-slot='conversation.input.activity'] > * { min-height: 100%; }
+.quick-chat-talk [data-composer-card] > div > [hidden] + div [data-slot='conversation.input.activity'] button { height: 26px; }
+.quick-chat-talk [data-composer-card] > div > [hidden] + div [data-slot='conversation.input.activity'] button[aria-label] { width: 26px; }
 /* What the box says stands above all that. What the user writes is in elements of the same kind. */
 :is(.quick-chat-talk [data-slot='conversation.input.left'], .quick-chat-plain) p { flex: 1 0 100%; box-sizing: border-box; margin: 0; padding: 3px 8px 5px; color: var(--dsw-alias-state-error-primary); font-size: 13px; line-height: 20px; }
 :is(.quick-chat-talk [data-slot='conversation.input.left'], .quick-chat-plain) p[role='status'] { color: var(--dsw-alias-label-secondary); }
-.quick-chat-to, .quick-chat-away, .quick-chat-talk [data-composer-card] > div:not([data-input-scroll]) > div > div:has(> [data-slot^='conversation.input.']) { display: inline-flex; flex: none; align-items: center; gap: 2px; min-width: 0; height: 31px; }
-.quick-chat-to { flex: 0 1 auto; order: 5; margin-left: 3px; }
+.quick-chat-to, .quick-chat-away, .quick-chat-talk [data-composer-card] div:where(:not([hidden])):has(> :is([data-slot='conversation.input.permission'], [data-slot='conversation.input.model'])) { display: inline-flex; flex: none; align-items: center; gap: 2px; min-width: 0; height: 31px; }
+/* These two have long names, and share what the others leave. They take nothing before that, as the line would break. */
+.quick-chat-to { flex: 1 1 0; order: 7; max-width: max-content; margin-left: 3px; }
 .quick-chat-to > * { min-width: 0; }
-.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.permission']) { order: 6; }
-.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.model']) { flex: 0 1 auto; order: 7; margin-left: auto; }
-.quick-chat-away { order: 8; margin-right: 1px; }
+.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.permission']) { order: 8; }
+/* What other plugins have put in there. */
+.quick-chat-talk [data-slot='conversation.input.left'] > [data-slot-item]:not([data-plugin='dsh-plugin-quick-chat']) > * { flex: none; order: 9; max-width: 160px; }
+.quick-chat-talk [data-slot='conversation.input.left'] > [data-slot-item]:not([data-plugin='dsh-plugin-quick-chat']) button { height: 26px; font-size: 12.5px; font-weight: 400; }
+.quick-chat-talk [data-composer-card] div:has(> [data-slot='conversation.input.model']) { flex: 1 1 0; order: 10; max-width: max-content; margin-left: auto; }
+.quick-chat-talk [data-slot='conversation.input.model'] > *, .quick-chat-talk [data-slot='conversation.input.model'] button { min-width: 0; max-width: 100%; }
+.quick-chat-away { order: 11; margin-right: 1px; }
 .quick-chat-plain > .quick-chat-away { margin-left: auto; }
 .quick-chat-away .quick-chat-icon { width: 26px; height: 26px; }
 /* dsh has them in several sizes, and here they stand beside each other. */
 .quick-chat-talk [data-composer-card] :is([data-slot='conversation.input.permission'], [data-slot='conversation.input.plan'], [data-slot='conversation.input.model']) button { height: 26px; padding: 0 6px; border-radius: 8px; color: var(--dsw-alias-label-secondary); font-size: 12.5px; font-weight: 400; }
 .quick-chat-talk [data-composer-card] :is([data-slot='conversation.input.permission'], [data-slot='conversation.input.model']) button > span { font-size: 12.5px; font-weight: 400; }
+/* Its icon tells how much is allowed, and pointing at it says it in words. */
+.quick-chat-talk [data-slot='conversation.input.permission'] button > span:nth-child(2):not(:last-child) { display: none; }
 /* The name of the model is what the user looks for, and there is room for it as the rest is in lines of its own. */
 .quick-chat-talk [data-composer-card] > div { --dsh-composer-model-text-display: block !important; --dsh-composer-model-icon-display: none !important; }
-/* By name, as dsh's own rows are containers too, without a width of their own here. */
+/* Without a box of its own, dsh's row has no width for what others make narrower by that. The box has. */
+.quick-chat-talk [data-composer-card] > div { container-type: normal; }
 @container quick-chat (width < 520px) {
-  .quick-chat-talk [data-slot='conversation.input.permission'] button > span:nth-child(2):not(:last-child) { display: none; }
   .quick-chat-target { max-width: 110px; }
 }
 
